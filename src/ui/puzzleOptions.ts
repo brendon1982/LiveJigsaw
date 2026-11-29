@@ -233,7 +233,7 @@ export function showPickerDialog(
     buttons: actions, groupName: 'actions', eventEmitter: dialog, align: 'right',
     space: { item: actionGap, line: actionGap }, click: { mode: 'release', clickInterval: 0 },
   });
-  dialog.add(wrappingActions, { padding: { top: dialogActionGap, left: bodyInset, right: bodyInset } });
+  dialog.add(wrappingActions, { padding: { top: actions.length ? dialogActionGap : 0, left: bodyInset, right: bodyInset } });
   dialog.addChildrenMap('actionsSizer', wrappingActions);
   // @ts-expect-error RexUI maps the action array here in its own Dialog constructor.
   dialog.addChildrenMap('actions', actions);

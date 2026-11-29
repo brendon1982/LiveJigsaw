@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { gameSave } from '../persistence';
 import { piecePlacementEffects, trayPositions, type TrayPosition } from '../persistence/GameSave';
-import { makeButtonLabel, makeOptionTile, type UIScene } from './button';
+import { makeButton, makeButtonLabel, makeOptionTile, type UIScene } from './button';
 import { activePuzzleFilter, puzzleFilters, selectPuzzleFilter } from './puzzleFilter';
 import { pickerControlDepth, showPickerDialog } from './puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from './scrollableDialogBody';
@@ -27,8 +27,38 @@ export class SettingsScene extends Phaser.Scene {
     super(SettingsScene.key);
   }
 
-  create({ owner, onClose, onTrayPositionChange, onAllowLoosePiecesOnBoardChange }: { owner: UIScene } & SettingsCallbacks) {
+  create({ owner, ...callbacks }: { owner: UIScene } & SettingsCallbacks) {
     const close = () => this.scene.stop();
+    owner.events.once(Phaser.Scenes.Events.SHUTDOWN, close);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      owner.events.off(Phaser.Scenes.Events.SHUTDOWN, close);
+      owner.input.enabled = true;
+      if (owner.sys.isActive()) callbacks.onClose?.();
+    });
+
+    this.showMenu(() => this.showGameSettings(callbacks, close), close);
+  }
+
+  private showMenu(openGameSettings: () => void, close: () => void) {
+    let next = close;
+    const content = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
+    const addAction = (label: string, action: () => void) => {
+      const button = makeButton(this, 0, 0, label, (pointer) => {
+        if (pointer.wasCanceled || !scroll.containsTap(pointer)) return;
+        next = action;
+        dialog.modalClose();
+      }, 0, 10).setDepth(pickerControlDepth, true);
+      content.add(button, { expand: true });
+    };
+    addAction('Game settings', openGameSettings);
+    addAction('Return to game', close);
+    const scroll = makeScrollableDialogBody(this, content, pickerControlDepth, false);
+    const dialog = showPickerDialog(this, 'Menu', scroll.body, [], () => next(), {
+      responsive: scroll.responsiveLayout(240),
+    });
+  }
+
+  private showGameSettings({ onTrayPositionChange, onAllowLoosePiecesOnBoardChange }: SettingsCallbacks, close: () => void) {
     const headingStyle = { fontFamily: 'system-ui', fontSize: '17px' };
     const themeHeading = this.add.text(0, 0, 'Color theme', headingStyle);
     const filterHeading = this.add.text(0, 0, 'Puzzle filter', headingStyle);
@@ -100,19 +130,13 @@ export class SettingsScene extends Phaser.Scene {
         .add(choices, { align: 'left', padding: { bottom: heading === placementEffectHeading ? 0 : 6 } });
     }
     const scroll = makeScrollableDialogBody(this, content, pickerControlDepth);
-    showPickerDialog(this, 'Settings', scroll.body, [makeButtonLabel(this, 'Done', 96, 54, true)], close, {
+    showPickerDialog(this, 'Game settings', scroll.body, [makeButtonLabel(this, 'Done', 96, 54, true)], close, {
       responsive: scroll.responsiveLayout(314, (width) => {
         for (const [heading, choices] of sections) {
           wrapDialogText(heading, width);
           choices.setMinWidth(width);
         }
       }),
-    });
-    owner.events.once(Phaser.Scenes.Events.SHUTDOWN, close);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      owner.events.off(Phaser.Scenes.Events.SHUTDOWN, close);
-      owner.input.enabled = true;
-      if (owner.sys.isActive()) onClose?.();
     });
   }
 }

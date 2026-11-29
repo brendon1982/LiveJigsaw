@@ -225,6 +225,10 @@ async function clickControl(page, selector, touch = false) {
 
 const pressHeader = (page, name, touch = false) => clickControl(page, { name }, touch);
 const pressSetting = (page, text, touch = false) => clickControl(page, { sceneKey: 'Settings', text, action: text === 'Done' }, touch);
+async function openGameSettings(page, touch = false) {
+  await pressHeader(page, 'Settings', touch);
+  await pressSetting(page, 'Game settings', touch);
+}
 const pressAction = (page, text, touch = false) => clickControl(page, { text, action: true }, touch);
 
 function waitForDialogClosed(page, sceneKey) {
@@ -321,7 +325,7 @@ async function openPuzzle(t, options, path = currentSizesPuzzlePath, initPage) {
   };
   const clickSetting = (text) => pressSetting(page, text, options.hasTouch);
   const setAllowLoosePiecesOnBoard = async (allow) => {
-    await pressHeader(page, 'Settings', options.hasTouch);
+    await openGameSettings(page, options.hasTouch);
     await pressSetting(page, allow ? 'Yes' : 'No', options.hasTouch);
     assert.equal((await readSave(page)).settings.allowLoosePiecesOnBoard, allow);
     await pressSetting(page, 'Done', options.hasTouch);
@@ -969,6 +973,8 @@ scenario('landing filter categories scroll, open Settings and filter the picker 
   await waitForText('Live Jigsaw');
   const landingControl = (name) => ({ sceneKey: 'Landing', name });
   await clickControl(page, landingControl('Settings'), true);
+  await waitForText('Menu');
+  await pressSetting(page, 'Game settings', true);
   await waitForText('Color theme');
   await pressSetting(page, 'Done', true);
   await waitForDialogClosed(page, 'Settings');
@@ -1551,7 +1557,7 @@ scenario('picker header controls receive mouse and touch input over clipped card
   await page.keyboard.press('Escape');
   await waitForDialogClosed(page, 'SelectPuzzle');
 
-  await pressHeader(page, 'Settings', true);
+  await openGameSettings(page, true);
   await pressSetting(page, 'Done', true);
   await waitForDialogClosed(page, 'Settings');
 
@@ -1581,7 +1587,7 @@ scenario('the touch picker stays usable while the viewport width changes', async
   await page.keyboard.press('Escape');
   await waitForDialogClosed(page, 'SelectPuzzle');
 
-  await pressHeader(page, 'Settings', true);
+  await openGameSettings(page, true);
   await waitForText('Allow loose pieces on board');
   assert.deepEqual(errors, []);
 });
@@ -1603,7 +1609,7 @@ scenario('a touch scrollbar survives a resize that leaves no thumb travel', asyn
   await dispatch('touchEnd');
   await page.setViewportSize({ width: 680, height: 780 });
   await page.waitForFunction(() => document.querySelector('canvas').height === 780);
-  await pressHeader(page, 'Settings', true);
+  await openGameSettings(page, true);
   await waitForText('Allow loose pieces on board');
   assert.deepEqual(errors, []);
 });
@@ -2459,7 +2465,7 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   assert.equal(bounds.height, 780);
   const move = (x, y, steps) => page.mouse.move(bounds.x + x, bounds.y + y, { steps });
   const click = (x, y) => page.mouse.click(bounds.x + x, bounds.y + y);
-  const clickSettings = paceRepeatClicks(() => pressHeader(page, 'Settings'));
+  const clickSettings = paceRepeatClicks(() => openGameSettings(page));
   const drag = async (x, y, endX, endY) => {
     await move(x, y);
     await page.mouse.down();
@@ -3064,7 +3070,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   });
   const forest = await canvas.screenshot();
   assert.deepEqual(await pixelAt(page, forest, 5, 105), [38, 58, 54, 255]);
-  await pressHeader(page, 'Settings', true);
+  await openGameSettings(page, true);
   await waitForText('Color theme');
   await clickSetting('Slate');
   await clickSetting('Faded');
@@ -3076,7 +3082,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   await page.reload();
   await waitForPicker(page);
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [39, 51, 68, 255]);
-  await pressHeader(page, 'Settings', true);
+  await openGameSettings(page, true);
   await waitForText('Faded');
   const faded = await uiControl(page, { sceneKey: 'Settings', text: 'Faded' });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), faded.x - faded.width / 4, faded.y + faded.height / 4),
@@ -3090,7 +3096,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   await page.reload();
   await waitForPicker(page);
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [33, 33, 33, 255]);
-  await pressHeader(page, 'Settings', true);
+  await openGameSettings(page, true);
   await waitForText('Rose');
   await clickSetting('Rose');
   assert.equal((await readSave(page)).settings.theme, 'Rose');
@@ -3101,7 +3107,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   await page.reload();
   await waitForPicker(page);
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [250, 233, 238, 255]);
-  await pressHeader(page, 'Settings', true);
+  await openGameSettings(page, true);
   await clickSetting('Light');
   assert.equal((await readSave(page)).settings.theme, 'Light');
   await clickSetting('Done');
@@ -3305,7 +3311,7 @@ scenario('older saves migrate with settings, options, progress, and history inta
   await storeSave(future);
   await page.reload();
   await waitForText('Windmill');
-  await pressHeader(page, 'Settings');
+  await openGameSettings(page);
   await waitForText('Color theme');
   await pressSetting(page, 'Dark');
   await pressSetting(page, 'Done');
@@ -3400,10 +3406,21 @@ scenario('piece placement effects change during play and persist after reload', 
   };
 
   await placeNextPiece(1, 'Placement settle highlight', 1);
+  const beforeMenu = await readSave(page);
+  await pressHeader(page, 'Settings', true);
+  const gameSettings = await uiControl(page, { sceneKey: 'Settings', text: 'Game settings' });
+  const returnToGame = await uiControl(page, { sceneKey: 'Settings', text: 'Return to game' });
+  assert.equal(gameSettings.x, returnToGame.x);
+  assert.ok(gameSettings.y < returnToGame.y);
+  assert.equal(await page.evaluate(() => window.puzzlePickerScene.sys.game.scene.getScene('PlayPuzzle').input.enabled), false);
+  await pressSetting(page, 'Return to game', true);
+  await waitForDialogClosed(page, 'Settings');
+  await page.waitForFunction(() => window.puzzlePickerScene.sys.game.scene.getScene('PlayPuzzle').input.enabled);
+  assert.deepEqual(await readSave(page), beforeMenu);
   for (const [index, [choice, name, quantity]] of [
     ['Spark Burst', 'Placement spark burst', 24], ['Neon Ripple', 'Placement neon ripple', 2],
   ].entries()) {
-    await pressHeader(page, 'Settings', true);
+    await openGameSettings(page, true);
     await pressSetting(page, choice, true);
     await pressSetting(page, 'Done', true);
     await waitForDialogClosed(page, 'Settings');
@@ -4066,14 +4083,14 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   const boardBackground = [32, 46, 42, 255];
   assert.deepEqual(await pixelAt(page, guide, emptyCell.x, emptyCell.y), boardBackground);
   assert.deepEqual(await pixelAt(page, guide, Math.floor(layout.artwork.x), 400), [113, 137, 126, 255], 'A border should mark the puzzle bounds');
-  await pressHeader(page, 'Settings');
+  await openGameSettings(page);
   await waitForText('Black and White');
   await pressSetting(page, 'Slate');
   await pressSetting(page, 'Black and White');
   await pressSetting(page, 'Done');
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), emptyCell.x, emptyCell.y), [33, 44, 59, 255],
     'Theme and filter changes should keep the guide hidden');
-  await pressHeader(page, 'Settings');
+  await openGameSettings(page);
   await waitForText('Color theme');
   await pressSetting(page, 'Forest');
   await pressSetting(page, 'Done');
@@ -4447,7 +4464,7 @@ scenario('touch can reach lower Settings and setup options on a short screen', a
   });
   const { moveFinger } = await touchController(page);
 
-  await pressHeader(page, 'Settings', true);
+  await openGameSettings(page, true);
   await page.setViewportSize({ width: 320, height: 375 });
   await page.waitForFunction(() => document.querySelector('canvas').width === 320);
   const [yes, no] = await Promise.all(['Yes', 'No'].map((text) => uiControl(page, { sceneKey: 'Settings', text })));
@@ -5031,7 +5048,7 @@ scenario('tray settings move the live tray and rotate touch gestures with it', a
     assert.deepEqual(await pixelAt(page, frame, ...trayPoint), trayColor, `Expected tray on the ${side}`);
     assert.deepEqual(await pixelAt(page, frame, ...boardPoint), boardColor, `Expected board opposite the ${side} tray`);
   };
-  const tapSettings = paceRepeatClicks(() => pressHeader(page, 'Settings', true));
+  const tapSettings = paceRepeatClicks(() => openGameSettings(page, true));
   const openTraySettings = async () => {
     await page.evaluate(() => { window.paintedText = []; });
     await tapSettings();

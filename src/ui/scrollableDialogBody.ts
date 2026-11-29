@@ -42,13 +42,13 @@ export function makeScrollableDialogBody(
   return {
     body,
     fitContent,
-    responsiveLayout(maxWidth: number, layoutContent: (width: number) => void) {
+    responsiveLayout(maxWidth: number, layoutContent?: (width: number) => void) {
       return {
         maxWidth,
         reflow(availableWidth: number) {
           const scrollbarSpace = scrollbar ? scrollbarWidth + scrollbarGap : 0;
           const innerWidth = Math.max(1, availableWidth - 2 * outlineInset - scrollbarSpace);
-          layoutContent(innerWidth);
+          layoutContent?.(innerWidth);
           content.setMinWidth(innerWidth);
           height = paddedContent.layout().height;
           width = availableWidth;

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, protocol, session } = require('electron');
+const { app, BrowserWindow, Menu, protocol, session } = require('electron');
 const { readFile, realpath } = require('node:fs/promises');
 const path = require('node:path');
 
@@ -78,12 +78,22 @@ async function launchGame() {
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 
+  if (app.isPackaged) {
+    const viewMenu = Menu.getApplicationMenu()?.items.find(({ role }) => role === 'viewmenu');
+    const devToolsItem = viewMenu?.submenu?.items.find(({ role }) => role === 'toggledevtools');
+    if (devToolsItem) {
+      devToolsItem.visible = false;
+      devToolsItem.enabled = false;
+    }
+  }
+
   const window = new BrowserWindow({
     width: 1320,
     height: 840,
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     webPreferences: {
+      devTools: !app.isPackaged,
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,

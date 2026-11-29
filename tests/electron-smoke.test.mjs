@@ -89,6 +89,18 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
 
   try {
     let page = await launch();
+    const devTools = await app.evaluate(({ BrowserWindow, Menu }) => {
+      const { webContents } = BrowserWindow.getAllWindows()[0];
+      const toggle = Menu.getApplicationMenu()?.items.flatMap(({ submenu }) => submenu?.items ?? [])
+        .find(({ role }) => role === 'toggledevtools');
+      webContents.openDevTools({ mode: 'detach', activate: false });
+      return {
+        opened: webContents.devToolsWebContents != null,
+        menuVisible: toggle?.visible ?? false,
+        menuEnabled: toggle?.enabled ?? false,
+      };
+    });
+    assert.deepEqual(devTools, { opened: false, menuVisible: false, menuEnabled: false });
     assert.deepEqual(await page.evaluate(() => [typeof require, typeof process, typeof Buffer]),
       ['undefined', 'undefined', 'undefined']);
     assert.equal(await page.evaluate(() => window.open('/index.html')), null);
@@ -118,12 +130,16 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     const artworkKey = 'AlpenglowReflections';
     assert.deepEqual((await readProgress(page))[artworkKey].placedPieceIds, [pieceId]);
 
-    const renderer = await page.evaluate(() => {
+    const { powerPreference, renderer } = await page.evaluate(() => {
       const canvas = document.querySelector('#game canvas');
       const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
       const debug = gl?.getExtension('WEBGL_debug_renderer_info');
-      return debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : null;
+      return {
+        powerPreference: gl?.getContextAttributes()?.powerPreference,
+        renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : null,
+      };
     });
+    assert.equal(powerPreference, 'high-performance');
     t.diagnostic(`480-piece board WebGL renderer: ${renderer ?? 'not reported'}`);
     await app.close();
 

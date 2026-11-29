@@ -21,6 +21,7 @@ const game = new Phaser.Game({
   height: '100%',
   roundPixels: true,
   backgroundColor: palette.background,
+  render: { powerPreference: 'high-performance' },
   scale: { mode: Phaser.Scale.RESIZE },
   input: { activePointers: 2 },
   disableContextMenu: true,

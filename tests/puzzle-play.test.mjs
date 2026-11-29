@@ -6,6 +6,7 @@ import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
 import { build, preview } from 'vite';
 import { createPuzzle, puzzleSizePresets } from '../src/domain/puzzleSizes.ts';
+import { seededRandom } from '../src/domain/seededRandom.ts';
 import { saveVersion } from '../src/persistence/saveMigrations.ts';
 
 const scenarios = [];
@@ -3317,32 +3318,90 @@ scenario('piece placement effects change during play and persist after reload', 
   const { page, waitForText, errors, playSelection } = await openCompactPuzzle(t, {
     viewport: { width: 1320, height: 780 }, hasTouch: true,
   });
+  await seedNextAttempt(page, 233);
   await page.mouse.click(340, 180);
-  await playSelection({ connectorStyle: 'None', pieceRotation: false });
+  await playSelection({ connectorStyle: 'Classic', pieceRotation: false });
   await waitForText('0 of 8 placed');
+  const puzzle = createPuzzle(compactSize, 'classic', 233);
 
   const placeNextPiece = async (count, effectName, effectCount) => {
     const layout = await playLayout(page);
     const [piece] = layout.tray;
     await page.mouse.click(piece.x, piece.y, { button: 'right' });
-    await page.evaluate((name) => {
+    const randomValues = effectName === 'Placement spark burst' ? Array.from({ length: 256 }, seededRandom(42)) : [];
+    await page.evaluate(({ name, randomValues }) => {
       const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
       const camera = scene.cameras.getCamera('Puzzle board');
       const layer = scene.children.list.find((object) => object.type === 'Layer' && !(object.cameraFilter & camera.id));
+      const random = Math.random;
+      if (randomValues.length) Math.random = () => randomValues.shift() ?? random();
+      const addGraphics = scene.add.graphics;
+      scene.add.graphics = function (...args) {
+        const art = addGraphics.apply(this, args);
+        const strokePoints = art.strokePoints;
+        art.strokePoints = function (points, ...options) {
+          this.lastStroke = points.map(({ x, y }) => ({ x, y }));
+          return strokePoints.call(this, points, ...options);
+        };
+        return art;
+      };
       scene.input.once('pointerdown', () => {
-        window.placementEffectObjects = layer.list.filter((object) => object.name === name);
+        Math.random = random;
+        scene.add.graphics = addGraphics;
+        const objects = layer.list.filter((object) => object.name === name);
+        const snapshot = ({ x, y, rotation, scaleX, lastStroke }) => ({ x, y, rotation, scaleX, lastStroke });
+        window.placementEffectObjects = objects;
+        window.placementStarts = objects.map(snapshot);
+        window.placementMidpoints = undefined;
+        const tweens = objects.map((object) => scene.tweens.getTweensOf(object)[0]);
+        const sampleAnimation = () => {
+          if (tweens.some((tween) => tween.elapsed < 100)) return;
+          window.placementMidpoints = objects.map(snapshot);
+          scene.events.off('postupdate', sampleAnimation);
+        };
+        scene.events.on('postupdate', sampleAnimation);
       });
-    }, effectName);
+    }, { name: effectName, randomValues });
     const target = pieceTarget(layout, piece.id);
     await page.mouse.click(target.x, target.y);
     await waitForText(`${count} of 8 placed`);
-    assert.equal(await page.evaluate(() => window.placementEffectObjects?.length), effectCount);
+    await page.waitForFunction(() => window.placementMidpoints);
+    const [starts, midpoints] = await page.evaluate(() => [window.placementStarts, window.placementMidpoints]);
+    assert.equal(starts.length, effectCount);
+    const outline = puzzle.pieceById(piece.id).outline.points;
+    if (effectName === 'Placement settle highlight') {
+      assert.equal(starts[0].scaleX, (1 / 3) * 1.12, 'Classic keeps its original settle pulse');
+    } else if (effectName === 'Placement spark burst') {
+      for (const [sparkIndex, { x, y }] of starts.entries()) {
+        const segment = outline.findIndex((point, index) => {
+          const next = outline[(index + 1) % outline.length];
+          return Math.abs(Math.hypot(x - point.x, y - point.y) + Math.hypot(x - next.x, y - next.y)
+            - Math.hypot(next.x - point.x, next.y - point.y)) < 1e-8;
+        });
+        assert.notEqual(segment, -1, 'Each spark starts on the cut');
+        const start = outline[segment];
+        const end = outline[(segment + 1) % outline.length];
+        const moved = midpoints[sparkIndex];
+        assert.ok((moved.x - x) * (end.y - start.y) - (moved.y - y) * (end.x - start.x) > 0,
+          `Spark ${sparkIndex} travels outward from ${x},${y} to ${moved.x},${moved.y} on ${JSON.stringify([start, end])}`);
+      }
+      assert.ok(new Set(starts.map(({ rotation }) => rotation)).size > 1, 'Shines start at different angles');
+      const distances = midpoints.map((point, index) => Math.hypot(point.x - starts[index].x, point.y - starts[index].y));
+      assert.ok(distances.every((distance) => distance > 0) && Math.max(...distances) - Math.min(...distances) > 1,
+        'Sparks travel independently');
+      assert.ok(midpoints.every(({ rotation }, index) => rotation !== starts[index].rotation), 'The shines spin');
+    } else {
+      for (const [index, { lastStroke }] of starts.entries()) {
+        assert.deepEqual(lastStroke, outline, 'Each neon ripple starts on the full cut, including connectors');
+        assert.notDeepEqual(midpoints[index].lastStroke, lastStroke, 'The neon cut expands outward');
+      }
+    }
     await page.waitForFunction(() => window.placementEffectObjects.every((object) => !object.scene));
   };
 
   await placeNextPiece(1, 'Placement settle highlight', 1);
   for (const [index, [choice, name, quantity]] of [
-    ['Spark Burst', 'Placement spark burst', 1], ['Neon Ripple', 'Placement neon ripple', 2],
+    ['Spark Burst', 'Placement spark burst', 24], ['Neon Ripple', 'Placement neon ripple', 2],
   ].entries()) {
     await pressHeader(page, 'Settings', true);
     await pressSetting(page, choice, true);

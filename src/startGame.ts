@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import RexUIPlugin from 'phaser4-rex-plugins/templates/ui/ui-plugin.js';
 import { puzzleSources } from './puzzles/catalog';
-import { LandingScene } from './ui/LandingScene';
-import { PlayInfoScene } from './ui/PlayInfoScene';
-import { PlayPuzzleScene } from './ui/PlayPuzzleScene';
-import { SelectPuzzleScene } from './ui/SelectPuzzleScene';
-import { SettingsScene } from './ui/SettingsScene';
-import { onThemeChange, palette } from './ui/theme';
+import { LandingScene } from './ui/browse/LandingScene';
+import { PlayInfoScene } from './ui/play/PlayInfoScene';
+import { PlayPuzzleScene } from './ui/play/PlayPuzzleScene';
+import { SelectPuzzleScene } from './ui/browse/SelectPuzzleScene';
+import { SettingsScene } from './ui/settings/SettingsScene';
+import { onThemeChange, palette } from './ui/components/theme';
 
 const gameRoot = document.querySelector<HTMLElement>('#game')!;
 const startupLoading = document.getElementById('startup-loading');

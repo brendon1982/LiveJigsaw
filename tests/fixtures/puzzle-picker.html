@@ -15,7 +15,7 @@
 
       await initializeGameSave(() => {});
       const [{ LandingScene }, { SelectPuzzleScene }] = await Promise.all([
-        import('../../src/ui/LandingScene'), import('../../src/ui/SelectPuzzleScene'),
+        import('../../src/ui/browse/LandingScene'), import('../../src/ui/browse/SelectPuzzleScene'),
       ]);
 
       const previewColor = 0xff00ff;

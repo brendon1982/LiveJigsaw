@@ -94,6 +94,8 @@ Both commands build the site locally, then SSH prompts for your password if the 
 ## Reading the code
 
 - [Domain](src/domain/Puzzle.ts) owns the board, piece outlines, drop rules, and completion.
-- [Play scene](src/ui/PlayPuzzleScene.ts) coordinates the board UI, piece tray, and the selected source.
+- [Browsing UI](src/ui/browse) owns the landing screen, puzzle picker, cards, and catalog filters.
+- [Play UI](src/ui/play) coordinates the board, piece tray, and selected source.
+- [Shared controls](src/ui/components) and [dialogs](src/ui/dialogs) are reused across screens. [Settings](src/ui/settings) owns the in-game menu and artwork filter; [desktop UI](src/ui/desktop) handles the closing overlay.
 - [Capture adapter](src/rendering/LivePuzzleCapture.ts) owns the source lifecycle and the shared Phaser texture.
 - [Source catalog](src/puzzles/catalog.ts) lists the built-in scenes. Keep each scene, its artwork, and its assets in its own folder under `src/puzzles`. Export an entry with the scene and picker preview using the [source contract](src/puzzles/PuzzleSource.ts).

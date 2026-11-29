@@ -1,5 +1,5 @@
 import { initializeGameSave } from './persistence';
-import { showDesktopClosing } from './ui/desktopClosing';
+import { showDesktopClosing } from './ui/desktop/desktopClosing';
 import './style.css';
 
 function showSaveWarning(message?: string) {

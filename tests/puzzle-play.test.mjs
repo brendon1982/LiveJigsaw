@@ -4730,7 +4730,7 @@ scenario('the picker scrolls past two cards and clips previews', async (t) => {
     plugins: [{
       name: 'expose-picker-fixture-scene',
       transform(code, id) {
-        if (!id.replaceAll('\\', '/').endsWith('/src/ui/SelectPuzzleScene.ts')) return;
+        if (!id.replaceAll('\\', '/').endsWith('/src/ui/browse/SelectPuzzleScene.ts')) return;
         return `${code}\nconst createPicker = SelectPuzzleScene.prototype.create;\n`
           + `SelectPuzzleScene.prototype.create = function () { createPicker.call(this); window.puzzlePickerScene = this; };`;
       },

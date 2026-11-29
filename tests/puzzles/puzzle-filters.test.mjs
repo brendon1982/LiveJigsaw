@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeFilterCount, makePuzzleFilterGroups, matchesPuzzleFilters, noPuzzleFilters, samePuzzleFilters } from '../../src/ui/puzzleFilters.ts';
+import { activeFilterCount, makePuzzleFilterGroups, matchesPuzzleFilters, noPuzzleFilters, samePuzzleFilters } from '../../src/ui/browse/puzzleFilters.ts';
 
 const source = (theme, type, motion = 'Animated') => ({ tags: { theme, type }, motion });
 const withoutProgress = (completions = 0) => ({ completions, hasResumableProgress: false });

@@ -10,7 +10,7 @@
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="124" height="124" rx="25" fill="url(#plum)" stroke="#986FA2" stroke-width="4"/>
-  <path fill="url(#amber)" fill-rule="evenodd" transform="translate(18 12) scale(.8)" d="
+  <path fill="url(#amber)" fill-rule="evenodd" transform="translate(22.8686 14.8686) scale(.8)" d="
     M 4.828 100 A 2 2 0 0 1 3.414 96.586
     L 96.586 3.414 A 2 2 0 0 1 100 4.828
     V 98 A 2 2 0 0 1 98 100 H 75

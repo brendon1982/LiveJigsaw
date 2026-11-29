@@ -4092,6 +4092,7 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await waitForPicker(page);
   await pickWindmill();
   await waitForText('Resume');
+  assert.equal(await page.evaluate(() => typeof window.desktopSave), 'undefined');
   const resumeText = await page.evaluate(() => window.paintedText);
   for (const line of ['1 of 8 placed', 'Puzzle size: 8', 'Connector style: None',
     'Animation speed: Fast', 'Challenge mode: No Guide']) {

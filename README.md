@@ -29,17 +29,40 @@ Use Node.js 22.13 or newer. From the repository root in PowerShell, install the 
 ```powershell
 pnpm install --frozen-lockfile
 pnpm --filter @live-jigsaw/desktop exec install-electron
-pnpm --filter @live-jigsaw/desktop package
+pnpm build:electron
 & '.\desktop\out\Live Jigsaw-win32-x64\Live Jigsaw.exe'
 ```
 
 Keep the whole `Live Jigsaw-win32-x64` folder with the executable. The unpacked game runs offline without a local server. Forge rebuilds and copies the shared Vite output; `pnpm dev`, `pnpm build`, and website deployment still work as before.
 
-The desktop app saves progress in its Electron profile under `%APPDATA%\Live Jigsaw`. It uses the same save format as the website, but does not read or transfer browser saves. The game window is sandboxed and has no Node access.
+The desktop app saves to `%APPDATA%\Live Jigsaw\Saves\save.json`. The website continues to use `localStorage`; the desktop app does not import saves from the website or from unreleased Electron builds. The game window is sandboxed and has no Node access.
 
-After packaging, run `node --experimental-strip-types --test tests/electron-smoke.test.mjs` to exercise the actual executable with an isolated profile and networking disabled. The test opens static and animated puzzles, places a piece on a large board, and checks that progress survives a restart. It reports the WebGL renderer so you can confirm the run used a hardware GPU.
+After packaging, run `node --experimental-strip-types --test tests/electron-smoke.test.mjs` to exercise the actual executable with an isolated profile and networking disabled. The test opens static and animated puzzles and verifies that progress survives an immediate normal quit and relaunch. It reports the WebGL renderer so you can confirm the run used a hardware GPU.
 
 This milestone does not include an installer, signing, automatic updates, save import/export, or other platforms. Verify the artwork licenses allow offline redistribution before sharing the package publicly.
+
+### Steam Auto-Cloud on Windows
+
+In the app's [Steam Cloud settings](https://partner.steamgames.com/doc/features/cloud), add one Auto-Cloud root path:
+
+| Field | Value |
+| --- | --- |
+| Root | `WinAppDataRoaming` |
+| Subdirectory | `Live Jigsaw/Saves` |
+| Pattern | `save.json` |
+| OS | Windows |
+| Recursive | No |
+
+Set **Number of Files** to `1` and **Byte Quota** to `8388608` (8 MiB, the desktop save size limit), with room for completion history. Do not sync Chromium storage, caches, or temporary files. Steam accounts using the same Windows user profile share the local save file; Live Jigsaw has no per-account slots.
+
+The game saves locally during play, even offline or outside Steam, and waits for pending writes on normal quit. Steam handles cloud downloads before launch and uploads after exit when online. Offline progress stays on disk until Steam can sync it. The game does not sync during a session or merge conflicting saves; use Steam's conflict prompt to choose the copy to keep. Forced termination can lose pending changes.
+
+#### Verify with a Steam test build
+
+1. Set the rule on the test App ID and make the Windows build available to an entitled test account. If the app is already public, enable **cloud support for developers only** and use an account with a Developer Comp license before enabling sync for players.
+2. On the first Windows environment, sign in to the test account, enable Steam Cloud, and open `steam://open/console`. Run `testappcloudpaths <AppID>` and `set_spew_level 4 4`. Launch from Steam, place a piece, and quit normally. Confirm the console resolves the path above and Steam uploads only `save.json`.
+3. On a second Windows environment with a clean user profile, use the same Steam account and repeat the console setup. Launch from Steam and confirm Steam downloaded the file before the game opened and that Resume shows the first placement. Place another piece, quit, and confirm the new upload.
+4. Relaunch through Steam on the first environment and confirm the second placement appears. Run `testappcloudpaths 0` and `set_spew_level 0 0` on both clients when done. Review the rule before publishing cloud support for players.
 
 ### Listing Unsplash artists
 

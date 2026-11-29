@@ -9,9 +9,14 @@
     <main id="game"></main>
     <script type="module">
       import Phaser from 'phaser';
+      import { initializeGameSave } from '../../src/persistence';
       import { puzzleSources } from '../../src/puzzles/catalog';
-      import { LandingScene } from '../../src/ui/LandingScene';
-      import { SelectPuzzleScene } from '../../src/ui/SelectPuzzleScene';
+      import '../../src/style.css';
+
+      await initializeGameSave(() => {});
+      const [{ LandingScene }, { SelectPuzzleScene }] = await Promise.all([
+        import('../../src/ui/LandingScene'), import('../../src/ui/SelectPuzzleScene'),
+      ]);
 
       const previewColor = 0xff00ff;
       class OversizedPreviewScene extends Phaser.Scene {
@@ -52,7 +57,7 @@
         this.scene.start(SelectPuzzleScene.key);
       };
 
-      await import('../../src/main');
+      await import('../../src/startGame');
     </script>
   </body>
 </html>

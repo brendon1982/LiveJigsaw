@@ -1,6 +1,7 @@
-const { app, BrowserWindow, Menu, protocol, session } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session } = require('electron');
 const { readFile, realpath } = require('node:fs/promises');
 const path = require('node:path');
+const { createSaveFile } = require('./saveFile.cjs');
 
 const gameUrl = 'app://bundle/';
 const contentTypes = new Map([
@@ -72,6 +73,61 @@ async function serveAsset(request, root) {
   }
 }
 
+function connectSaveFile(window) {
+  const saveFile = createSaveFile(app.getPath('userData'));
+  const contents = window.webContents;
+  const isGameFrame = (event) => event.sender === contents &&
+    event.senderFrame === contents.mainFrame && event.senderFrame?.url === gameUrl;
+
+  ipcMain.handle('save:read', (event, ...args) => {
+    if (!isGameFrame(event) || args.length !== 0) throw new Error('Invalid save request');
+    return saveFile.read();
+  });
+  ipcMain.handle('save:write', (event, ...args) => {
+    if (!isGameFrame(event) || args.length !== 1) throw new Error('Invalid save request');
+    return saveFile.write(args[0]);
+  });
+
+  let closing = false;
+  let flushed = false;
+  async function flushAndQuit() {
+    window.setEnabled(false);
+    const acknowledged = await new Promise((resolve) => {
+      function finish(success) {
+        clearTimeout(timeout);
+        ipcMain.removeListener('save:flushed', onFlushed);
+        resolve(success);
+      }
+      function onFlushed(event, success) {
+        if (isGameFrame(event) && typeof success === 'boolean') finish(success);
+      }
+      const timeout = setTimeout(() => finish(false), 10_000);
+      ipcMain.on('save:flushed', onFlushed);
+      contents.send('save:flush');
+    });
+    await saveFile.drain();
+    if (!acknowledged) {
+      window.setEnabled(true);
+      await dialog.showMessageBox(window, {
+        type: 'warning', title: 'Live Jigsaw', message: 'Your latest progress could not be confirmed saved.',
+        detail: 'The game will close. Check that the Live Jigsaw Saves folder is writable and has free space.',
+      });
+    }
+    flushed = true;
+    app.quit();
+  }
+
+  function waitForSave(event) {
+    if (flushed) return;
+    event.preventDefault();
+    if (closing) return;
+    closing = true;
+    void flushAndQuit();
+  }
+  window.on('close', waitForSave);
+  app.on('before-quit', waitForSave);
+}
+
 async function launchGame() {
   const root = await realpath(path.join(__dirname, 'dist'));
   protocol.handle('app', (request) => serveAsset(request, root));
@@ -93,6 +149,7 @@ async function launchGame() {
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       devTools: !app.isPackaged,
       nodeIntegration: false,
       contextIsolation: true,
@@ -104,11 +161,16 @@ async function launchGame() {
   for (const event of ['will-navigate', 'will-frame-navigate', 'will-redirect']) {
     window.webContents.on(event, (navigation) => navigation.preventDefault());
   }
+  connectSaveFile(window);
   await window.loadURL(gameUrl);
 }
 
-app.on('window-all-closed', () => app.quit());
-app.whenReady().then(launchGame).catch((error) => {
-  console.error('Unable to start Live Jigsaw:', error);
-  app.exit(1);
-});
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('window-all-closed', () => app.quit());
+  app.whenReady().then(launchGame).catch((error) => {
+    console.error('Unable to start Live Jigsaw:', error);
+    app.exit(1);
+  });
+}

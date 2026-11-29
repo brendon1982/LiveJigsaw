@@ -22,6 +22,6 @@ module.exports = {
     asar: true,
     executableName: 'Live Jigsaw',
     prune: false,
-    ignore: (file) => !/^(?:$|\/main\.cjs$|\/package\.json$|\/dist(?:\/|$))/.test(file.replaceAll('\\', '/')),
+    ignore: (file) => !/^(?:$|\/(?:main|preload|saveFile)\.cjs$|\/package\.json$|\/dist(?:\/|$))/.test(file.replaceAll('\\', '/')),
   },
 };

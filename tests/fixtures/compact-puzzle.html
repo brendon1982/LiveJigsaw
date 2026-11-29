@@ -9,9 +9,14 @@
     <main id="game"></main>
     <script type="module">
       import { pieceShapeIds, puzzleSizePresets } from '../../src/domain/puzzleSizes';
+      import { initializeGameSave } from '../../src/persistence';
       import { puzzleSources } from '../../src/puzzles/catalog';
-      import { LandingScene } from '../../src/ui/LandingScene';
-      import { SelectPuzzleScene } from '../../src/ui/SelectPuzzleScene';
+      import '../../src/style.css';
+
+      await initializeGameSave(() => {});
+      const [{ LandingScene }, { SelectPuzzleScene }] = await Promise.all([
+        import('../../src/ui/LandingScene'), import('../../src/ui/SelectPuzzleScene'),
+      ]);
 
       // Keep Windmill first on screen for the fixed-coordinate gameplay scenarios.
       puzzleSources.reverse();
@@ -59,7 +64,7 @@
           window.puzzleArtworkScene = this;
         };
       }
-      await import('../../src/main');
+      await import('../../src/startGame');
     </script>
   </body>
 </html>

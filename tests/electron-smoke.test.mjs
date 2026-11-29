@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { _electron } from 'playwright-core';
+import { PNG } from 'pngjs';
 import { createPuzzle } from '../src/domain/puzzleSizes.ts';
 import { staticPuzzleSizes } from '../src/domain/staticPuzzleSizes.ts';
+import { saveVersion } from '../src/persistence/saveMigrations.ts';
 
 const executablePath = fileURLToPath(new URL('../desktop/out/Live Jigsaw-win32-x64/Live Jigsaw.exe', import.meta.url));
 const gameUrl = 'app://bundle/';
@@ -28,30 +32,56 @@ async function clickAndWait(page, x, y, text) {
   await waitForText(page, text);
 }
 
-async function readProgress(page) {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('live-jigsaw.save'))?.progress);
-}
-
-async function placeFirstPiece(page, size, seed) {
-  const [piece] = createPuzzle(size, 'classic', seed).trayPieces;
+function pieceTarget(size, piece) {
   const { x, y } = piece.cell.bounds.center;
   // At the fixed test viewport the fitted board occupies the area below the header and right of the tray.
   const board = { left: 111, top: 74, right: viewport.width, bottom: viewport.height };
   const zoom = Math.min(1, (board.right - board.left) / size.width, (board.bottom - board.top) / size.height);
-  const target = {
+  return {
     x: (board.left + board.right) / 2 + (x - size.width / 2) * zoom,
     y: (board.top + board.bottom) / 2 + (y - size.height / 2) * zoom,
   };
+}
+
+async function placeTrayPiece(page, target) {
   await page.mouse.move(43, 119);
   await page.mouse.down();
   await page.mouse.move(target.x, target.y, { steps: 12 });
   await page.mouse.up();
-  return piece.id;
 }
 
-test('packaged Windows game plays offline in a sandbox and resumes progress', { timeout: 90_000 }, async (t) => {
+async function waitForDiskProgress(readSave, artworkKey, placedPieceIds) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const save = await readSave().catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    const actual = save?.progress[artworkKey]?.placedPieceIds;
+    if (actual?.length === placedPieceIds.length || Date.now() >= deadline) {
+      assert.deepEqual(actual, placedPieceIds);
+      return save;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+test('packaged Windows game plays offline in a sandbox and resumes progress', { timeout: 120_000 }, async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'live-jigsaw-desktop-'));
   const profile = join(cwd, 'profile');
+  const savePath = join(profile, 'Saves', 'save.json');
+  const artworkKey = 'AlpenglowReflections';
+  const seed = 233;
+  const size = staticPuzzleSizes({ width: 2000, height: 2981 })
+    .find(({ targetCount }) => targetCount === 420).preset['vertical-short'];
+  const [first, second] = createPuzzle(size, 'classic', seed).trayPieces;
+  const readSave = async () => JSON.parse(await readFile(savePath, 'utf8'));
+  const legacySave = JSON.stringify({
+    version: saveVersion, settings: { theme: 'Rose', filter: 'sepia' }, history: {},
+    progress: { [artworkKey]: {
+      setup: { size, seed, connectorStyle: 'classic', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
+      placedPieceIds: [first.id], trayOrientations: {}, parkedGroups: [],
+    } },
+  });
   const errors = [];
   let app;
   async function launch() {
@@ -87,8 +117,23 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     return page;
   }
 
+  async function close() {
+    await app.close();
+    app = undefined;
+  }
+
+  async function openArtwork(page) {
+    await clickAndWait(page, 310, 255, artwork);
+  }
+
   try {
     let page = await launch();
+    await page.evaluate((json) => localStorage.setItem('live-jigsaw.save', json), legacySave);
+    await close();
+    await assert.rejects(readFile(savePath), { code: 'ENOENT' });
+
+    page = await launch();
+    await promisify(execFile)(executablePath, [`--user-data-dir=${profile}`], { cwd, timeout: 5_000 });
     const devTools = await app.evaluate(({ BrowserWindow, Menu }) => {
       const { webContents } = BrowserWindow.getAllWindows()[0];
       const toggle = Menu.getApplicationMenu()?.items.flatMap(({ submenu }) => submenu?.items ?? [])
@@ -103,6 +148,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     assert.deepEqual(devTools, { opened: false, menuVisible: false, menuEnabled: false });
     assert.deepEqual(await page.evaluate(() => [typeof require, typeof process, typeof Buffer]),
       ['undefined', 'undefined', 'undefined']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.desktopSave).sort()), ['read', 'write']);
     assert.equal(await page.evaluate(() => window.open('/index.html')), null);
     const navigation = await page.evaluate(() => {
       location.assign('/index.html');
@@ -111,8 +157,12 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     assert.equal(navigation, gameUrl);
     assert.equal(app.windows().length, 1);
 
-    await clickAndWait(page, 310, 255, artwork);
+    await openArtwork(page);
     await clickAndWait(page, 930, 180, 'Target piece count');
+    assert.equal(await page.evaluate(() => window.drawnText.has('Resume')), false);
+    await assert.rejects(page.evaluate((version) => window.desktopSave.write(JSON.stringify({ version })), saveVersion),
+      /Invalid save document/);
+    await assert.rejects(readFile(savePath), { code: 'ENOENT' });
     await page.mouse.click(821, 172); // 420-piece option
     await page.evaluate((seed) => {
       const getRandomValues = crypto.getRandomValues.bind(crypto);
@@ -121,14 +171,14 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
         values[0] = seed;
         return values;
       };
-    }, 233);
+    }, seed);
     await clickAndWait(page, 826, 682, '0 of 480 placed');
-    const size = staticPuzzleSizes({ width: 2000, height: 2981 })
-      .find(({ targetCount }) => targetCount === 420).preset['vertical-short'];
-    const pieceId = await placeFirstPiece(page, size, 233);
+    const firstTarget = pieceTarget(size, first);
+    const secondTarget = pieceTarget(size, second);
+    await placeTrayPiece(page, firstTarget);
     await waitForText(page, '1 of 480 placed');
-    const artworkKey = 'AlpenglowReflections';
-    assert.deepEqual((await readProgress(page))[artworkKey].placedPieceIds, [pieceId]);
+    const firstSave = await waitForDiskProgress(readSave, artworkKey, [first.id]);
+    assert.equal(await page.evaluate(() => localStorage.getItem('live-jigsaw.save')), legacySave);
 
     const { powerPreference, renderer } = await page.evaluate(() => {
       const canvas = document.querySelector('#game canvas');
@@ -141,13 +191,41 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     });
     assert.equal(powerPreference, 'high-performance');
     t.diagnostic(`480-piece board WebGL renderer: ${renderer ?? 'not reported'}`);
-    await app.close();
+    await close();
+
+    // Simulate Steam delivering a previous-version file between sessions.
+    const completion = { setup: firstSave.progress[artworkKey].setup, completedAt: '2025-01-01T12:00:00.000Z' };
+    const settings = { ...firstSave.settings, theme: 'Slate', filter: 'grayscale' };
+    await writeFile(savePath, JSON.stringify({ ...firstSave, version: saveVersion - 1, settings,
+      history: { [artworkKey]: [completion] },
+    }));
 
     page = await launch();
-    await clickAndWait(page, 310, 255, artwork);
+    const migrated = await readSave();
+    assert.equal(migrated.version, saveVersion);
+    assert.deepEqual(migrated.progress, firstSave.progress);
+    assert.deepEqual(migrated.history[artworkKey], [completion]);
+    await openArtwork(page);
     await clickAndWait(page, 930, 180, 'Resume');
     await clickAndWait(page, 760, 489, '1 of 480 placed');
-    assert.deepEqual((await readProgress(page))[artworkKey].placedPieceIds, [pieceId]);
+    const { width, data } = PNG.sync.read(await page.locator('#game canvas').screenshot({ scale: 'css' }));
+    const pixel = (x, y) => [...data.subarray((Math.floor(y) * width + Math.floor(x)) * 4,
+      (Math.floor(y) * width + Math.floor(x)) * 4 + 3)];
+    assert.deepEqual(pixel(1250, 400), [33, 44, 59], 'The puzzle should start in the Slate theme');
+    const guideColor = pixel(secondTarget.x, secondTarget.y);
+    assert.ok(Math.max(...guideColor) - Math.min(...guideColor) <= 1,
+      `The puzzle guide should start in grayscale, got ${guideColor}`);
+
+    await placeTrayPiece(page, secondTarget);
+    await close();
+    const secondSave = await readSave();
+    assert.deepEqual(secondSave.progress[artworkKey].placedPieceIds, [first.id, second.id]);
+    assert.deepEqual(secondSave.history, migrated.history);
+
+    page = await launch();
+    await openArtwork(page);
+    await clickAndWait(page, 930, 180, 'Resume');
+    await clickAndWait(page, 760, 489, '2 of 480 placed');
     await page.mouse.click(44, 37);
     await page.mouse.move(330, 300);
     await page.mouse.wheel(0, 100_000);
@@ -161,6 +239,19 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
       clickAndWait(page, 827, 716, '0 of '),
       ...atlasFiles.map(async (file) => assert.equal((await file).status(), 200)),
     ]);
+    await close();
+
+    for (const json of ['{broken', JSON.stringify({ ...secondSave, version: saveVersion + 1 }),
+      JSON.stringify({ ...secondSave, progress: { [artworkKey]: {} } })]) {
+      await writeFile(savePath, json);
+      page = await launch();
+      await page.getByRole('alert').filter({ hasText: 'Progress will not be saved' }).waitFor();
+      await openArtwork(page);
+      await clickAndWait(page, 930, 180, 'Target piece count');
+      await clickAndWait(page, 826, 682, '0 of ');
+      await close();
+      assert.equal(await readFile(savePath, 'utf8'), json);
+    }
     assert.deepEqual(errors, []);
   } finally {
     await app?.close();

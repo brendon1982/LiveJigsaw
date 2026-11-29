@@ -22,6 +22,25 @@ Run `pnpm check` for type checking, `pnpm build` for the production build, and `
 Run `pnpm test` for fast puzzle-rule and geometry tests. Run `pnpm test:browser` with Google Chrome installed to verify scrolling, resizing, panning, and dragging. Set `LIVE_JIGSAW_BROWSER=msedge` to use Microsoft Edge.
 The browser suite runs up to eight scenarios at once. Set `LIVE_JIGSAW_BROWSER_CONCURRENCY=1` for a serial run.
 
+### Packaging for Windows x64
+
+Use Node.js 22.13 or newer. From the repository root in PowerShell, install the workspace dependencies and provision the pinned Electron binary before packaging:
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm --filter @live-jigsaw/desktop exec install-electron
+pnpm --filter @live-jigsaw/desktop package
+& '.\desktop\out\Live Jigsaw-win32-x64\Live Jigsaw.exe'
+```
+
+Keep the whole `Live Jigsaw-win32-x64` folder with the executable. The unpacked game runs offline without a local server. Forge rebuilds and copies the shared Vite output; `pnpm dev`, `pnpm build`, and website deployment still work as before.
+
+The desktop app saves progress in its Electron profile under `%APPDATA%\Live Jigsaw`. It uses the same save format as the website, but does not read or transfer browser saves. The game window is sandboxed and has no Node access.
+
+After packaging, run `node --experimental-strip-types --test tests/electron-smoke.test.mjs` to exercise the actual executable with an isolated profile and networking disabled. The test opens static and animated puzzles, places a piece on a large board, and checks that progress survives a restart. It reports the WebGL renderer so you can confirm the run used a hardware GPU.
+
+This milestone does not include an installer, signing, automatic updates, save import/export, or other platforms. Verify the artwork licenses allow offline redistribution before sharing the package publicly.
+
 ### Listing Unsplash artists
 
 Run `pnpm --silent artists:unsplash` to print a sorted list of unique Unsplash profile URLs from the puzzle and landing artwork credits, one per line. The command reads the local catalogs and does not need internet access.

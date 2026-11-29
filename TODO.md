@@ -3,6 +3,7 @@
 - [ ] Add unlockable effects that play when a piece is placed. Decide how players unlock them.
 - [ ] Add collectible puzzle pieces. After completing a puzzle, players will get a random piece from that puzzle. These puzzle pieces appear in the background of the landing page and the puzzle selection pages behind the cards.Add a screen to allow the player to arrange their puzzle pieces. The collector puzzle pieces should be an actual puzzle piece from the puzzle you built, that is the shape and the connector style.
 - [ ] A currency based on different colors of puzzle pieces. Completing puzzles at a higher piece count or in different challenge modes rewards you different colours of  puzzle pieces. Achievements can be based off of counts of puzzle pieces like earned one thousand gold puzzle pieces. This currency can also be used to purchase unlockables such as placement effects and placement sounds.
+- [ ] Allow players to build a montage of the puzzles they've completed. This could become their background, or even a puzzle.
 
   https://unsplash.com/@allisonsaeng
   https://unsplash.com/@anniespratt

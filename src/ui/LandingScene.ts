@@ -72,8 +72,10 @@ export class LandingScene extends Phaser.Scene {
       && pointer.getDistance() < cardScrollThreshold
       && isInsideList(pointer.downX, pointer.downY) && isInsideList(pointer.x, pointer.y);
     const cards = entries.map(({ label, open, artwork, source }) => {
+      const caption = !group && label !== 'All' ? `By ${label.toLowerCase()}` : label;
       const { button, artwork: artworkSlot, setCornerRadius } = makeOptionTile(this, {
-        name: `${group ? 'value' : 'browse'}-${label}`, label, width: 1, height: browseCardHeight, fontSize: browseCardFontSize,
+        name: `${group ? 'value' : 'browse'}-${label}`, label: caption,
+        width: 1, height: browseCardHeight, fontSize: browseCardFontSize,
         useArtworkCaption: true,
         createArtwork: artwork || source ? () => this.add.image(0, 0, '__WHITE') : undefined,
         dragThreshold: cardScrollThreshold,

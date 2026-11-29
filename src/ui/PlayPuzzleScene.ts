@@ -150,7 +150,9 @@ export class PlayPuzzleScene extends Phaser.Scene {
         position: trayPosition,
         fractions: trayFractions,
         onResize: (fractions) => gameSave.updateSettings({ trayFractions: fractions }),
-      }, { onPlacement, onWorkspaceChange: saveProgress }, allowLoosePiecesOnBoard, workspace);
+      }, {
+        onPlacement, onWorkspaceChange: saveProgress, placementEffect: () => gameSave.settings.piecePlacementEffect,
+      }, allowLoosePiecesOnBoard, workspace);
     }, () => loading?.fail());
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {

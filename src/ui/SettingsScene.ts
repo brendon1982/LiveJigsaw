@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { gameSave } from '../persistence';
-import { trayPositions, type TrayPosition } from '../persistence/GameSave';
+import { piecePlacementEffects, trayPositions, type TrayPosition } from '../persistence/GameSave';
 import { makeButtonLabel, makeOptionTile, type UIScene } from './button';
 import { activePuzzleFilter, puzzleFilters, selectPuzzleFilter } from './puzzleFilter';
 import { pickerControlDepth, showPickerDialog } from './puzzleOptions';
@@ -34,6 +34,7 @@ export class SettingsScene extends Phaser.Scene {
     const filterHeading = this.add.text(0, 0, 'Puzzle filter', headingStyle);
     const trayHeading = this.add.text(0, 0, 'Puzzle tray', headingStyle);
     const loosePiecesHeading = this.add.text(0, 0, 'Allow loose pieces on board', headingStyle);
+    const placementEffectHeading = this.add.text(0, 0, 'Piece placement effect', headingStyle);
     const selectionUpdates: (() => void)[] = [];
     const refreshSelections = () => { for (const update of selectionUpdates) update(); };
     const choice = (label: string, width: number, select: () => void, selected: () => boolean) => {
@@ -81,16 +82,22 @@ export class SettingsScene extends Phaser.Scene {
         onAllowLoosePiecesOnBoardChange?.(allow);
       }, () => gameSave.settings.allowLoosePiecesOnBoard === allow));
     }
+    const placementEffectChoices = wrappingChoices();
+    for (const effect of piecePlacementEffects) {
+      placementEffectChoices.add(choice(effect, 145, () => gameSave.updateSettings({ piecePlacementEffect: effect }),
+        () => gameSave.settings.piecePlacementEffect === effect));
+    }
     const content = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
     const sections = [
       [themeHeading, themeChoices], [filterHeading, filterChoices],
       [trayHeading, trayChoices], [loosePiecesHeading, loosePiecesChoices],
+      [placementEffectHeading, placementEffectChoices],
     ] as const;
     for (const [heading, choices] of sections) {
       heading.setDepth(pickerControlDepth);
       styleWithTheme(heading, (colors) => heading.setColor(colors.mutedText));
       content.add(heading, { align: 'left' })
-        .add(choices, { align: 'left', padding: { bottom: heading === loosePiecesHeading ? 0 : 6 } });
+        .add(choices, { align: 'left', padding: { bottom: heading === placementEffectHeading ? 0 : 6 } });
     }
     const scroll = makeScrollableDialogBody(this, content, pickerControlDepth);
     showPickerDialog(this, 'Settings', scroll.body, [makeButtonLabel(this, 'Done', 96, 54, true)], close, {

@@ -18,8 +18,8 @@ test('version 8 keeps loose pieces disabled without changing a saved layout, pro
 
   assert.deepEqual(migrateSave(original), {
     ...original,
-    version: 12,
-    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full' },
+    version: 13,
+    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic' },
     progress: { Windmill: { ...progress, parkedGroups: [] } },
   });
 });
@@ -39,7 +39,8 @@ test('version 9 keeps either loose-piece preference, parked groups and completio
   };
   for (const [missedDropMode, allowLoosePiecesOnBoard] of [['return-to-tray', false], ['park-on-board', true]]) {
     assert.deepEqual(migrateSave({ ...original, settings: { theme: 'Slate', missedDropMode } }), {
-      ...original, version: 12, settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full' },
+      ...original, version: 13,
+      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic' },
     });
   }
 });
@@ -56,7 +57,7 @@ test('version 10 defaults the picker layout without changing settings, progress 
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
   assert.deepEqual(migrateSave(original), {
-    ...original, version: 12, settings: { ...original.settings, pickerPreviewSize: 'Full' },
+    ...original, version: 13, settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic' },
   });
 });
 
@@ -73,7 +74,23 @@ test('version 11 renames either picker layout without changing settings, progres
       history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
     };
     assert.deepEqual(migrateSave(original), {
-      ...original, version: 12, settings: { ...original.settings, pickerPreviewSize: currentSize },
+      ...original, version: 13, settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic' },
     });
   }
+});
+
+test('version 12 defaults to Classic and preserves the rest of the save', () => {
+  const setup = {
+    size: { width: 512, height: 288, columns: 4, rows: 2, snapTolerance: 16 },
+    seed: 42, connectorStyle: 'classic', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false,
+  };
+  const original = {
+    version: 12,
+    settings: { theme: 'Slate', trayPosition: 'Right', pickerPreviewSize: 'Compact', allowLoosePiecesOnBoard: false },
+    progress: { Windmill: { setup, placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [] } },
+    history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
+  };
+  assert.deepEqual(migrateSave(original), {
+    ...original, version: 13, settings: { ...original.settings, piecePlacementEffect: 'Classic' },
+  });
 });

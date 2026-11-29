@@ -13,6 +13,10 @@ export const defaultPickerPreviewSize: PickerPreviewSize = 'Full';
 
 export const defaultAllowLoosePiecesOnBoard = true;
 
+export const piecePlacementEffects = ['Classic', 'Spark Burst', 'Neon Ripple'] as const;
+export type PiecePlacementEffect = typeof piecePlacementEffects[number];
+export const defaultPiecePlacementEffect: PiecePlacementEffect = 'Classic';
+
 export type TrayFractions = Readonly<{ vertical: number; horizontal: number }>;
 export const defaultTrayFractions: TrayFractions = { vertical: 0, horizontal: 0 };
 
@@ -23,6 +27,7 @@ export type SavedSettings = Readonly<{
   trayPosition?: TrayPosition;
   trayFractions: TrayFractions;
   allowLoosePiecesOnBoard: boolean;
+  piecePlacementEffect: PiecePlacementEffect;
 }>;
 
 export type PuzzleOptions = Readonly<{

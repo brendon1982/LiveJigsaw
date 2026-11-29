@@ -5,7 +5,8 @@ import { createPuzzle, defaultPieceShape, getPieceCount, pieceShapeIds, type Puz
 import { maximumPuzzlePieceCount } from '../domain/staticPuzzleSizes';
 import { puzzleAnimationSpeeds, type PuzzleAnimationSpeed } from '../puzzles/PuzzleSource';
 import {
-  defaultAllowLoosePiecesOnBoard, defaultPickerPreviewSize, defaultTrayFractions, hasProgress, pickerPreviewSizes, trayPositions,
+  defaultAllowLoosePiecesOnBoard, defaultPickerPreviewSize, defaultPiecePlacementEffect, defaultTrayFractions,
+  hasProgress, pickerPreviewSizes, piecePlacementEffects, trayPositions,
   type PuzzleCompletion, type PuzzleOptions, type PuzzleProgress, type PuzzleSetup, type SaveData, type SaveStorage,
 } from './GameSave';
 import { isRecord, migrateSave, saveVersion } from './saveMigrations';
@@ -18,6 +19,7 @@ const emptySave: SaveData = {
     pickerPreviewSize: defaultPickerPreviewSize,
     trayFractions: defaultTrayFractions,
     allowLoosePiecesOnBoard: defaultAllowLoosePiecesOnBoard,
+    piecePlacementEffect: defaultPiecePlacementEffect,
   },
   progress: {}, history: {},
 };
@@ -95,6 +97,8 @@ function readSave(data: Record<string, unknown>): SaveData {
       trayPosition: trayPositions.find((position) => position === settings.trayPosition),
       allowLoosePiecesOnBoard: typeof allowLoosePiecesOnBoard === 'boolean'
         ? allowLoosePiecesOnBoard : defaultAllowLoosePiecesOnBoard,
+      piecePlacementEffect: piecePlacementEffects.find((effect) => effect === settings.piecePlacementEffect)
+        ?? defaultPiecePlacementEffect,
       trayFractions: {
         vertical: readFraction(trayFractions.vertical) ?? defaultTrayFractions.vertical,
         horizontal: readFraction(trayFractions.horizontal) ?? defaultTrayFractions.horizontal,

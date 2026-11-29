@@ -3119,13 +3119,13 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   await waitForPicker(page);
   assert.deepEqual((await readSave(page)).settings, {
     theme: 'Slate', filter: 'sepia', trayFractions: { vertical: 0, horizontal: 0 }, allowLoosePiecesOnBoard: false,
-    pickerPreviewSize: 'Full',
+    pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic',
   });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [39, 51, 68, 255]);
   assert.deepEqual(errors, []);
 });
 
-scenario('version 1 through 10 saves migrate with settings, options, progress, and history intact', async (t) => {
+scenario('older saves migrate with settings, options, progress, and history intact', async (t) => {
   const { page, canvas, waitForText, errors, clickDialog } = await openPuzzle(t, { viewport: { width: 1320, height: 780 } });
   const size = { width: 512, height: 288, columns: 4, rows: 2, snapTolerance: 28 };
   const setup = {
@@ -3142,7 +3142,7 @@ scenario('version 1 through 10 saves migrate with settings, options, progress, a
   const storeSave = (data) => page.evaluate((value) => localStorage.setItem('live-jigsaw.save', JSON.stringify(value)), data);
   const trayFractions = { vertical: 0, horizontal: 0 };
   const settings = { ...original.settings, trayFractions };
-  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full' };
+  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic' };
   const sequentialCompletion = {
     setup: { ...setup, challengeMode: 'sequential' }, completedAt: '2025-01-02T12:00:00.000Z',
   };
@@ -3289,13 +3289,14 @@ scenario('version 1 through 10 saves migrate with settings, options, progress, a
   const version10 = {
     ...version9, version: 10, settings: { ...version8.settings, allowLoosePiecesOnBoard: true },
   };
-  for (const previous of [version9, version10]) {
+  const version12 = { ...version10, version: 12, settings: { ...version10.settings, pickerPreviewSize: 'Full' } };
+  for (const previous of [version9, version10, version12]) {
     await storeSave(previous);
     await page.reload();
     await waitForText('Completed');
     await waitForText('1 of 8 placed');
     assert.deepEqual(await readSave(page), {
-      ...version10, version: saveVersion, settings: { ...version10.settings, pickerPreviewSize: 'Full' },
+      ...version12, version: saveVersion, settings: { ...version12.settings, piecePlacementEffect: 'Classic' },
     });
   }
 
@@ -3309,6 +3310,52 @@ scenario('version 1 through 10 saves migrate with settings, options, progress, a
   await pressSetting(page, 'Done');
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [33, 33, 33, 255], 'The new setting should apply in memory');
   assert.deepEqual(await readSave(page), future, 'A settings change should leave a newer save intact');
+  assert.deepEqual(errors, []);
+});
+
+scenario('piece placement effects change during play and persist after reload', async (t) => {
+  const { page, waitForText, errors, playSelection } = await openCompactPuzzle(t, {
+    viewport: { width: 1320, height: 780 }, hasTouch: true,
+  });
+  await page.mouse.click(340, 180);
+  await playSelection({ connectorStyle: 'None', pieceRotation: false });
+  await waitForText('0 of 8 placed');
+
+  const placeNextPiece = async (count, effectName, effectCount) => {
+    const layout = await playLayout(page);
+    const [piece] = layout.tray;
+    await page.mouse.click(piece.x, piece.y, { button: 'right' });
+    await page.evaluate((name) => {
+      const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
+      const camera = scene.cameras.getCamera('Puzzle board');
+      const layer = scene.children.list.find((object) => object.type === 'Layer' && !(object.cameraFilter & camera.id));
+      scene.input.once('pointerdown', () => {
+        window.placementEffectObjects = layer.list.filter((object) => object.name === name);
+      });
+    }, effectName);
+    const target = pieceTarget(layout, piece.id);
+    await page.mouse.click(target.x, target.y);
+    await waitForText(`${count} of 8 placed`);
+    assert.equal(await page.evaluate(() => window.placementEffectObjects?.length), effectCount);
+    await page.waitForFunction(() => window.placementEffectObjects.every((object) => !object.scene));
+  };
+
+  await placeNextPiece(1, 'Placement settle highlight', 1);
+  for (const [index, [choice, name, quantity]] of [
+    ['Spark Burst', 'Placement spark burst', 1], ['Neon Ripple', 'Placement neon ripple', 2],
+  ].entries()) {
+    await pressHeader(page, 'Settings', true);
+    await pressSetting(page, choice, true);
+    await pressSetting(page, 'Done', true);
+    await waitForDialogClosed(page, 'Settings');
+    assert.equal((await readSave(page)).settings.piecePlacementEffect, choice);
+    await placeNextPiece(index + 2, name, quantity);
+  }
+  await page.reload();
+  await waitForPicker(page);
+  await page.mouse.click(340, 180);
+  await pressAction(page, 'Resume');
+  await placeNextPiece(4, 'Placement neon ripple', 2);
   assert.deepEqual(errors, []);
 });
 
@@ -4348,6 +4395,9 @@ scenario('touch can reach lower Settings and setup options on a short screen', a
   assert.equal((await uiControl(page, { sceneKey: 'Settings', text: 'Done', action: true })).height, 54);
   await swipeToOption(page, moveFinger, { sceneKey: 'Settings', text: 'Yes' }, { sceneKey: 'Settings', text: 'Done', action: true });
   assert.equal((await readSave(page)).settings.allowLoosePiecesOnBoard, true);
+  await swipeToOption(page, moveFinger, { sceneKey: 'Settings', text: 'Neon Ripple' },
+    { sceneKey: 'Settings', text: 'Done', action: true });
+  assert.equal((await readSave(page)).settings.piecePlacementEffect, 'Neon Ripple');
   await pressSetting(page, 'Done', true);
   await waitForDialogClosed(page, 'Settings');
 

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Bounds, Point } from '../domain/geometry';
 import type { PuzzlePlay } from '../domain/PuzzlePlay';
-import type { TrayFractions, TrayPosition } from '../persistence/GameSave';
+import type { PiecePlacementEffect, TrayFractions, TrayPosition } from '../persistence/GameSave';
 import type { LivePuzzleCapture } from '../rendering/LivePuzzleCapture';
 import { PieceMaskAtlas } from '../rendering/PieceMaskAtlas';
 import { makeIconButton, type UIScene } from './button';
@@ -47,6 +47,7 @@ type TraySettings = {
 type PuzzleActions = {
   onPlacement: () => void;
   onWorkspaceChange: () => void;
+  placementEffect: () => PiecePlacementEffect;
 };
 
 const tapSlop = 6;
@@ -832,8 +833,8 @@ export class PuzzleBoardView {
       this.board.addPieces(pieces);
       this.reconcileWorkspace();
       this.actions.onPlacement();
-      if (pieces.length > 1) this.placementEffects.playGroup(pieces);
-      else this.placementEffects.play(entry.piece, this.play.puzzle.joinedSeams(entry.piece));
+      const effect = this.actions.placementEffect();
+      this.placementEffects.play(effect, pieces, this.play.puzzle.joinedSeams(entry.piece).length > 0);
     } else if (result.kind === 'parked' || result.kind === 'joined') {
       this.reconcileWorkspace();
       this.actions.onWorkspaceChange();

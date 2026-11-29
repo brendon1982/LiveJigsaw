@@ -82,6 +82,10 @@ const migrations: readonly Migration[] = [
       settings: { ...document.settings, pickerPreviewSize: pickerPreviewSize === 'Medium' ? 'Compact' : 'Full' },
     };
   },
+  (document) => ({
+    ...document,
+    settings: { ...(isRecord(document.settings) ? document.settings : {}), piecePlacementEffect: 'Classic' },
+  }),
 ];
 
 function withRotationOff(value: unknown): unknown {

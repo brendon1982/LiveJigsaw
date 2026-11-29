@@ -1,8 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
-const source = new URL('../public/live-jigsaw-icon.svg', import.meta.url);
-const windowsIcon = new URL('../desktop/live-jigsaw.ico', import.meta.url);
+const source = new URL('../public/jigsaws-4-my-wife-icon.svg', import.meta.url);
+const windowsIcon = new URL('../desktop/jigsaws-4-my-wife.ico', import.meta.url);
 const artwork = new URL('../branding/', import.meta.url);
 const windowsSizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 
@@ -26,7 +26,7 @@ function encodeWindowsIcon(frames) {
 }
 
 const svg = await readFile(source, 'utf8');
-const browser = await chromium.launch({ channel: process.env.LIVE_JIGSAW_BROWSER || 'chrome' });
+const browser = await chromium.launch({ channel: process.env.JIGSAWS_4_MY_WIFE_BROWSER || 'chrome' });
 try {
   const page = await browser.newPage();
   await page.setContent(`<style>body { margin: 0; } svg { display: block; width: 100vw; height: 100vh; }</style>${svg}`);
@@ -40,7 +40,7 @@ try {
   for (const size of windowsSizes) frames.push({ size, png: await renderIcon(size) });
   const largeIcon = await renderIcon(1024);
   await mkdir(artwork, { recursive: true });
-  await writeFile(new URL('live-jigsaw-icon-1024.png', artwork), largeIcon);
+  await writeFile(new URL('jigsaws-4-my-wife-icon-1024.png', artwork), largeIcon);
   await writeFile(windowsIcon, encodeWindowsIcon(frames));
 } finally {
   await browser.close();

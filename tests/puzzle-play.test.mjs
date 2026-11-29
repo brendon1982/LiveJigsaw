@@ -262,7 +262,7 @@ async function openGamePage(t, options) {
   t.after(() => server.close());
   const { port } = server.httpServer.address();
   const browser = await chromium.launch({
-    channel: process.env.LIVE_JIGSAW_BROWSER ?? 'chrome',
+    channel: process.env.JIGSAWS_4_MY_WIFE_BROWSER ?? 'chrome',
     args: ['--enable-gpu', '--enable-unsafe-swiftshader'],
   });
   t.after(() => browser.close());
@@ -1346,7 +1346,7 @@ scenario('The landing title uses the puzzle-piece four inline on phone and deskt
       };
     });
     assert.deepEqual(heading.labels, ['Jigsaws', 'My Wife']);
-    assert.equal(heading.texture, 'live-jigsaw-logo');
+    assert.equal(heading.texture, 'jigsaws-4-my-wife-logo');
     assert.equal(heading.alpha, 1);
     assert.ok(heading.title.x + heading.title.width < heading.four.x);
     assert.ok(heading.four.x + heading.four.width < heading.suffix.x);
@@ -1713,7 +1713,9 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
   try {
     await page.goto(origin, { waitUntil: 'commit' });
     await status.waitFor({ state: 'visible' });
-    assert.equal(await status.textContent().then((text) => text.trim()), 'Loading Live Jigsaw…');
+    assert.equal(await page.title(), 'Jigsaws 4 My Wife');
+    assert.equal(await page.getByRole('main', { name: 'Jigsaws 4 My Wife' }).count(), 1);
+    assert.equal(await status.textContent().then((text) => text.trim()), 'Loading Jigsaws 4 My Wife…');
     assert.equal(await status.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(0, 0, 0)');
     assert.equal(await canvas.count(), 0);
 
@@ -5224,8 +5226,8 @@ scenario('tray settings move the live tray and rotate touch gestures with it', a
   assert.deepEqual(errors, []);
 });
 
-const concurrency = Number(process.env.LIVE_JIGSAW_BROWSER_CONCURRENCY ?? 4);
-const timeout = Number(process.env.LIVE_JIGSAW_BROWSER_TIMEOUT ?? 20_000);
+const concurrency = Number(process.env.JIGSAWS_4_MY_WIFE_BROWSER_CONCURRENCY ?? 4);
+const timeout = Number(process.env.JIGSAWS_4_MY_WIFE_BROWSER_TIMEOUT ?? 20_000);
 describe('puzzle play', { concurrency }, () => {
   for (const { name, run, minimumTimeout } of scenarios) test(name, { timeout: Math.max(timeout, minimumTimeout) }, run);
 });

@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $fixture = Join-Path $projectRoot "deploy test $([guid]::NewGuid())"
 $deploy = Join-Path $fixture 'scripts\deploy.ps1'
-$target = @{ SshTarget = 'deploy@example.com'; RemoteDirectory = '/var/www/live-jigsaw/' }
+$target = @{ SshTarget = 'deploy@example.com'; RemoteDirectory = '/var/www/jigsaws-4-my-wife/' }
 $buildExit = 0
 $syncExit = 0
 $sync = @{ Calls = 0; Arguments = @() }
@@ -61,7 +61,7 @@ try {
     if ($sync.Arguments -contains '--dry-run' -or $sync.Arguments -notcontains '--delete-delay' -or $sync.Arguments -notcontains '--checksum') {
         throw 'Expected apply to sync by content and remove stale files.'
     }
-    if (($sync.Arguments[-3..-1] -join ' ') -ne '-- ./dist/ deploy@example.com:/var/www/live-jigsaw/') {
+    if (($sync.Arguments[-3..-1] -join ' ') -ne '-- ./dist/ deploy@example.com:/var/www/jigsaws-4-my-wife/') {
         throw 'Expected to sync the contents of dist to the dedicated destination.'
     }
 

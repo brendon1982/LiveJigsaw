@@ -1,4 +1,4 @@
-# Live Jigsaw
+# Jigsaws 4 My Wife
 
 A browser jigsaw prototype built around live, self-running Phaser 4 scenes. Choose 40, 72, 144, 300, or 420 pieces, then choose square pieces or short or long rectangles in either orientation. Each puzzle draws the source into one shared texture.
 
@@ -19,8 +19,8 @@ pnpm dev
 
 Run `pnpm check` for type checking, `pnpm build` for the production build, and `pnpm preview` to serve that build locally.
 
-Run `pnpm test` for fast puzzle-rule and geometry tests. Run `pnpm test:browser` with Google Chrome installed to verify scrolling, resizing, panning, and dragging. Set `LIVE_JIGSAW_BROWSER=msedge` to use Microsoft Edge.
-The browser suite runs up to eight scenarios at once. Set `LIVE_JIGSAW_BROWSER_CONCURRENCY=1` for a serial run.
+Run `pnpm test` for fast puzzle-rule and geometry tests. Run `pnpm test:browser` with Google Chrome installed to verify scrolling, resizing, panning, and dragging. Set `JIGSAWS_4_MY_WIFE_BROWSER=msedge` to use Microsoft Edge.
+The browser suite runs up to four scenarios at once. Set `JIGSAWS_4_MY_WIFE_BROWSER_CONCURRENCY=1` for a serial run.
 
 ### Packaging for Windows x64
 
@@ -28,14 +28,14 @@ Use Node.js 22.13 or newer. From the repository root in PowerShell, install the 
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm --filter @live-jigsaw/desktop exec install-electron
+pnpm --filter @jigsaws-4-my-wife/desktop exec install-electron
 pnpm build:electron
-& '.\desktop\out\Live Jigsaw-win32-x64\Live Jigsaw.exe'
+& '.\desktop\out\Jigsaws 4 My Wife-win32-x64\Jigsaws 4 My Wife.exe'
 ```
 
-Keep the whole `Live Jigsaw-win32-x64` folder with the executable. The unpacked game runs offline without a local server. Forge rebuilds and copies the shared Vite output; `pnpm dev`, `pnpm build`, and website deployment still work as before.
+Keep the whole `Jigsaws 4 My Wife-win32-x64` folder with the executable. The unpacked game runs offline without a local server. Forge rebuilds and copies the shared Vite output; `pnpm dev`, `pnpm build`, and website deployment still work as before.
 
-The desktop app saves to `%APPDATA%\Live Jigsaw\Saves\save.json`. The website continues to use `localStorage`; the desktop app does not import saves from the website or from unreleased Electron builds. The game window is sandboxed and has no Node access.
+The desktop app saves to `%APPDATA%\Jigsaws 4 My Wife\Saves\save.json`. The website retains its existing `localStorage` saves; the desktop app does not import saves from the website or from unreleased Electron builds. The game window is sandboxed and has no Node access.
 
 After packaging, run `node --experimental-strip-types --test tests/electron-smoke.test.mjs` to exercise the actual executable with an isolated profile and networking disabled. The test opens static and animated puzzles and verifies that progress survives an immediate normal quit and relaunch. It reports the WebGL renderer so you can confirm the run used a hardware GPU.
 
@@ -43,7 +43,7 @@ This milestone does not include an installer, signing, automatic updates, save i
 
 ### App artwork
 
-Use the [amber-on-plum vector artwork](public/live-jigsaw-icon.svg) for print or arbitrary sizes, or the [1024 × 1024 PNG](branding/live-jigsaw-icon-1024.png) for tools that need a raster image. The website uses the SVG as its favicon. To refresh the PNG and the Windows icon after editing the SVG, run `node scripts/generate-app-icons.mjs` with Chrome installed (or set `LIVE_JIGSAW_BROWSER=msedge` for Edge).
+Use the [amber-on-plum vector artwork](public/jigsaws-4-my-wife-icon.svg) for print or arbitrary sizes, or the [1024 × 1024 PNG](branding/jigsaws-4-my-wife-icon-1024.png) for tools that need a raster image. The website uses the SVG as its favicon. To refresh the PNG and the Windows icon after editing the SVG, run `node scripts/generate-app-icons.mjs` with Chrome installed (or set `JIGSAWS_4_MY_WIFE_BROWSER=msedge` for Edge).
 
 ### Steam Auto-Cloud on Windows
 
@@ -52,12 +52,12 @@ In the app's [Steam Cloud settings](https://partner.steamgames.com/doc/features/
 | Field | Value |
 | --- | --- |
 | Root | `WinAppDataRoaming` |
-| Subdirectory | `Live Jigsaw/Saves` |
+| Subdirectory | `Jigsaws 4 My Wife/Saves` |
 | Pattern | `save.json` |
 | OS | Windows |
 | Recursive | No |
 
-Set **Number of Files** to `1` and **Byte Quota** to `8388608` (8 MiB, the desktop save size limit), with room for completion history. Do not sync Chromium storage, caches, or temporary files. Steam accounts using the same Windows user profile share the local save file; Live Jigsaw has no per-account slots.
+Set **Number of Files** to `1` and **Byte Quota** to `8388608` (8 MiB, the desktop save size limit), with room for completion history. Do not sync Chromium storage, caches, or temporary files. Steam accounts using the same Windows user profile share the local save file; the game has no per-account slots.
 
 The game saves locally during play, even offline or outside Steam, and waits for pending writes on normal quit. Steam handles cloud downloads before launch and uploads after exit when online. Offline progress stays on disk until Steam can sync it. The game does not sync during a session or merge conflicting saves; use Steam's conflict prompt to choose the copy to keep. Forced termination can lose pending changes.
 

@@ -1,6 +1,6 @@
-# Live Jigsaw
+# Jigsaws 4 My Wife
 
-Live Jigsaw is a Phaser 4 jigsaw game with RexUI controls. Each puzzle samples one shared texture from an autonomous Phaser scene.
+Jigsaws 4 My Wife is a Phaser 4 jigsaw game with RexUI controls. Each puzzle samples one shared texture from an autonomous Phaser scene.
 
 ## Code style
 
@@ -47,5 +47,5 @@ Keep extensions small. Add board layouts and cut rules to the domain when a conc
 ## Verification
 
 - Run `pnpm test` for the Phaser-free domain suite. Build cases with [givenPuzzle](tests/domain/puzzleScenario.mjs) and express actions in terms of pieces, targets, and drop outcomes. Keep assertions focused on domain behavior. Domain modules run directly under Node's TypeScript type stripping, so keep runtime imports explicit with `.ts` extensions and use erasable TypeScript syntax.
-- Run `pnpm check` for type checking. Run `pnpm test:browser` for changes to rendering, scene lifecycle, or drag wiring. It builds the app and runs the Chrome smoke test. Set `LIVE_JIGSAW_BROWSER=msedge` to use Edge.
+- Run `pnpm check` for type checking. Run `pnpm test:browser` for changes to rendering, scene lifecycle, or drag wiring. It builds the app and runs the Chrome smoke test. Set `JIGSAWS_4_MY_WIFE_BROWSER=msedge` to use Edge.
 - Use the browser test for things that need Phaser or WebGL. Cover puzzle-rule combinations in the domain suite. Keep test code under `tests/` and generated files out of `node_modules`.

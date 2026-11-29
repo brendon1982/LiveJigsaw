@@ -13,7 +13,7 @@ import { createPuzzle } from '../src/domain/puzzleSizes.ts';
 import { staticPuzzleSizes } from '../src/domain/staticPuzzleSizes.ts';
 import { saveVersion } from '../src/persistence/saveMigrations.ts';
 
-const executablePath = fileURLToPath(new URL('../desktop/out/Live Jigsaw-win32-x64/Live Jigsaw.exe', import.meta.url));
+const executablePath = fileURLToPath(new URL('../desktop/out/Jigsaws 4 My Wife-win32-x64/Jigsaws 4 My Wife.exe', import.meta.url));
 const gameUrl = 'app://bundle/';
 const artwork = 'Alpenglow Reflections';
 const viewport = { width: 1320, height: 780 };
@@ -87,7 +87,7 @@ async function holdSaveWrite(app, savePath) {
 }
 
 test('packaged Windows game plays offline in a sandbox and resumes progress', { timeout: 120_000 }, async (t) => {
-  const cwd = await mkdtemp(join(tmpdir(), 'live-jigsaw-desktop-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'jigsaws-4-my-wife-desktop-'));
   const profile = join(cwd, 'profile');
   const savePath = join(profile, 'Saves', 'save.json');
   const artworkKey = 'AlpenglowReflections';
@@ -149,6 +149,8 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
 
   try {
     let page = await launch();
+    assert.equal(await app.evaluate(({ app }) => app.getName()), 'Jigsaws 4 My Wife');
+    assert.equal(await page.title(), 'Jigsaws 4 My Wife');
     const faviconType = await page.locator('link[rel="icon"]').evaluate(async (link) => {
       const image = new Image();
       image.src = link.href;
@@ -158,7 +160,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     assert.equal(faviconType, 'image/svg+xml');
     assert.equal(await app.evaluate(({ app, nativeImage }) => {
       const path = process.getBuiltinModule('node:path');
-      return nativeImage.createFromPath(path.join(app.getAppPath(), 'live-jigsaw.ico')).isEmpty();
+      return nativeImage.createFromPath(path.join(app.getAppPath(), 'jigsaws-4-my-wife.ico')).isEmpty();
     }), false);
     await page.evaluate((json) => localStorage.setItem('live-jigsaw.save', json), legacySave);
     await close();

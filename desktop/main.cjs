@@ -113,8 +113,8 @@ function connectSaveFile(window) {
     if (!acknowledged) {
       window.setEnabled(true);
       await dialog.showMessageBox(window, {
-        type: 'warning', title: 'Live Jigsaw', message: 'Your latest progress could not be confirmed saved.',
-        detail: 'The game will close. Check that the Live Jigsaw Saves folder is writable and has free space.',
+        type: 'warning', title: app.getName(), message: 'Your latest progress could not be confirmed saved.',
+        detail: `The game will close. Check that the ${app.getName()} Saves folder is writable and has free space.`,
       });
     }
     flushed = true;
@@ -150,7 +150,7 @@ async function launchGame() {
   const window = new BrowserWindow({
     width: 1320,
     height: 840,
-    icon: path.join(__dirname, 'live-jigsaw.ico'),
+    icon: path.join(__dirname, 'jigsaws-4-my-wife.ico'),
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     webPreferences: {
@@ -175,7 +175,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(launchGame).catch((error) => {
-    console.error('Unable to start Live Jigsaw:', error);
+    console.error(`Unable to start ${app.getName()}:`, error);
     app.exit(1);
   });
 }

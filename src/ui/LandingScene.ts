@@ -4,7 +4,7 @@ import { puzzleSources } from '../puzzles/catalog';
 import type { PuzzleSource } from '../puzzles/PuzzleSource';
 import { addArtworkCreditsButton, makeOptionTile, type UIScene } from './button';
 import { showLandingArtworkDetails } from './landingArtworkDialog';
-import liveJigsawLogoUrl from './liveJigsawLogo.svg?no-inline';
+import jigsaws4MyWifeLogoUrl from './jigsaws4MyWifeLogo.svg?no-inline';
 import { cardScrollbarSpace, cardScrollThreshold, clipCardInput, isNearCardViewport, makePuzzleCardPanel } from './puzzleCardPanel';
 import { puzzleFilterGroups } from './puzzleFilterGroups';
 import { activeFilterCount, matchesPuzzleFilters, noPuzzleFilters, type PuzzleFilterCategory, type PuzzleFilters } from './puzzleFilters';
@@ -25,7 +25,7 @@ export type LandingPage = {
 const maxBrowseCardWidth = 320;
 const browseCardHeight = 160;
 const browseCardFontSize = '24px';
-const liveJigsawLogoKey = 'live-jigsaw-logo';
+const jigsaws4MyWifeLogoKey = 'jigsaws-4-my-wife-logo';
 const filterCategories = Object.keys(puzzleFilterGroups) as PuzzleFilterCategory[];
 
 function chooseBrowsePreviews(category?: PuzzleFilterCategory) {
@@ -56,7 +56,7 @@ function makeBrowseHeading(scene: Phaser.Scene, groupTitle?: string) {
     };
   }
 
-  const four = scene.add.image(0, 0, liveJigsawLogoKey).setName('browse-heading-four');
+  const four = scene.add.image(0, 0, jigsaws4MyWifeLogoKey).setName('browse-heading-four');
   styleWithTheme(four, (colors) => four.setTint(Phaser.Display.Color.HexStringToColor(colors.text).color));
   const suffix = makeText('My Wife', 'browse-heading-suffix');
   return (width: number, top: number) => {
@@ -93,7 +93,7 @@ export class LandingScene extends Phaser.Scene {
   }
 
   preload() {
-    if (!this.textures.exists(liveJigsawLogoKey)) this.load.image(liveJigsawLogoKey, liveJigsawLogoUrl);
+    if (!this.textures.exists(jigsaws4MyWifeLogoKey)) this.load.image(jigsaws4MyWifeLogoKey, jigsaws4MyWifeLogoUrl);
   }
 
   create(page: LandingPage = {}) {

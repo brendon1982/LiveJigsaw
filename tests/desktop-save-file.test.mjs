@@ -9,7 +9,7 @@ const { createSaveFile, maxSaveBytes } = saveFile;
 const snapshot = (theme) => JSON.stringify({ version: 13, settings: { theme }, progress: {}, history: {} });
 
 async function isolatedProfile(t) {
-  const profile = await mkdtemp(join(tmpdir(), 'live-jigsaw-save-'));
+  const profile = await mkdtemp(join(tmpdir(), 'jigsaws-4-my-wife-save-'));
   t.after(() => rm(profile, { recursive: true, force: true }));
   return profile;
 }

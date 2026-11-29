@@ -41,6 +41,10 @@ After packaging, run `node --experimental-strip-types --test tests/electron-smok
 
 This milestone does not include an installer, signing, automatic updates, save import/export, or other platforms. Verify the artwork licenses allow offline redistribution before sharing the package publicly.
 
+### App artwork
+
+Use the [amber-on-plum vector artwork](public/live-jigsaw-icon.svg) for print or arbitrary sizes, or the [1024 × 1024 PNG](branding/live-jigsaw-icon-1024.png) for tools that need a raster image. The website uses the SVG as its favicon. To refresh the PNG and the Windows icon after editing the SVG, run `node scripts/generate-app-icons.mjs` with Chrome installed (or set `LIVE_JIGSAW_BROWSER=msedge` for Edge).
+
 ### Steam Auto-Cloud on Windows
 
 In the app's [Steam Cloud settings](https://partner.steamgames.com/doc/features/cloud), add one Auto-Cloud root path:

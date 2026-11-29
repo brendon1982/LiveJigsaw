@@ -149,6 +149,17 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
 
   try {
     let page = await launch();
+    const faviconType = await page.locator('link[rel="icon"]').evaluate(async (link) => {
+      const image = new Image();
+      image.src = link.href;
+      await image.decode();
+      return (await fetch(link.href)).headers.get('content-type');
+    });
+    assert.equal(faviconType, 'image/svg+xml');
+    assert.equal(await app.evaluate(({ app, nativeImage }) => {
+      const path = process.getBuiltinModule('node:path');
+      return nativeImage.createFromPath(path.join(app.getAppPath(), 'live-jigsaw.ico')).isEmpty();
+    }), false);
     await page.evaluate((json) => localStorage.setItem('live-jigsaw.save', json), legacySave);
     await close();
     await assert.rejects(readFile(savePath), { code: 'ENOENT' });

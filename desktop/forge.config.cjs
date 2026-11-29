@@ -21,7 +21,8 @@ module.exports = {
   packagerConfig: {
     asar: true,
     executableName: 'Live Jigsaw',
+    icon: path.join(__dirname, 'live-jigsaw.ico'),
     prune: false,
-    ignore: (file) => !/^(?:$|\/(?:main|preload|saveFile)\.cjs$|\/package\.json$|\/dist(?:\/|$))/.test(file.replaceAll('\\', '/')),
+    ignore: (file) => !/^(?:$|\/(?:main|preload|saveFile)\.cjs$|\/live-jigsaw\.ico$|\/package\.json$|\/dist(?:\/|$))/.test(file.replaceAll('\\', '/')),
   },
 };

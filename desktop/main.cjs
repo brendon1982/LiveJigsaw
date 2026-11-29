@@ -10,6 +10,7 @@ const contentTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.xml', 'application/xml; charset=utf-8'],
   ['.png', 'image/png'],
+  ['.svg', 'image/svg+xml'],
   ['.jpg', 'image/jpeg'],
   ['.webp', 'image/webp'],
   ['.txt', 'text/plain; charset=utf-8'],
@@ -149,6 +150,7 @@ async function launchGame() {
   const window = new BrowserWindow({
     width: 1320,
     height: 840,
+    icon: path.join(__dirname, 'live-jigsaw.ico'),
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     webPreferences: {

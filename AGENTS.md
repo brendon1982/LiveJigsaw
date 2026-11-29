@@ -23,6 +23,13 @@ Apply cohesion, readability, and simplicity at every level, from modules and cla
 
 Keep extensions small. Add board layouts and cut rules to the domain when a concrete game mode requires them. Keep a specific TODO next to any prototype assumption that blocks that work.
 
+## Scene lifecycle
+
+- Pair scene-scoped subscriptions to longer-lived emitters (theme, scale, game events) with cleanup. Use `styleWithTheme` for object-owned theme callbacks, and make sure the owning object is destroyed.
+- Explicitly clear virtualized RexUI children on scene shutdown. Phaser's display-list teardown can miss pinned children; use the same destroy path as when evicting them from the UI. Destroy those objects before removing the shared textures they use, and leave shared preview caches to their owners.
+- For lifecycle changes, test repeated scene transitions in the browser and assert that old objects and owned textures are released. When profiling a leak, compare post-GC heap snapshots at the same screen after warm-up and repeated cycles. Use retainer paths to find the owner; WebGL wrapper counts do not measure GPU memory in bytes.
+- When upgrading Phaser, check whether its dynamic texture constructor still replaces a WebGL allocation without deleting it. Keep or remove the versioned patch accordingly, and run the dynamic texture lifecycle regression; a texture disappearing from the texture manager does not prove the renderer released it.
+
 ## Save data
 
 - Treat browser saves as live data. Keep the game model and save decoder on the current schema. When the stored shape changes, append a one-version transformation in [saveMigrations.ts](src/persistence/saveMigrations.ts). The pipeline increments the version after each step and runs before the current decoder.

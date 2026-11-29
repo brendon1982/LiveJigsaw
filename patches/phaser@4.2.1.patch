@@ -1,0 +1,33 @@
+diff --git a/dist/phaser.esm.js b/dist/phaser.esm.js
+--- a/dist/phaser.esm.js
++++ b/dist/phaser.esm.js
+@@ -231519,5 +231519,7 @@
+         if (!isCanvas)
+         {
+             var frame = this.get();
++            // Release the placeholder allocated by TextureSource before replacing it.
++            renderer.deleteTexture(frame.source.glTexture);
+             frame.source.glTexture = this.drawingContext.texture;
+         }
+diff --git a/dist/phaser.js b/dist/phaser.js
+--- a/dist/phaser.js
++++ b/dist/phaser.js
+@@ -231629,5 +231629,7 @@
+         if (!isCanvas)
+         {
+             var frame = this.get();
++            // Release the placeholder allocated by TextureSource before replacing it.
++            renderer.deleteTexture(frame.source.glTexture);
+             frame.source.glTexture = this.drawingContext.texture;
+         }
+diff --git a/src/textures/DynamicTexture.js b/src/textures/DynamicTexture.js
+--- a/src/textures/DynamicTexture.js
++++ b/src/textures/DynamicTexture.js
+@@ -194,5 +194,7 @@
+         if (!isCanvas)
+         {
+             var frame = this.get();
++            // Release the placeholder allocated by TextureSource before replacing it.
++            renderer.deleteTexture(frame.source.glTexture);
+             frame.source.glTexture = this.drawingContext.texture;
+         }

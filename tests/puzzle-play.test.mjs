@@ -3026,7 +3026,7 @@ function waitForPuzzleArtwork(page) {
   });
 }
 
-scenario('leaving puzzles releases gameplay textures and closed dialogs release their launch data', async (t) => {
+scenario('switching between puzzles and the picker releases scene resources', async (t) => {
   const { page, errors, playSelection } = await openPuzzle(t, { viewport: { width: 1320, height: 1024 } },
     `${currentSizesPuzzlePath}&artworkLifecycle`);
   const staticArtwork = 'Adrift in Dreams';
@@ -3044,6 +3044,7 @@ scenario('leaving puzzles releases gameplay textures and closed dialogs release 
     || key.startsWith('hex-coast-') && key !== 'hex-coast-preview'
     || key.startsWith('medieval-village-artwork');
   const retainedTextures = [];
+  const retainedPickerObjects = [];
   let retainedDialogData;
 
   for (const [title, artworkKey] of [
@@ -3051,10 +3052,17 @@ scenario('leaving puzzles releases gameplay textures and closed dialogs release 
     ['Medieval Village', 'medieval-village-artwork'], [staticArtwork, 'adrift-in-dreams'],
   ]) {
     const { x, y } = await pickerCard(title);
+    const pickerObjects = await page.evaluateHandle(() => {
+      const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+      return panel.getElement('panel.cards').getAllChildren();
+    });
     await page.mouse.click(x, y);
     await seedNextAttempt(page, 233);
     await playSelection();
     await waitForPuzzleArtwork(page);
+    retainedPickerObjects.push(...await pickerObjects.evaluate((objects) =>
+      objects.filter(({ scene }) => scene).map(({ type }) => type)));
+    await pickerObjects.dispose();
     const keys = await textureKeys();
     assert.ok(keys.includes(artworkKey));
     assert.ok(keys.includes('live-puzzle-output'));
@@ -3085,8 +3093,23 @@ scenario('leaving puzzles releases gameplay textures and closed dialogs release 
   }
 
   assert.deepEqual(errors, []);
+  assert.deepEqual(retainedPickerObjects, [], 'Mounted picker cards and their descendants must be destroyed on shutdown');
   assert.deepEqual({ retainedTextures, retainedDialogData }, { retainedTextures: [], retainedDialogData: [[], []] });
 }, 40_000);
+
+scenario('destroying a dynamic texture releases all its WebGL texture wrappers', async (t) => {
+  const { page } = await openPuzzle(t);
+  await waitForPicker(page);
+  const { before, after } = await page.evaluate(() => {
+    const { textures, renderer } = window.puzzlePickerScene.sys.game;
+    const before = renderer.glTextureWrappers.length;
+    const texture = textures.addDynamicTexture('texture-lifecycle-test', 64, 64);
+    texture.fill(0xffffff).render();
+    textures.remove(texture);
+    return { before, after: renderer.glTextureWrappers.length };
+  });
+  assert.equal(after, before);
+});
 
 scenario('the full-HD medieval village shows shared loading and animates after reopening', async (t) => {
   const { page, waitForText, errors, clickDialog } = await openPuzzle(t, {

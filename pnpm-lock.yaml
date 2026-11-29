@@ -173,6 +173,7 @@ settings:
 
 patchedDependencies:
   phaser4-rex-plugins@4.2.0: 491240c179490f0769adc4b7106132f2c4ca78d5ae79edf5d9074ef9f3306b3b
+  phaser@4.2.1: 74a8a66fab465e425e04dd268732b27ba01fdbf79d6c599293829c8239e98100
 
 importers:
 
@@ -180,7 +181,7 @@ importers:
     dependencies:
       phaser:
         specifier: ^4.1.0
-        version: 4.2.1
+        version: 4.2.1(patch_hash=74a8a66fab465e425e04dd268732b27ba01fdbf79d6c599293829c8239e98100)
       phaser4-rex-plugins:
         specifier: ^4.2.0
         version: 4.2.0(patch_hash=491240c179490f0769adc4b7106132f2c4ca78d5ae79edf5d9074ef9f3306b3b)(graphology-types@0.24.8)
@@ -1961,7 +1962,7 @@ snapshots:
       - encoding
       - graphology-types
 
-  phaser@4.2.1:
+  phaser@4.2.1(patch_hash=74a8a66fab465e425e04dd268732b27ba01fdbf79d6c599293829c8239e98100):
     dependencies:
       eventemitter3: 5.0.4
 

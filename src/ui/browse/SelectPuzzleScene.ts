@@ -324,6 +324,7 @@ export class SelectPuzzleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, fitPicker);
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, updatePicker);
+      grid.clear();
       this.textures.remove(cutout);
     });
     updateFilterCaption();

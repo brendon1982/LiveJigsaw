@@ -20,7 +20,13 @@
 
       // Keep Windmill first on screen for the fixed-coordinate gameplay scenarios.
       puzzleSources.reverse();
-      const measurePreviewFrames = new URLSearchParams(location.search).has('previewFrames');
+      const fixtureOptions = new URLSearchParams(location.search);
+      if (fixtureOptions.has('artworkLifecycle')) {
+        const keys = ['AdriftInDreams', 'HexCoast', 'MedievalVillage'];
+        const sources = puzzleSources.filter(({ scene }) => keys.includes(scene.key));
+        puzzleSources.splice(0, puzzleSources.length, ...sources);
+      }
+      const measurePreviewFrames = fixtureOptions.has('previewFrames');
       if (measurePreviewFrames) {
         const drawn = puzzleSources.filter(({ previewImage }) => !previewImage);
         puzzleSources.splice(0, puzzleSources.length, ...drawn);

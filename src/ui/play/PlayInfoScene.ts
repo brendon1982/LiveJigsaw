@@ -27,6 +27,7 @@ export class PlayInfoScene extends Phaser.Scene {
     const close = () => this.scene.stop();
     owner.events.once(Phaser.Scenes.Events.SHUTDOWN, close);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.sys.settings.data = {};
       owner.events.off(Phaser.Scenes.Events.SHUTDOWN, close);
       owner.input.enabled = true;
     });

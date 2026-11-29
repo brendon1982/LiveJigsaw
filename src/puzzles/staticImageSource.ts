@@ -22,6 +22,9 @@ export function staticImageSource({
     }
 
     preload() {
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        if (this.textures.exists(artworkKey)) this.textures.remove(artworkKey);
+      });
       if (!this.textures.exists(artworkKey)) this.load.image(artworkKey, artworkUrl);
     }
 

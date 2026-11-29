@@ -2968,6 +2968,68 @@ function waitForPuzzleArtwork(page) {
   });
 }
 
+scenario('leaving puzzles releases gameplay textures and closed dialogs release their launch data', async (t) => {
+  const { page, errors, playSelection } = await openPuzzle(t, { viewport: { width: 1320, height: 1024 } },
+    `${currentSizesPuzzlePath}&artworkLifecycle`);
+  const staticArtwork = 'Adrift in Dreams';
+  const pickerCard = (title) => page.waitForFunction((title) => {
+    const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const card = panel.getElement('panel.cards').getChildren()
+      .find((card) => card.getChildren().some(({ text }) => text === title));
+    const preview = card?.getChildren().find(({ type, visible }) => type === 'RenderTexture' && visible);
+    if (!preview) return;
+    const { centerX: x, centerY: y } = preview.getBounds();
+    return { x, y };
+  }, title, { timeout: 5000 }).then((handle) => handle.jsonValue());
+  const textureKeys = () => page.evaluate(() => window.puzzlePickerScene.textures.getTextureKeys());
+  const isGameplayTexture = (key) => key === 'adrift-in-dreams' || key === 'live-puzzle-output'
+    || key.startsWith('hex-coast-') && key !== 'hex-coast-preview'
+    || key.startsWith('medieval-village-artwork');
+  const retainedTextures = [];
+  let retainedDialogData;
+
+  for (const [title, artworkKey] of [
+    [staticArtwork, 'adrift-in-dreams'], ['Hex Coast', 'hex-coast-terrain'],
+    ['Medieval Village', 'medieval-village-artwork'], [staticArtwork, 'adrift-in-dreams'],
+  ]) {
+    const { x, y } = await pickerCard(title);
+    await page.mouse.click(x, y);
+    await seedNextAttempt(page, 233);
+    await playSelection();
+    await waitForPuzzleArtwork(page);
+    const keys = await textureKeys();
+    assert.ok(keys.includes(artworkKey));
+    assert.ok(keys.includes('live-puzzle-output'));
+    if (title === 'Medieval Village') {
+      assert.ok(keys.some((key) => key.startsWith(`${artworkKey}-building-`)));
+      assert.ok(keys.some((key) => key.startsWith(`${artworkKey}-blades-`)));
+    }
+
+    if (title === staticArtwork && !retainedDialogData) {
+      await pressHeader(page, 'Settings');
+      await pressSetting(page, 'Return to game');
+      await waitForDialogClosed(page, 'Settings');
+      await pressHeader(page, 'Artwork details');
+      await clickControl(page, { sceneKey: 'PlayInfo', text: 'Close', action: true });
+      await waitForDialogClosed(page, 'PlayInfo');
+      retainedDialogData = await page.evaluate(() => ['Settings', 'PlayInfo'].map((key) => {
+        const dialog = window.puzzlePickerScene.sys.game.scene.getScene(key);
+        return Object.keys(dialog.sys.settings.data);
+      }));
+    }
+
+    await pressHeader(page, 'All puzzles');
+    await waitForPicker(page);
+    await pickerCard(title);
+    const pickerTextures = await textureKeys();
+    assert.ok(pickerTextures.includes('adrift-in-dreams-preview'));
+    retainedTextures.push(...pickerTextures.filter(isGameplayTexture));
+  }
+
+  assert.deepEqual(errors, []);
+  assert.deepEqual({ retainedTextures, retainedDialogData }, { retainedTextures: [], retainedDialogData: [[], []] });
+}, 40_000);
+
 scenario('the full-HD medieval village shows shared loading and animates after reopening', async (t) => {
   const { page, waitForText, errors, clickDialog } = await openPuzzle(t, {
     viewport: { width: 1320, height: 780 },

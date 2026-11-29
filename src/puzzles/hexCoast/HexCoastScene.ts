@@ -113,6 +113,13 @@ export class HexCoastScene extends Phaser.Scene {
   }
 
   preload() {
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.waves = [];
+      for (const [sheet] of sheets) {
+        const key = textureKey(sheet);
+        if (this.textures.exists(key)) this.textures.remove(key);
+      }
+    });
     for (const [sheet, image, atlas] of sheets) {
       const key = textureKey(sheet);
       if (!this.textures.exists(key)) this.load.atlasXML(key, image, atlas);
@@ -122,7 +129,6 @@ export class HexCoastScene extends Phaser.Scene {
   create({ seed, animationSpeed, ...viewport }: PuzzleSourceSceneData) {
     this.elapsed = 0;
     this.animationRate = puzzleAnimationRates[animationSpeed];
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.waves = []; });
     const coast = generateHexCoast(viewport, seed);
     const random = seededRandom((seed ^ 0x5d3b6c17) >>> 0);
     this.drawCoast(coast, viewport, random);

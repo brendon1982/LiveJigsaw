@@ -8,7 +8,9 @@ import { walkPose } from './villageWalks';
 const atlasKey = 'medieval-village-artwork';
 const frameName = (kind: string, id: number) => `medieval${kind}_${String(id).padStart(2, '0')}.png`;
 
-function assembledBuilding(textures: Phaser.Textures.TextureManager, frames: readonly number[]) {
+type GeneratedTextures = Set<Phaser.Textures.CanvasTexture>;
+
+function assembledBuilding(textures: Phaser.Textures.TextureManager, frames: readonly number[], generated: GeneratedTextures) {
   const key = `${atlasKey}-building-${frames.join('-')}`;
   if (textures.exists(key)) return key;
 
@@ -18,6 +20,7 @@ function assembledBuilding(textures: Phaser.Textures.TextureManager, frames: rea
   const height = parts.reduce((sum, part) => sum + part.realHeight, 0);
   const texture = textures.createCanvas(key, width, height);
   if (!texture) throw new Error(`Could not assemble building ${key}`);
+  generated.add(texture);
 
   let bottom = height;
   for (const part of parts) {
@@ -28,7 +31,7 @@ function assembledBuilding(textures: Phaser.Textures.TextureManager, frames: rea
   return key;
 }
 
-function windmillBlades(textures: Phaser.Textures.TextureManager, id: number) {
+function windmillBlades(textures: Phaser.Textures.TextureManager, id: number, generated: GeneratedTextures) {
   const key = `${atlasKey}-blades-${id}`;
   if (textures.exists(key)) return key;
 
@@ -36,6 +39,7 @@ function windmillBlades(textures: Phaser.Textures.TextureManager, id: number) {
   const padding = bladePadding;
   const texture = textures.createCanvas(key, frame.realWidth + 2 * padding, frame.realHeight + 2 * padding);
   if (!texture) throw new Error(`Could not isolate windmill blades ${id}`);
+  generated.add(texture);
 
   // Keep linear filtering clear of nearby atlas art as the blades rotate.
   texture.drawFrame(atlasKey, frame.name, padding, padding, false);
@@ -49,6 +53,7 @@ function windmillBlades(textures: Phaser.Textures.TextureManager, id: number) {
 
 export class MedievalVillageScene extends Phaser.Scene {
   static readonly key = 'MedievalVillage';
+  private readonly generatedTextures: GeneratedTextures = new Set();
   private animate?: (delta: number) => void;
 
   constructor() {
@@ -56,12 +61,17 @@ export class MedievalVillageScene extends Phaser.Scene {
   }
 
   preload() {
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.animate = undefined;
+      for (const texture of this.generatedTextures) this.textures.remove(texture);
+      this.generatedTextures.clear();
+      if (this.textures.exists(atlasKey)) this.textures.remove(atlasKey);
+    });
     if (!this.textures.exists(atlasKey)) this.load.atlasXML(atlasKey, atlasImage, atlasData);
   }
 
   create(data: PuzzleSourceSceneData) {
     if (!this.textures.exists(atlasKey)) return;
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.animate = undefined; });
     this.drawVillage(data);
   }
 
@@ -91,11 +101,11 @@ export class MedievalVillageScene extends Phaser.Scene {
     for (const { x, y, kind, frames, scale } of props) {
       const image = frames.length === 1
         ? sprite(x, y, kind, frames[0], scale)
-        : this.add.image(x, y, assembledBuilding(this.textures, frames)).setScale(scale);
+        : this.add.image(x, y, assembledBuilding(this.textures, frames, this.generatedTextures)).setScale(scale);
       scenery.add(image.setOrigin(0.5, 1).setDepth(y));
     }
     const blades = mills.map((mill) => {
-      const texture = windmillBlades(this.textures, mill.blades);
+      const texture = windmillBlades(this.textures, mill.blades, this.generatedTextures);
       const image = this.add.image(mill.x, mill.y - mill.hub, texture)
         .setScale(mill.bladeScale).setDepth(mill.y + 0.01);
       scenery.add(image);

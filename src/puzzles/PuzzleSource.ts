@@ -29,6 +29,7 @@ export function creditedArtistName(attribution?: PuzzleAttribution) {
  * and captures the scene's display list. Each scene sets its own animation
  * pacing for Slow, Normal, and Fast. Draw from (0, 0)
  * and let the host manage input, visibility, and the capture camera.
+ * Release gameplay textures owned by the source on scene shutdown.
  * maxViewport caps the logical viewport offered for new puzzles.
  * drawPreview creates objects from (0, 0). The picker snapshots them within
  * the requested viewport and destroys them after drawing.

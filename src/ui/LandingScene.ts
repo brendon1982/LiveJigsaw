@@ -41,6 +41,49 @@ function chooseBrowsePreviews(category?: PuzzleFilterCategory) {
   return previews;
 }
 
+function makeBrowseHeading(scene: Phaser.Scene, groupTitle?: string) {
+  const makeText = (text: string, name: string) => {
+    const label = scene.add.text(0, 0, text, { fontFamily: 'system-ui', fontStyle: 'bold' })
+      .setOrigin(0.5, 0).setName(name);
+    styleWithTheme(label, (colors) => label.setColor(colors.text));
+    return label;
+  };
+  const title = makeText(groupTitle ?? 'Jigsaws', 'browse-heading');
+  if (groupTitle !== undefined) {
+    return (width: number, top: number) => {
+      title.setFontSize(browseHeadingFontSize(width)).setPosition(width / 2, top);
+      return title.height;
+    };
+  }
+
+  const four = scene.add.image(0, 0, liveJigsawLogoKey).setName('browse-heading-four');
+  styleWithTheme(four, (colors) => four.setTint(Phaser.Display.Color.HexStringToColor(colors.text).color));
+  const suffix = makeText('My Wife', 'browse-heading-suffix');
+  return (width: number, top: number) => {
+    const fontSize = browseHeadingFontSize(width);
+    title.setFontSize(fontSize);
+    suffix.setFontSize(fontSize);
+
+    const gap = 0.22 * fontSize;
+    const fourHeight = 0.9 * fontSize;
+    const fourWidth = fourHeight * four.width / four.height;
+    const headingWidth = title.width + fourWidth + suffix.width + 2 * gap;
+    const fit = Math.min(1, Math.max(1, width - 2 * headerInset) / headingWidth);
+    const left = (width - headingWidth * fit) / 2;
+    const headingHeight = Math.max(title.height, suffix.height, fourHeight) * fit;
+
+    title.setScale(fit).setPosition(left + title.displayWidth / 2, top);
+    four.setDisplaySize(fourWidth * fit, fourHeight * fit)
+      .setPosition(left + title.displayWidth + gap * fit + four.displayWidth / 2, top + headingHeight / 2);
+    suffix.setScale(fit).setPosition(width - left - suffix.displayWidth / 2, top);
+    return headingHeight;
+  };
+}
+
+function browseHeadingFontSize(width: number) {
+  return Phaser.Math.Clamp(Math.floor(width / 8), 30, 64);
+}
+
 export class LandingScene extends Phaser.Scene {
   static readonly key = 'Landing';
   declare rexUI: UIScene['rexUI'];
@@ -127,12 +170,7 @@ export class LandingScene extends Phaser.Scene {
       setDialogOpen(true);
       openSettings(this, { onClose: () => setDialogOpen(false) });
     });
-    const logo = group ? undefined : this.add.image(0, 0, liveJigsawLogoKey).setAlpha(0.32);
-    if (logo) styleWithTheme(logo, (colors) => logo.setTint(colors.primaryButton));
-    const title = this.add.text(0, 0, group?.title ?? 'Live Jigsaw', {
-      fontFamily: 'system-ui', fontStyle: 'bold',
-    }).setOrigin(0.5, 0).setName('browse-heading');
-    styleWithTheme(title, (colors) => title.setColor(colors.text));
+    const layoutHeading = makeBrowseHeading(this, group?.title);
 
     const reflowGrid = (listWidth: number) => {
       const availableWidth = listWidth - 2 * headerInset;
@@ -154,9 +192,8 @@ export class LandingScene extends Phaser.Scene {
       camera.setViewport(0, 0, width, height).setOrigin(0);
       settings.layout(width);
       const titleTop = settings.button.y + settings.button.height;
-      title.setFontSize(Phaser.Math.Clamp(Math.floor(width / 8), 30, 64)).setPosition(width / 2, titleTop);
-      if (logo) logo.setPosition(title.x, title.y + title.height / 2).setScale(1.3 * title.height / logo.height);
-      const panelTop = titleTop + title.height + puzzleSpacing;
+      const titleHeight = layoutHeading(width, titleTop);
+      const panelTop = titleTop + titleHeight + puzzleSpacing;
       const panelHeight = Math.max(1, height - panelTop);
       const listWidth = width - cardScrollbarSpace;
       listBounds.setTo(0, panelTop, listWidth, panelHeight);

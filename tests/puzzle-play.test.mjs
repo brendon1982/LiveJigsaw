@@ -970,7 +970,7 @@ scenario('landing filter categories scroll, open Settings and filter the picker 
     viewport: { width: 375, height: 900 }, hasTouch: true, isMobile: true,
   });
   await page.goto(`${origin}${compactPuzzlePath}?landing`);
-  await waitForText('Live Jigsaw');
+  await waitForText('Jigsaws');
   const landingControl = (name) => ({ sceneKey: 'Landing', name });
   await clickControl(page, landingControl('Settings'), true);
   await waitForText('Menu');
@@ -1024,7 +1024,7 @@ scenario('landing filter categories scroll, open Settings and filter the picker 
   await uiControl(page, { sceneKey: 'SelectPuzzle', name: 'Filters', filterCount: 0 });
   assert.ok((await pickerResultTitles(page)).includes('Windmill'));
   await pressHeader(page, 'Home', true);
-  await waitForText('Live Jigsaw');
+  await waitForText('Jigsaws');
   assert.deepEqual(errors, []);
 });
 
@@ -1073,7 +1073,7 @@ scenario('Home resets landing navigation and scroll from both the picker and a f
       .find(({ type }) => type === 'rexScrollablePanel')?.childOY < 0, undefined, { timeout: 4000 });
   };
   const assertAtHome = async () => {
-    await waitForText('Live Jigsaw');
+    await waitForText('Jigsaws');
     await uiControl(page, landingControl('browse-All'));
     const state = await page.evaluate(() => {
       const { children } = window.puzzleLandingScene;
@@ -1130,7 +1130,7 @@ scenario('landing cards are usable while artwork loads and request more artwork 
     const themeRequested = page.waitForRequest(themeAsset, { timeout: 4000 });
     await page.goto(`${origin}${compactPuzzlePath}?landing`, { waitUntil: 'commit' });
     await themeRequested;
-    await waitForText('Live Jigsaw');
+    await waitForText('Jigsaws');
     const landingControl = (name) => ({ sceneKey: 'Landing', name });
     const theme = await uiControl(page, landingControl('browse-Theme'));
     assert.equal(motionRequested, false, 'Artwork far below the fold should not load yet');
@@ -1308,7 +1308,7 @@ scenario('landing card artwork credits open separately from touch navigation', a
       hasAllCredits: Boolean(scene.children.getByName('Artwork credits for All')),
     };
   });
-  assert.equal(details.heading, 'Live Jigsaw', 'The ellipsis must not open the filter category');
+  assert.equal(details.heading, 'Jigsaws', 'The ellipsis must not open the filter category');
   assert.equal(details.bannerType, 'Image');
   assert.equal(details.bannerBounds.x, details.dialogBounds.x);
   assert.equal(details.bannerBounds.y, details.dialogBounds.y);
@@ -1324,6 +1324,40 @@ scenario('landing card artwork credits open separately from touch navigation', a
   await waitForDialogClosed(page, 'Landing');
   await clickControl(page, landingControl('browse-Theme'), true);
   await page.waitForFunction(() => window.puzzleLandingScene.children.getByName('browse-heading')?.text === 'Theme');
+  assert.deepEqual(errors, []);
+});
+
+scenario('The landing title uses the puzzle-piece four inline on phone and desktop', async (t) => {
+  await buildCompactFixture();
+  const { page, errors, origin } = await openGamePage(t, { viewport: { width: 320, height: 600 } });
+  await page.goto(`${origin}${compactPuzzlePath}?landing`);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.waitForFunction((width) => window.puzzleLandingScene?.scale.gameSize.width === width
+      && window.puzzleLandingScene.children.getByName('browse-heading-four')?.x > 0, width);
+    const heading = await page.evaluate(() => {
+      const { children } = window.puzzleLandingScene;
+      const title = children.getByName('browse-heading');
+      const four = children.getByName('browse-heading-four');
+      const suffix = children.getByName('browse-heading-suffix');
+      return {
+        labels: [title.text, suffix.text], texture: four.texture.key, alpha: four.alpha,
+        title: title.getBounds(), four: four.getBounds(), suffix: suffix.getBounds(),
+      };
+    });
+    assert.deepEqual(heading.labels, ['Jigsaws', 'My Wife']);
+    assert.equal(heading.texture, 'live-jigsaw-logo');
+    assert.equal(heading.alpha, 1);
+    assert.ok(heading.title.x + heading.title.width < heading.four.x);
+    assert.ok(heading.four.x + heading.four.width < heading.suffix.x);
+    const right = heading.suffix.x + heading.suffix.width;
+    assert.ok(heading.title.x > 0 && right < width);
+    assert.ok(Math.abs(heading.title.x + right - width) < 1, 'The whole title should be centered');
+    assert.ok(heading.four.y >= heading.title.y && heading.four.y + heading.four.height <= heading.title.y + heading.title.height);
+  }
+  await clickControl(page, { sceneKey: 'Landing', name: 'browse-Theme' });
+  await page.waitForFunction(() => window.puzzleLandingScene.children.getByName('browse-heading')?.text === 'Theme');
+  assert.equal(await page.evaluate(() => Boolean(window.puzzleLandingScene.children.getByName('browse-heading-four'))), false);
   assert.deepEqual(errors, []);
 });
 
@@ -1691,7 +1725,7 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
     const firstCardRequested = page.waitForRequest(previewAsset, { timeout: 4000 });
     scriptGate.resolve();
     await status.waitFor({ state: 'detached', timeout: 4000 });
-    await waitForText('Live Jigsaw');
+    await waitForText('Jigsaws');
     assert.deepEqual(requestedPreviews, [], 'The landing page should not load picker previews');
     await page.mouse.click(210, 220); // All themes
     await firstCardRequested;

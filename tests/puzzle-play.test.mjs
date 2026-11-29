@@ -3410,6 +3410,9 @@ scenario('piece placement effects change during play and persist after reload', 
   await pressHeader(page, 'Settings', true);
   const gameSettings = await uiControl(page, { sceneKey: 'Settings', text: 'Game settings' });
   const returnToGame = await uiControl(page, { sceneKey: 'Settings', text: 'Return to game' });
+  assert.equal(await page.evaluate(() => typeof window.desktopGame), 'undefined');
+  assert.equal(await page.evaluate(() => window.puzzlePickerScene.sys.game.scene.getScene('Settings')
+    .children.list.some((child) => child.text === 'Exit game')), false);
   assert.equal(gameSettings.x, returnToGame.x);
   assert.ok(gameSettings.y < returnToGame.y);
   assert.equal(await page.evaluate(() => window.puzzlePickerScene.sys.game.scene.getScene('PlayPuzzle').input.enabled), false);

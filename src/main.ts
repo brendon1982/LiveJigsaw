@@ -1,4 +1,5 @@
 import { initializeGameSave } from './persistence';
+import { showDesktopClosing } from './ui/desktopClosing';
 import './style.css';
 
 function showSaveWarning(message?: string) {
@@ -16,4 +17,5 @@ function showSaveWarning(message?: string) {
   warning.textContent = message;
 }
 
+window.desktopGame?.onClosing(showDesktopClosing);
 void initializeGameSave(showSaveWarning).then(() => import('./startGame'));

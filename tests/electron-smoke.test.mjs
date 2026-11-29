@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,6 +64,26 @@ async function waitForDiskProgress(readSave, artworkKey, placedPieceIds) {
     }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
+}
+
+async function holdSaveWrite(app, savePath) {
+  await app.evaluate(async (_, path) => {
+    const { open } = process.getBuiltinModule('node:fs/promises');
+    const file = await open(path, 'r');
+    const prototype = Object.getPrototypeOf(file);
+    await file.close();
+    const sync = prototype.sync;
+    const gate = new Promise((resolve) => {
+      globalThis.releaseSaveWrite = () => {
+        prototype.sync = sync;
+        resolve();
+      };
+    });
+    prototype.sync = async function () {
+      await gate;
+      return sync.call(this);
+    };
+  }, savePath);
 }
 
 test('packaged Windows game plays offline in a sandbox and resumes progress', { timeout: 120_000 }, async (t) => {
@@ -149,6 +170,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     assert.deepEqual(await page.evaluate(() => [typeof require, typeof process, typeof Buffer]),
       ['undefined', 'undefined', 'undefined']);
     assert.deepEqual(await page.evaluate(() => Object.keys(window.desktopSave).sort()), ['read', 'write']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.desktopGame).sort()), ['onClosing', 'requestQuit']);
     assert.equal(await page.evaluate(() => window.open('/index.html')), null);
     const navigation = await page.evaluate(() => {
       location.assign('/index.html');
@@ -216,8 +238,24 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     assert.ok(Math.max(...guideColor) - Math.min(...guideColor) <= 1,
       `The puzzle guide should start in grayscale, got ${guideColor}`);
 
-    await placeTrayPiece(page, secondTarget);
-    await close();
+    await holdSaveWrite(app, savePath);
+    const exited = once(app.process(), 'exit');
+    try {
+      await placeTrayPiece(page, secondTarget);
+      await clickAndWait(page, 1275, 37, 'Exit game');
+      await page.mouse.click(660, 455);
+      const status = page.getByRole('status');
+      await status.filter({ hasText: 'Saving progress…' }).waitFor();
+      assert.equal(await status.locator('.desktop-closing-spinner').isVisible(), true);
+      assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isEnabled()), false);
+      assert.equal(await page.locator('#game').evaluate((element) => element.inert), true);
+      await status.filter({ hasText: 'Still saving. The game will close automatically.' }).waitFor();
+      assert.deepEqual((await readSave()).progress[artworkKey].placedPieceIds, [first.id]);
+    } finally {
+      await app.evaluate(() => globalThis.releaseSaveWrite());
+    }
+    assert.deepEqual(await exited, [0, null]);
+    app = undefined;
     const secondSave = await readSave();
     assert.deepEqual(secondSave.progress[artworkKey].placedPieceIds, [first.id, second.id]);
     assert.deepEqual(secondSave.history, migrated.history);
@@ -239,7 +277,10 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
       clickAndWait(page, 827, 716, '0 of '),
       ...atlasFiles.map(async (file) => assert.equal((await file).status(), 200)),
     ]);
-    await close();
+    const windowClosed = once(app.process(), 'exit');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    assert.deepEqual(await windowClosed, [0, null]);
+    app = undefined;
 
     for (const json of ['{broken', JSON.stringify({ ...secondSave, version: saveVersion + 1 }),
       JSON.stringify({ ...secondSave, progress: { [artworkKey]: {} } })]) {

@@ -87,6 +87,9 @@ function connectSaveFile(window) {
     if (!isGameFrame(event) || args.length !== 1) throw new Error('Invalid save request');
     return saveFile.write(args[0]);
   });
+  ipcMain.on('game:quit', (event, ...args) => {
+    if (isGameFrame(event) && args.length === 0) app.quit();
+  });
 
   let closing = false;
   let flushed = false;

@@ -52,6 +52,8 @@ export class SettingsScene extends Phaser.Scene {
     };
     addAction('Game settings', openGameSettings);
     addAction('Return to game', close);
+    const desktopGame = window.desktopGame;
+    if (desktopGame) addAction('Exit game', () => desktopGame.requestQuit());
     const scroll = makeScrollableDialogBody(this, content, pickerControlDepth, false);
     const dialog = showPickerDialog(this, 'Menu', scroll.body, [], () => next(), {
       responsive: scroll.responsiveLayout(240),

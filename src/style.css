@@ -27,3 +27,43 @@ body {
   font: 1rem system-ui, sans-serif;
   pointer-events: none;
 }
+
+#desktop-closing {
+  position: fixed;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+  font: 1rem system-ui, sans-serif;
+}
+
+#desktop-closing [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 1rem;
+  padding: 1rem 1.25rem;
+  background: #252525;
+  border: 1px solid #888;
+  border-radius: 0.5rem;
+}
+
+.desktop-closing-spinner {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: desktop-closing-spin 0.8s linear infinite;
+}
+
+@keyframes desktop-closing-spin {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-closing-spinner { animation: none; }
+}

@@ -3,10 +3,20 @@ const { contextBridge, ipcRenderer } = require('electron');
 if (process.isMainFrame && location.href === 'app://bundle/') {
   let latestWrite = Promise.resolve(true);
   let closing = false;
+  let showClosing;
 
   ipcRenderer.on('save:flush', async () => {
     closing = true;
-    ipcRenderer.send('save:flushed', await latestWrite);
+    try {
+      showClosing?.();
+    } finally {
+      ipcRenderer.send('save:flushed', await latestWrite);
+    }
+  });
+
+  contextBridge.exposeInMainWorld('desktopGame', {
+    requestQuit: () => { ipcRenderer.send('game:quit'); },
+    onClosing: (callback) => { showClosing = callback; },
   });
 
   contextBridge.exposeInMainWorld('desktopSave', {

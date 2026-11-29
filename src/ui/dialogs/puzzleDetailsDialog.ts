@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { PuzzleAttribution, PuzzleSource } from '../../puzzles/PuzzleSource';
 import { makeButtonLabel, type UIScene } from '../components/button';
 import { makePreview, makePreviewCornerCutout, maxPickerCardWidth, pickerCardCornerRadius, puzzleCardTags } from '../browse/PuzzlePickerCard';
+import { previewImagesFor } from '../browse/previewImages';
 import { pickerControlDepth, showPickerDialog } from './puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from './scrollableDialogBody';
 import { metadataTextStyle, palette } from '../components/theme';
@@ -24,15 +25,8 @@ export function makeDetailsArtwork(scene: UIScene, source: PuzzleSource) {
     });
   };
   const image = source.previewImage;
-  if (image && !scene.textures.exists(image.key)) {
-    const loaded = `filecomplete-image-${image.key}`;
-    scene.load.once(loaded, draw);
-    artwork.once(Phaser.GameObjects.Events.DESTROY, () => scene.load.off(loaded, draw));
-    scene.load.image(image.key, image.url);
-    scene.load.start();
-  } else {
-    draw();
-  }
+  if (image) previewImagesFor(scene).drawWhenReady(image, artwork, draw);
+  else draw();
   return artwork;
 }
 

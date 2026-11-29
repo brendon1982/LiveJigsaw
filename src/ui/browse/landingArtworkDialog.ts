@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import type { LandingArtwork } from '../../landingArtwork/catalog';
 import type { UIScene } from '../components/button';
-import { captureImageArtwork, makePreviewCornerCutout, makeScalableArtwork } from './PuzzlePickerCard';
+import { captureImageArtwork, makePreviewCornerCutout } from './PuzzlePickerCard';
+import { previewImagesFor } from './previewImages';
 import { setArtworkBannerTexture, showArtworkDetails } from '../dialogs/puzzleDetailsDialog';
 
 export function showLandingArtworkDetails(scene: UIScene, title: string, entry: LandingArtwork, onClose: () => void) {
@@ -12,22 +13,24 @@ export function showLandingArtworkDetails(scene: UIScene, title: string, entry: 
 
 function makeLandingArtworkBanner(scene: UIScene, { image, banner, focus }: LandingArtwork) {
   const cutout = makePreviewCornerCutout(scene);
-  const bannerReady = banner && scene.textures.exists(banner.key);
-  const preview = bannerReady ? captureImageArtwork(scene, banner.key, cutout, focus)
-    : captureImageArtwork(scene, image.key, cutout);
-  const artwork = makeScalableArtwork(scene, preview);
-  artwork.once(Phaser.GameObjects.Events.DESTROY, () => scene.textures.remove(cutout));
-  if (!banner || bannerReady) return artwork;
-
-  const loaded = `filecomplete-image-${banner.key}`;
-  const showFullArtwork = () => {
-    const fullArtwork = captureImageArtwork(scene, banner.key, cutout, focus).removeFromDisplayList();
-    setArtworkBannerTexture(scene, artwork, fullArtwork.texture);
-    artwork.once(Phaser.GameObjects.Events.DESTROY, () => fullArtwork.destroy());
+  const artwork = scene.add.image(0, 0, '__DEFAULT');
+  const images = previewImagesFor(scene);
+  let preview: Phaser.GameObjects.RenderTexture | undefined;
+  const showImage = (key: string, cropFocus?: LandingArtwork['focus']) => {
+    const next = captureImageArtwork(scene, key, cutout, cropFocus).removeFromDisplayList();
+    setArtworkBannerTexture(scene, artwork, next.texture);
+    preview?.destroy();
+    preview = next;
   };
-  scene.load.once(loaded, showFullArtwork);
-  artwork.once(Phaser.GameObjects.Events.DESTROY, () => scene.load.off(loaded, showFullArtwork));
-  scene.load.image(banner.key, banner.url);
-  scene.load.start();
+  artwork.once(Phaser.GameObjects.Events.DESTROY, () => {
+    preview?.destroy();
+    scene.textures.remove(cutout);
+  });
+  if (banner) {
+    if (!scene.textures.exists(banner.key) && images.use(image)) showImage(image.key);
+    images.drawWhenReady(banner, artwork, () => showImage(banner.key, focus));
+  } else {
+    images.drawWhenReady(image, artwork, () => showImage(image.key));
+  }
   return artwork;
 }

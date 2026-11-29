@@ -2,11 +2,12 @@ import Phaser from 'phaser';
 import type { makePuzzlePickerCard } from './PuzzlePickerCard';
 import { isNearCardViewport } from './puzzleCardPanel';
 import { puzzleSpacing } from '../components/puzzleHeader';
+import { previewImagesFor } from './previewImages';
 
 type Card = ReturnType<typeof makePuzzlePickerCard>;
 
 export function makePickerPreviews(scene: Phaser.Scene, bounds: Phaser.Geom.Rectangle, cards: () => Iterable<Card>) {
-  const requested = new Set<string>();
+  const images = previewImagesFor(scene);
   const ready: Card[] = [];
   let needsDiscovery = true;
   let firstFrameRendered = false;
@@ -28,10 +29,7 @@ export function makePickerPreviews(scene: Phaser.Scene, bounds: Phaser.Geom.Rect
       const { container, previewImage } = card;
       if (card.hasPreview || (!card.previewInUse && !isNearCardViewport(container, bounds, puzzleSpacing))) continue;
       if (previewImage && !scene.textures.exists(previewImage.key)) {
-        if (requested.has(previewImage.key)) continue;
-        requested.add(previewImage.key);
-        scene.load.image(previewImage.key, previewImage.url);
-        queuedImages = true;
+        if (images.queue(previewImage)) queuedImages = true;
       } else if (card.previewInUse || (container.y + container.height > bounds.top && container.y < bounds.bottom)) {
         ready.push(card);
       } else {
@@ -47,9 +45,15 @@ export function makePickerPreviews(scene: Phaser.Scene, bounds: Phaser.Geom.Rect
     update() {
       if (!firstFrameRendered) return false;
       if (needsDiscovery) discover();
-      const card = ready.shift();
-      card?.drawPreview();
-      return card !== undefined;
+      for (let card = ready.shift(); card; card = ready.shift()) {
+        if (card.previewImage && !images.use(card.previewImage)) {
+          invalidate();
+          continue;
+        }
+        card.drawPreview();
+        return true;
+      }
+      return false;
     },
   };
 }

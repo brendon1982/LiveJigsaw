@@ -260,13 +260,6 @@ export function captureImageArtwork(
   return captureCardArtwork(scene, image, cutout, landingArtworkBackground);
 }
 
-export function makeScalableArtwork(scene: UIScene, preview: Phaser.GameObjects.RenderTexture) {
-  // RexUI resizes backgrounds during layout, which would clear a RenderTexture.
-  const image = scene.add.image(0, 0, preview.removeFromDisplayList().texture);
-  image.once(Phaser.GameObjects.Events.DESTROY, () => preview.destroy());
-  return image;
-}
-
 function captureCardArtwork(
   scene: UIScene, artwork: Phaser.GameObjects.GameObject, cutout: Phaser.Textures.CanvasTexture,
   background?: number,

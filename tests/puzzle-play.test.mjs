@@ -167,6 +167,64 @@ scenario('the picker paints placeholders first and budgets drawn previews across
   assert.deepEqual(errors, []);
 });
 
+scenario('browsing the catalog bounds thumbnail memory and evicted previews reload after reopening the picker', async (t) => {
+  await buildCompactFixture();
+  const { page, errors, origin } = await openGamePage(t, { viewport: { width: 1320, height: 900 } });
+  const allPuzzles = { sceneKey: 'Landing', name: 'browse-All' };
+  const cachedPreviews = (scene = 'puzzlePickerScene') => page.evaluate((scene) => {
+    const { textures } = window[scene];
+    const candidates = new Set(window.puzzlePreviewKeys);
+    return textures.getTextureKeys().filter((key) => candidates.has(key) || key.startsWith('landing-artwork-'))
+      .map((key) => {
+        const { width, height } = textures.get(key).source[0];
+        return [key, width * height * 4];
+      });
+  }, scene).then((entries) => new Map(entries));
+  const thumbnailBudget = 16 * 1024 * 1024;
+  const assertWithinBudget = (cache) => {
+    const bytes = [...cache.values()].reduce((sum, size) => sum + size, 0);
+    assert.ok(bytes <= thumbnailBudget, `Expected at most ${thumbnailBudget} cached thumbnail bytes, got ${bytes}`);
+  };
+  const waitForVisiblePreviews = () => page.waitForFunction(() => {
+    const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const visible = panel.getElement('panel.cards').getChildren()
+      .filter((card) => card.y >= panel.y && card.y < panel.y + panel.height);
+    return visible.length && visible.every((card) => card.getChildren().some(({ type }) => type === 'RenderTexture'));
+  }, undefined, { timeout: 5000 });
+
+  await page.goto(`${origin}${currentSizesPuzzlePath}&landing&previewCache`);
+  await clickControl(page, allPuzzles);
+  await waitForPicker(page);
+  await waitForVisiblePreviews();
+  const visited = new Map(await cachedPreviews());
+  const firstPuzzlePreview = [...visited.keys()].find((key) => !key.startsWith('landing-artwork-'));
+  assert.ok(firstPuzzlePreview);
+
+  for (let atEnd = false; !atEnd;) {
+    atEnd = await page.evaluate(() => {
+      const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+      panel.setChildOY(panel.childOY - panel.height * 0.8, true);
+      return panel.childOY === panel.bottomChildOY;
+    });
+    await waitForVisiblePreviews();
+    const cache = await cachedPreviews();
+    assertWithinBudget(cache);
+    for (const [key, size] of cache) visited.set(key, size);
+  }
+
+  assert.ok([...visited.values()].reduce((sum, size) => sum + size, 0) > thumbnailBudget);
+  assert.ok(!(await cachedPreviews()).has(firstPuzzlePreview));
+  await pressHeader(page, 'Home');
+  await uiControl(page, allPuzzles);
+  assertWithinBudget(await cachedPreviews('puzzleLandingScene'));
+  await clickControl(page, allPuzzles);
+  await waitForPicker(page);
+  await waitForVisiblePreviews();
+  await page.waitForFunction((key) => window.puzzlePickerScene.textures.exists(key), firstPuzzlePreview, { timeout: 5000 });
+  assertWithinBudget(await cachedPreviews());
+  assert.deepEqual(errors, []);
+}, 60_000);
+
 function uiControl(page, { sceneKey, name, text, action, filterCount, primary }) {
   return page.waitForFunction(({ sceneKey, name, text, action, filterCount, primary }) => {
     const game = (window.puzzlePickerScene ?? window.puzzleLandingScene)?.sys.game;
@@ -3011,7 +3069,7 @@ scenario('leaving puzzles releases gameplay textures and closed dialogs release 
       await waitForDialogClosed(page, 'Settings');
       await pressHeader(page, 'Artwork details');
       await clickControl(page, { sceneKey: 'PlayInfo', text: 'Close', action: true });
-      await waitForDialogClosed(page, 'PlayInfo');
+      await page.waitForFunction(() => !window.puzzlePickerScene.sys.game.scene.isActive('PlayInfo'));
       retainedDialogData = await page.evaluate(() => ['Settings', 'PlayInfo'].map((key) => {
         const dialog = window.puzzlePickerScene.sys.game.scene.getScene(key);
         return Object.keys(dialog.sys.settings.data);

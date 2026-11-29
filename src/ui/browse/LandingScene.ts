@@ -7,6 +7,7 @@ import { showLandingArtworkDetails } from './landingArtworkDialog';
 import jigsaws4MyWifeLogoUrl from './jigsaws4MyWifeLogo.svg?no-inline';
 import { cardScrollbarSpace, cardScrollThreshold, clipCardInput, isNearCardViewport, makePuzzleCardPanel } from './puzzleCardPanel';
 import { puzzleFilterGroups } from './puzzleFilterGroups';
+import { previewImagesFor } from './previewImages';
 import { activeFilterCount, matchesPuzzleFilters, noPuzzleFilters, type PuzzleFilterCategory, type PuzzleFilters } from './puzzleFilters';
 import { headerControlGap, headerInset, makeBackButton, makeHomeButton, makeSettingsButton, puzzleSpacing } from '../components/puzzleHeader';
 import {
@@ -202,17 +203,14 @@ export class LandingScene extends Phaser.Scene {
       const scrollOffset = panel.childOY;
       panel.setPosition(0, panelTop).setMinSize(width, panelHeight).layout().setChildOY(scrollOffset, true);
     };
-    const requestedImages = new Set<string>();
+    const images = previewImagesFor(this);
     const loadNearbyArtwork = () => {
       let queuedImages = false;
       for (const card of cards) {
         if (!card.drawArtwork || !isNearCardViewport(card.button, listBounds, puzzleSpacing)) continue;
         const { image } = card;
-        if (image && !this.textures.exists(image.key)) {
-          if (requestedImages.has(image.key)) continue;
-          requestedImages.add(image.key);
-          this.load.image(image.key, image.url);
-          queuedImages = true;
+        if (image && !images.use(image)) {
+          if (images.queue(image)) queuedImages = true;
         } else {
           card.drawArtwork();
           card.drawArtwork = undefined;

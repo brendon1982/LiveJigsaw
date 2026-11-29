@@ -10,6 +10,7 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "build:electron": "pnpm --filter @live-jigsaw/desktop package",
     "deploy": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\\deploy.ps1 -Distribution Debian -SshTarget paperriver.brendonpage.dev",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"tests/domain/*.test.mjs\" \"tests/puzzles/*.test.mjs\"",

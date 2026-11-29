@@ -4,6 +4,7 @@ import { puzzleSources } from '../puzzles/catalog';
 import type { PuzzleSource } from '../puzzles/PuzzleSource';
 import { addArtworkCreditsButton, makeOptionTile, type UIScene } from './button';
 import { showLandingArtworkDetails } from './landingArtworkDialog';
+import liveJigsawLogoUrl from './liveJigsawLogo.svg?no-inline';
 import { cardScrollbarSpace, cardScrollThreshold, clipCardInput, isNearCardViewport, makePuzzleCardPanel } from './puzzleCardPanel';
 import { puzzleFilterGroups } from './puzzleFilterGroups';
 import { activeFilterCount, matchesPuzzleFilters, noPuzzleFilters, type PuzzleFilterCategory, type PuzzleFilters } from './puzzleFilters';
@@ -24,6 +25,7 @@ export type LandingPage = {
 const maxBrowseCardWidth = 320;
 const browseCardHeight = 160;
 const browseCardFontSize = '24px';
+const liveJigsawLogoKey = 'live-jigsaw-logo';
 const filterCategories = Object.keys(puzzleFilterGroups) as PuzzleFilterCategory[];
 
 function chooseBrowsePreviews(category?: PuzzleFilterCategory) {
@@ -45,6 +47,10 @@ export class LandingScene extends Phaser.Scene {
 
   constructor() {
     super(LandingScene.key);
+  }
+
+  preload() {
+    if (!this.textures.exists(liveJigsawLogoKey)) this.load.image(liveJigsawLogoKey, liveJigsawLogoUrl);
   }
 
   create(page: LandingPage = {}) {
@@ -121,6 +127,8 @@ export class LandingScene extends Phaser.Scene {
       setDialogOpen(true);
       openSettings(this, { onClose: () => setDialogOpen(false) });
     });
+    const logo = group ? undefined : this.add.image(0, 0, liveJigsawLogoKey).setAlpha(0.32);
+    if (logo) styleWithTheme(logo, (colors) => logo.setTint(colors.primaryButton));
     const title = this.add.text(0, 0, group?.title ?? 'Live Jigsaw', {
       fontFamily: 'system-ui', fontStyle: 'bold',
     }).setOrigin(0.5, 0).setName('browse-heading');
@@ -147,6 +155,7 @@ export class LandingScene extends Phaser.Scene {
       settings.layout(width);
       const titleTop = settings.button.y + settings.button.height;
       title.setFontSize(Phaser.Math.Clamp(Math.floor(width / 8), 30, 64)).setPosition(width / 2, titleTop);
+      if (logo) logo.setPosition(title.x, title.y + title.height / 2).setScale(1.3 * title.height / logo.height);
       const panelTop = titleTop + title.height + puzzleSpacing;
       const panelHeight = Math.max(1, height - panelTop);
       const listWidth = width - cardScrollbarSpace;

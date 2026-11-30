@@ -124,6 +124,10 @@ import { blossomAtSunsetSource } from './blossomAtSunset/blossomAtSunsetSource';
 import { starlitHeartSource } from './starlitHeart/starlitHeartSource';
 import { alpenglowReflectionsSource } from './alpenglowReflections/alpenglowReflectionsSource';
 import { birdOfTheFallsSource } from './birdOfTheFalls/birdOfTheFallsSource';
+import { santaFacesSource } from './santaFaces/santaFacesSource';
+import { adventCalendarSource } from './adventCalendar/adventCalendarSource';
+import { tealOrnamentSource } from './tealOrnament/tealOrnamentSource';
+import { moonOverPinesSource } from './moonOverPines/moonOverPinesSource';
 
 export const puzzleSources: readonly PuzzleSource[] = [
   windmillSource,
@@ -251,4 +255,8 @@ export const puzzleSources: readonly PuzzleSource[] = [
   starlitHeartSource,
   alpenglowReflectionsSource,
   birdOfTheFallsSource,
+  santaFacesSource,
+  adventCalendarSource,
+  tealOrnamentSource,
+  moonOverPinesSource,
 ];

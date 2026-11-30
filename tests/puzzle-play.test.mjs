@@ -1831,7 +1831,7 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
       await waitForText(title);
       await page.keyboard.press('Escape');
     };
-    await expectPuzzleAt(220, 'Bird of the Falls', 'Target piece count');
+    await expectPuzzleAt(220, 'Moon over Pines', 'Target piece count');
     await page.mouse.move(380, 400);
     await page.mouse.wheel(0, 100_000);
     await canvas.screenshot();
@@ -1949,6 +1949,28 @@ scenario('the six new static illustrations capture opaque artwork and have clean
     assert.equal(source.attribution?.name, artist);
     assert.match(source.attribution.artistUrl, /^https:\/\/unsplash\.com\/@[^?#]+$/);
     assert.match(source.attribution.sourceUrl, /^https:\/\/unsplash\.com\/illustrations\/[^?#]+$/);
+    await assertArtworkCapture(page, source);
+  }
+  assert.deepEqual(errors, []);
+});
+
+scenario('barsrsind static illustrations capture artwork and link to their own credits', async (t) => {
+  const { page, errors, catalogue } = await openCatalogueCapture(t);
+  const artworkIds = {
+    SantaFaces: 'axoMxommjZA',
+    AdventCalendar: 'nQ9KZuLm4-w',
+    TealOrnament: 'Qy-fdulED48',
+    MoonOverPines: 'vle7_GzWP-E',
+  };
+
+  for (const [key, artworkId] of Object.entries(artworkIds)) {
+    const source = catalogue.find((entry) => entry.key === key);
+    assert.ok(source, `${key} should be in the catalogue`);
+    assert.equal(source.type, 'Flat Illustration', key);
+    assert.equal(source.motion, 'Static', key);
+    assert.equal(source.attribution?.name, 'barsrsind');
+    assert.equal(source.attribution.artistUrl, 'https://unsplash.com/@barsrsind/illustrations');
+    assert.ok(source.attribution.sourceUrl.endsWith(`-${artworkId}`), `${key} should link to its own artwork`);
     await assertArtworkCapture(page, source);
   }
   assert.deepEqual(errors, []);

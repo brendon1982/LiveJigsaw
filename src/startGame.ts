@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import RexUIPlugin from 'phaser4-rex-plugins/templates/ui/ui-plugin.js';
 import { puzzleSources } from './puzzles/catalog';
 import { LandingScene } from './ui/browse/LandingScene';
+import { MusicPlayerScene } from './ui/music/MusicPlayerScene';
 import { PlayInfoScene } from './ui/play/PlayInfoScene';
 import { PlayPuzzleScene } from './ui/play/PlayPuzzleScene';
 import { SelectPuzzleScene } from './ui/browse/SelectPuzzleScene';
@@ -25,7 +26,8 @@ const game = new Phaser.Game({
   input: { activePointers: 2 },
   disableContextMenu: true,
   plugins: { scene: [{ key: 'rexUI', plugin: RexUIPlugin, mapping: 'rexUI' }] },
-  scene: [LandingScene, SelectPuzzleScene, PlayPuzzleScene, SettingsScene, PlayInfoScene, ...puzzleSources.map(({ scene }) => scene)],
+  scene: [LandingScene, SelectPuzzleScene, PlayPuzzleScene, SettingsScene, PlayInfoScene, MusicPlayerScene,
+    ...puzzleSources.map(({ scene }) => scene)],
 });
 
 function dismissStartupLoading() {

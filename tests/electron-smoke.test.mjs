@@ -15,6 +15,7 @@ import { saveVersion } from '../src/persistence/saveMigrations.ts';
 
 const executablePath = fileURLToPath(new URL('../desktop/out/Jigsaws 4 My Wife-win32-x64/Jigsaws 4 My Wife.exe', import.meta.url));
 const gameUrl = 'app://bundle/';
+const firstTrackAsset = /^app:\/\/bundle\/assets\/1(?:%20| )-.*\.mp3$/;
 const artwork = 'Alpenglow Reflections';
 const viewport = { width: 1320, height: 780 };
 
@@ -104,18 +105,36 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     } },
   });
   const errors = [];
+  const pendingMusic = new Set();
+  const interruptedMusic = new WeakSet();
+  const expectMusicInterruption = () => {
+    for (const request of pendingMusic) interruptedMusic.add(request);
+  };
   let app;
-  async function launch() {
+  async function launch(observeAudio) {
     app = await _electron.launch({ executablePath, cwd, args: [
-      `--user-data-dir=${profile}`, '--disable-background-networking',
+      `--user-data-dir=${profile}`, '--disable-background-networking', '--autoplay-policy=document-user-activation-required',
       '--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=<-loopback>',
     ] });
     assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile);
     const page = await app.firstWindow();
     page.setDefaultTimeout(10_000);
     page.on('pageerror', (error) => errors.push(error.message));
-    page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
-    page.on('requestfailed', (request) => errors.push(`${request.url()}: ${request.failure().errorText}`));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(`${message.location().url}: ${message.text()}`);
+    });
+    page.on('request', (request) => {
+      if (firstTrackAsset.test(request.url())) pendingMusic.add(request);
+    });
+    page.on('requestfinished', (request) => pendingMusic.delete(request));
+    page.on('requestfailed', (request) => {
+      pendingMusic.delete(request);
+      const { errorText } = request.failure();
+      if (!(interruptedMusic.has(request) && errorText === 'net::ERR_ABORTED')) errors.push(`${request.url()}: ${errorText}`);
+    });
+    if (observeAudio) page.on('response', (response) => {
+      if (firstTrackAsset.test(response.url())) observeAudio(response);
+    });
     await page.waitForURL(gameUrl);
     await page.locator('#startup-loading').waitFor({ state: 'detached' });
     await app.evaluate(({ BrowserWindow }, { width, height }) => {
@@ -129,7 +148,13 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
         window.drawnText.add(text);
         return fillText.call(this, text, ...args);
       };
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        start.apply(this, args);
+        if (this.buffer?.duration > 30) window.albumPlaybackStarted = true;
+      };
     });
+    expectMusicInterruption();
     await app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0].loadURL(url), gameUrl);
     await page.locator('#startup-loading').waitFor({ state: 'detached' });
     await waitForText(page, 'All');
@@ -139,6 +164,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
   }
 
   async function close() {
+    expectMusicInterruption();
     await app.close();
     app = undefined;
   }
@@ -148,7 +174,8 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
   }
 
   try {
-    let page = await launch();
+    const albumAudio = Promise.withResolvers();
+    let page = await launch(albumAudio.resolve);
     assert.equal(await app.evaluate(({ app }) => app.getName()), 'Jigsaws 4 My Wife');
     assert.equal(await page.title(), 'Jigsaws 4 My Wife');
     const faviconType = await page.locator('link[rel="icon"]').evaluate(async (link) => {
@@ -158,6 +185,13 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
       return (await fetch(link.href)).headers.get('content-type');
     });
     assert.equal(faviconType, 'image/svg+xml');
+    await page.mouse.click(2, 2);
+    const song = await Promise.race([albumAudio.promise, page.waitForResponse(firstTrackAsset, { timeout: 5000 })])
+      .catch((error) => { throw new Error(`No album MP3 response; renderer errors: ${JSON.stringify(errors)}`, { cause: error }); });
+    assert.equal(song.status(), 200);
+    assert.equal(await song.headerValue('content-type'), 'audio/mpeg');
+    await page.waitForFunction(() => window.albumPlaybackStarted === true);
+    t.diagnostic(`Album MP3 served by the packaged protocol: ${song.url()}`);
     assert.equal(await app.evaluate(({ app, nativeImage }) => {
       const path = process.getBuiltinModule('node:path');
       return nativeImage.createFromPath(path.join(app.getAppPath(), 'jigsaws-4-my-wife.ico')).isEmpty();
@@ -230,14 +264,16 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
 
     // Simulate Steam delivering a previous-version file between sessions.
     const completion = { setup: firstSave.progress[artworkKey].setup, completedAt: '2025-01-01T12:00:00.000Z' };
-    const settings = { ...firstSave.settings, theme: 'Slate', filter: 'grayscale' };
-    await writeFile(savePath, JSON.stringify({ ...firstSave, version: saveVersion - 1, settings,
+    const { music: _music, ...previousSettings } = firstSave.settings;
+    const settings = { ...previousSettings, theme: 'Slate', filter: 'grayscale', gameSounds: { enabled: false, volume: 0.6 } };
+    await writeFile(savePath, JSON.stringify({ ...firstSave, version: 14, settings,
       history: { [artworkKey]: [completion] },
     }));
 
     page = await launch();
     const migrated = await readSave();
     assert.equal(migrated.version, saveVersion);
+    assert.deepEqual(migrated.settings, { ...settings, music: { autoplay: true, volume: 0.35 } });
     assert.deepEqual(migrated.progress, firstSave.progress);
     assert.deepEqual(migrated.history[artworkKey], [completion]);
     await openArtwork(page);
@@ -256,7 +292,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     try {
       await placeTrayPiece(page, secondTarget);
       await clickAndWait(page, 1275, 37, 'Exit game');
-      await page.mouse.click(660, 455);
+      await page.mouse.click(660, 480); // Bottom menu action, below Music player and Return to game.
       const status = page.getByRole('status');
       await status.filter({ hasText: 'Saving progress…' }).waitFor();
       assert.equal(await status.locator('.desktop-closing-spinner').isVisible(), true);

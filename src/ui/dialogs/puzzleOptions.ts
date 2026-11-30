@@ -202,7 +202,7 @@ export function showPickerDialog(
   title: string | DialogArtworkHeader,
   content: Phaser.GameObjects.GameObject & { height: number },
   actions: ReturnType<typeof makeButtonLabel>[],
-  onClose: (action?: number) => void,
+  onClose: ((action?: number) => void) | undefined,
   { responsive, handleAction }: {
     responsive: { maxWidth: number; reflow: (width: number) => void; fitContent: (height: number) => void };
     handleAction?: (index: number) => boolean;
@@ -278,6 +278,7 @@ export function showPickerDialog(
 
   scene.scale.on('resize', fit);
   scene.input.keyboard?.on('keydown-ESC', cancel);
+  dialog.on('contentresize', fit);
   dialog.once('destroy', () => {
     cover.destroy();
     scene.scale.off('resize', fit);
@@ -291,7 +292,7 @@ export function showPickerDialog(
     // @ts-expect-error RexUI accepts false at runtime to disable its cover.
     cover: false,
     duration: { in: 0, out: 0 },
-  }, () => onClose(action));
+  }, onClose && (() => onClose(action)));
 
   return dialog;
 }

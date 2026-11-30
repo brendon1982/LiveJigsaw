@@ -90,6 +90,10 @@ const migrations: readonly Migration[] = [
     ...document,
     settings: { ...(isRecord(document.settings) ? document.settings : {}), gameSounds: { enabled: true, volume: 1 } },
   }),
+  (document) => ({
+    ...document,
+    settings: { ...(isRecord(document.settings) ? document.settings : {}), music: { autoplay: true, volume: 0.35 } },
+  }),
 ];
 
 function withRotationOff(value: unknown): unknown {

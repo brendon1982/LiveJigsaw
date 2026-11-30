@@ -1,15 +1,15 @@
-import { challengeModes, type ChallengeMode } from '../domain/challengeModes';
-import { connectorStyles, type ConnectorStyleId } from '../domain/connectorStyles';
-import { PuzzlePlay } from '../domain/PuzzlePlay';
-import { createPuzzle, defaultPieceShape, getPieceCount, pieceShapeIds, type PuzzleSize } from '../domain/puzzleSizes';
-import { maximumPuzzlePieceCount } from '../domain/staticPuzzleSizes';
-import { puzzleAnimationSpeeds, type PuzzleAnimationSpeed } from '../puzzles/PuzzleSource';
+import { challengeModes, type ChallengeMode } from '../domain/challengeModes.ts';
+import { connectorStyles, type ConnectorStyleId } from '../domain/connectorStyles.ts';
+import { PuzzlePlay } from '../domain/PuzzlePlay.ts';
+import { createPuzzle, defaultPieceShape, getPieceCount, pieceShapeIds, type PuzzleSize } from '../domain/puzzleSizes.ts';
+import { maximumPuzzlePieceCount } from '../domain/staticPuzzleSizes.ts';
+import { puzzleAnimationSpeeds, type PuzzleAnimationSpeed } from '../puzzles/PuzzleSource.ts';
 import {
-  defaultAllowLoosePiecesOnBoard, defaultGameSounds, defaultPickerPreviewSize, defaultPiecePlacementEffect, defaultTrayFractions,
+  defaultAllowLoosePiecesOnBoard, defaultGameSounds, defaultMusic, defaultPickerPreviewSize, defaultPiecePlacementEffect, defaultTrayFractions,
   hasProgress, pickerPreviewSizes, piecePlacementEffects, trayPositions,
   type PuzzleCompletion, type PuzzleOptions, type PuzzleProgress, type PuzzleSetup, type SaveData,
-} from './GameSave';
-import { isRecord, migrateSave, saveVersion } from './saveMigrations';
+} from './GameSave.ts';
+import { isRecord, migrateSave, saveVersion } from './saveMigrations.ts';
 
 export const emptySave: SaveData = {
   settings: {
@@ -18,6 +18,7 @@ export const emptySave: SaveData = {
     allowLoosePiecesOnBoard: defaultAllowLoosePiecesOnBoard,
     piecePlacementEffect: defaultPiecePlacementEffect,
     gameSounds: defaultGameSounds,
+    music: defaultMusic,
   },
   progress: {}, history: {},
 };
@@ -61,6 +62,7 @@ function readSave(data: Record<string, unknown>): SaveData {
   const { allowLoosePiecesOnBoard } = settings;
   const trayFractions = isRecord(settings.trayFractions) ? settings.trayFractions : {};
   const gameSounds = isRecord(settings.gameSounds) ? settings.gameSounds : {};
+  const music = isRecord(settings.music) ? settings.music : {};
   return {
     settings: {
       theme: typeof settings.theme === 'string' ? settings.theme : undefined,
@@ -74,6 +76,10 @@ function readSave(data: Record<string, unknown>): SaveData {
       gameSounds: {
         enabled: typeof gameSounds.enabled === 'boolean' ? gameSounds.enabled : defaultGameSounds.enabled,
         volume: readFraction(gameSounds.volume) ?? defaultGameSounds.volume,
+      },
+      music: {
+        autoplay: typeof music.autoplay === 'boolean' ? music.autoplay : defaultMusic.autoplay,
+        volume: readFraction(music.volume) ?? defaultMusic.volume,
       },
       trayFractions: {
         vertical: readFraction(trayFractions.vertical) ?? defaultTrayFractions.vertical,

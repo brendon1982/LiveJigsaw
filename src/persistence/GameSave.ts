@@ -20,6 +20,9 @@ export const defaultPiecePlacementEffect: PiecePlacementEffect = 'Classic';
 export type GameSoundSettings = Readonly<{ enabled: boolean; volume: number }>;
 export const defaultGameSounds: GameSoundSettings = { enabled: true, volume: 1 };
 
+export type MusicSettings = Readonly<{ autoplay: boolean; volume: number }>;
+export const defaultMusic: MusicSettings = { autoplay: true, volume: 0.35 };
+
 export type TrayFractions = Readonly<{ vertical: number; horizontal: number }>;
 export const defaultTrayFractions: TrayFractions = { vertical: 0, horizontal: 0 };
 
@@ -32,6 +35,7 @@ export type SavedSettings = Readonly<{
   allowLoosePiecesOnBoard: boolean;
   piecePlacementEffect: PiecePlacementEffect;
   gameSounds: GameSoundSettings;
+  music: MusicSettings;
 }>;
 
 export type PuzzleOptions = Readonly<{
@@ -64,9 +68,11 @@ export function hasProgress({ placedPieceIds, parkedGroups, trayOrientations }: 
 }
 
 export class GameSave {
+  private readonly storage: SaveStorage;
   private data: SaveData;
 
-  constructor(private readonly storage: SaveStorage) {
+  constructor(storage: SaveStorage) {
+    this.storage = storage;
     this.data = storage.load();
   }
 

@@ -13,6 +13,7 @@ const contentTypes = new Map([
   ['.svg', 'image/svg+xml'],
   ['.jpg', 'image/jpeg'],
   ['.webp', 'image/webp'],
+  ['.mp3', 'audio/mpeg'],
   ['.txt', 'text/plain; charset=utf-8'],
 ]);
 const contentSecurityPolicy = [
@@ -20,6 +21,7 @@ const contentSecurityPolicy = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
+  "media-src 'self'",
   "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",

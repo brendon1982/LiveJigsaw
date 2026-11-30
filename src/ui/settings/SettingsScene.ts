@@ -6,6 +6,7 @@ import { activePuzzleFilter, puzzleFilters, selectPuzzleFilter } from './puzzleF
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
 import { activeTheme, metadataTextStyle, selectTheme, styleWithTheme, themes } from '../components/theme';
+import { openMusicPlayer } from '../music/MusicPlayerScene';
 
 type SettingsCallbacks = {
   onClose?: () => void;
@@ -28,19 +29,24 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   create({ owner, ...callbacks }: { owner: UIScene } & SettingsCallbacks) {
+    let openPlayerOnShutdown = false;
     const close = () => this.scene.stop();
     owner.events.once(Phaser.Scenes.Events.SHUTDOWN, close);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.sys.settings.data = {};
       owner.events.off(Phaser.Scenes.Events.SHUTDOWN, close);
+      if (openPlayerOnShutdown && openMusicPlayer(owner, callbacks.onClose)) return;
       owner.input.enabled = true;
       if (owner.sys.isActive()) callbacks.onClose?.();
     });
 
-    this.showMenu(() => this.showGameSettings(callbacks, close), close);
+    this.showMenu(() => this.showGameSettings(callbacks, close), () => {
+      openPlayerOnShutdown = true;
+      close();
+    }, close);
   }
 
-  private showMenu(openGameSettings: () => void, close: () => void) {
+  private showMenu(openGameSettings: () => void, openPlayer: () => void, close: () => void) {
     let next = close;
     const content = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
     const addAction = (label: string, action: () => void) => {
@@ -52,6 +58,7 @@ export class SettingsScene extends Phaser.Scene {
       content.add(button, { expand: true });
     };
     addAction('Game settings', openGameSettings);
+    addAction('Music player', openPlayer);
     addAction('Return to game', close);
     const desktopGame = window.desktopGame;
     if (desktopGame) addAction('Exit game', () => desktopGame.requestQuit());

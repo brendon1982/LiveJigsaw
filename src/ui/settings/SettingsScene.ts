@@ -3,6 +3,7 @@ import { gameSave } from '../../persistence';
 import { piecePlacementEffects, trayPositions, type TrayPosition } from '../../persistence/GameSave';
 import { makeButton, makeButtonLabel, makeOptionTile, type UIScene } from '../components/button';
 import { activePuzzleFilter, puzzleFilters, selectPuzzleFilter } from './puzzleFilter';
+import { makeDialogSubheading } from '../dialogs/dialogSubheading';
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
 import { activeTheme, metadataTextStyle, selectTheme, styleWithTheme, themes } from '../components/theme';
@@ -69,13 +70,6 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private showGameSettings({ onTrayPositionChange, onAllowLoosePiecesOnBoardChange }: SettingsCallbacks, close: () => void) {
-    const headingStyle = { fontFamily: 'system-ui', fontSize: '17px', fontStyle: 'bold' };
-    const themeHeading = this.add.text(0, 0, 'Color theme', headingStyle);
-    const filterHeading = this.add.text(0, 0, 'Puzzle filter', headingStyle);
-    const trayHeading = this.add.text(0, 0, 'Puzzle tray', headingStyle);
-    const loosePiecesHeading = this.add.text(0, 0, 'Allow loose pieces on board', headingStyle);
-    const placementEffectHeading = this.add.text(0, 0, 'Piece placement effect', headingStyle);
-    const soundsHeading = this.add.text(0, 0, 'Game sounds', headingStyle);
     const selectionUpdates: (() => void)[] = [];
     const refreshSelections = () => { for (const update of selectionUpdates) update(); };
     const choice = (label: string, width: number, select: () => void, selected: () => boolean) => {
@@ -138,16 +132,16 @@ export class SettingsScene extends Phaser.Scene {
       .add(soundChoices, { expand: true })
       .add(this.makeGameSoundVolume((pointer) => scroll.containsTap(pointer)), { expand: true });
     const content = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
-    const sections = [
-      [themeHeading, themeChoices], [filterHeading, filterChoices],
-      [trayHeading, trayChoices], [loosePiecesHeading, loosePiecesChoices],
-      [placementEffectHeading, placementEffectChoices], [soundsHeading, soundControls],
+    const sectionChoices = [
+      ['Color theme', themeChoices], ['Puzzle filter', filterChoices],
+      ['Puzzle tray', trayChoices], ['Allow loose pieces on board', loosePiecesChoices],
+      ['Piece placement effect', placementEffectChoices], ['Game sounds', soundControls],
     ] as const;
+    const sections = sectionChoices.map(([title, choices]) =>
+      [makeDialogSubheading(this, title).setDepth(pickerControlDepth), choices] as const);
     for (const [heading, choices] of sections) {
-      heading.setDepth(pickerControlDepth);
-      styleWithTheme(heading, (colors) => heading.setColor(colors.mutedText));
       content.add(heading, { align: 'left' })
-        .add(choices, { align: 'left', padding: { bottom: heading === soundsHeading ? 0 : 6 } });
+        .add(choices, { align: 'left', padding: { bottom: choices === soundControls ? 0 : 6 } });
     }
     const scroll = makeScrollableDialogBody(this, content, pickerControlDepth);
     showPickerDialog(this, 'Game settings', scroll.body, [makeButtonLabel(this, 'Done', 96, 54, true)], close, {

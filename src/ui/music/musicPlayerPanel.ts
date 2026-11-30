@@ -3,8 +3,8 @@ import type { MusicPlaylistEntry } from '../../music/MusicCatalog';
 import { gameSave } from '../../persistence';
 import type { MusicSettings } from '../../persistence/GameSave';
 import { addPressFeedback, makeButtonLabel, makeIconButton, makeOptionTile } from '../components/button';
-import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
-import { makeUnderlinedText } from '../components/underlinedText';
+import { metadataTextStyle, styleWithTheme } from '../components/theme';
+import { makeDialogSubheading } from '../dialogs/dialogSubheading';
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
 import type { MusicPlayerScene } from './MusicPlayerScene';
@@ -14,11 +14,8 @@ const depth = pickerControlDepth;
 const gestureThreshold = 10;
 
 export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () => void) {
-  const title = makeUnderlinedText(scene, '', { ...metadataTextStyle, fontStyle: 'bold', fontSize: '17px' })
+  const title = makeDialogSubheading(scene, '', { underlined: true })
     .setDepth(depth).setName('Track credits');
-  let titlePressed = false;
-  const styleTitle = (colors: typeof palette) => title.setColor(titlePressed ? colors.mutedText : colors.text);
-  styleWithTheme(title, styleTitle);
   const credits = makeText(scene, '');
   const status = makeText(scene, '').setFontSize(13).setAlign('right').setName('Playback status');
   const progress = makeProgressBar(scene);
@@ -30,7 +27,7 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
       queueMicrotask(() => { if (title.scene) openCredits(); });
     });
   title.input!.cursor = 'pointer';
-  addPressFeedback(title, (pressed) => { titlePressed = pressed; styleTitle(palette); }, gestureThreshold, canTap);
+  addPressFeedback(title, (pressed) => title.setAlpha(pressed ? 0.75 : 1), gestureThreshold, canTap);
   const transport = makeTransport(scene, canTap);
   const playbackRow = scene.rexUI.add.sizer({ space: { item: 8 } })
     .add(transport.row, { align: 'left' }).add(status, { align: 'right' });
@@ -41,7 +38,7 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
     .add(credits, { align: 'left', padding: { bottom: 4 } })
     .add(progress, { expand: true })
     .add(playbackRow, { expand: true, padding: { bottom: 8 } })
-    .add(makeText(scene, 'Autoplay', true), { align: 'left' })
+    .add(makeDialogSubheading(scene, 'Autoplay').setDepth(depth), { align: 'left' })
     .add(autoplay, { expand: true, padding: { bottom: 8 } })
     .add(volume, { expand: true });
 

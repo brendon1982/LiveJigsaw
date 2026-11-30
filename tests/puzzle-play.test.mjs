@@ -5385,6 +5385,41 @@ scenario('the picker preserves an active filter and its scroll offset until relo
   assert.deepEqual(errors, []);
 });
 
+scenario('dialog subheadings match Game settings in the active theme', async (t) => {
+  const { page, clickDialog, errors } = await openCompactPuzzle(t, { viewport: { width: 1320, height: 780 } });
+  const headingStyle = (sceneKey, heading) => page.waitForFunction(({ sceneKey, heading }) => {
+    const scene = window.puzzlePickerScene.sys.game.scene.getScene(sceneKey);
+    const dialog = scene.children.list.find(({ type }) => type === 'rexDialog');
+    const label = dialog?.getAllChildren().find(({ type, text, name }) =>
+      type === 'Text' && (text === heading || name === heading));
+    if (!label) return;
+    const { color, fontSize, fontStyle } = label.style;
+    return { color, fontSize, fontStyle };
+  }, { sceneKey, heading }, { timeout: 4000 }).then((handle) => handle.jsonValue());
+
+  await openGameSettings(page);
+  await pressSetting(page, 'Light');
+  const settingsStyle = await headingStyle('Settings', 'Color theme');
+  assert.deepEqual(settingsStyle, { color: '#505c6b', fontSize: '17px', fontStyle: 'bold' });
+  await pressSetting(page, 'Done');
+  await waitForDialogClosed(page, 'Settings');
+
+  await pressHeader(page, 'Filters');
+  assert.deepEqual(await headingStyle('SelectPuzzle', 'Theme'), settingsStyle, 'Filters');
+  await pressAction(page, 'Cancel');
+  await waitForDialogClosed(page, 'SelectPuzzle');
+
+  await clickDialog(0, 0);
+  assert.deepEqual(await headingStyle('SelectPuzzle', 'Piece shape'), settingsStyle, 'Puzzle setup');
+  await pressAction(page, 'Cancel');
+  await waitForDialogClosed(page, 'SelectPuzzle');
+
+  await openMusicPanel(page, 'SelectPuzzle');
+  assert.deepEqual(await headingStyle('MusicPlayer', 'Autoplay'), settingsStyle, 'Autoplay');
+  assert.deepEqual(await headingStyle('MusicPlayer', 'Track credits'), settingsStyle, 'Track title');
+  assert.deepEqual(errors, []);
+});
+
 scenario('the filter dialog shows the full outline of an edge option', async (t) => {
   const { page, canvas } = await openPuzzle(t, { viewport: { width: 1320, height: 780 } });
   const choice = { text: 'Alien Worlds' };

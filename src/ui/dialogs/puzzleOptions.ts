@@ -9,6 +9,7 @@ import { puzzleAnimationSpeeds, type PuzzleSource } from '../../puzzles/PuzzleSo
 import { puzzleSizeChoices } from '../../puzzles/puzzleSizeChoices';
 import { makeButtonLabel, makeOptionTile, type UIScene } from '../components/button';
 import { challengeDescriptions } from './challengeDescriptions';
+import { makeDialogSubheading } from './dialogSubheading';
 import { makeHoverTooltip } from '../components/hoverTooltip';
 import { makeScrollableDialogBody, wrapDialogText } from './scrollableDialogBody';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
@@ -85,9 +86,7 @@ export function showPuzzleOptions(
   for (const [heading, buttons] of sections) {
     if (!buttons) continue;
     const section = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 6 } });
-    section.add(scene.add.text(0, 0, heading, {
-      fontFamily: 'system-ui', fontSize: '17px', color: palette.mutedText,
-    }).setFixedSize(0, 24).setDepth(depth.controls), { align: 'left' });
+    section.add(makeDialogSubheading(scene, heading).setFixedSize(0, 24).setDepth(depth.controls), { align: 'left' });
     section.add(buttons, { align: 'left' });
     if (source.motion === 'Static' && buttons === sizeButtons) {
       const summary = scene.add.text(0, 0, '', {

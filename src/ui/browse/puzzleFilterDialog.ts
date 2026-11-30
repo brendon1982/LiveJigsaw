@@ -2,9 +2,9 @@ import type Phaser from 'phaser';
 import { makeButtonLabel, makeOptionTile, type UIScene } from '../components/button';
 import { puzzleFilterGroups } from './puzzleFilterGroups';
 import { noPuzzleFilters, type PuzzleFilters } from './puzzleFilters';
+import { makeDialogSubheading } from '../dialogs/dialogSubheading';
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
-import { palette } from '../components/theme';
 
 const contentWidth = 326;
 const gap = 6;
@@ -29,9 +29,7 @@ export function showPuzzleFilters(
     isSelected: (choice: T) => boolean,
     select: (choice: T) => void,
   ) => {
-    const heading = scene.add.text(0, 0, title, {
-      fontFamily: 'system-ui', fontSize: '17px', color: palette.mutedText,
-    }).setDepth(pickerControlDepth);
+    const heading = makeDialogSubheading(scene, title).setDepth(pickerControlDepth);
     const tiles = scene.rexUI.add.fixWidthSizer({ space: { item: gap, line: gap } });
     choices.forEach((choice, index) => {
       const tile = makeOptionTile(scene, {

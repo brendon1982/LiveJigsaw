@@ -18,6 +18,8 @@ import { fitLabel } from '../browse/PuzzlePickerCard';
 import { SelectPuzzleScene } from '../browse/SelectPuzzleScene';
 import { openSettings } from '../settings/SettingsScene';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
+import piecePlacedAudio from './assets/piece-placed.mp3?no-inline';
+import pieceDetachedAudio from './assets/piece-detached.mp3?no-inline';
 
 export type PuzzleSelection = {
   source: PuzzleSource;
@@ -28,6 +30,10 @@ export type PuzzleSelection = {
 // Target base-cell area in screen pixels squared, matching the previous short rectangles.
 const trayPieceArea = 76.8 * 96;
 const completionPreviewDuration = 1400;
+const puzzleSounds = {
+  'piece-placed': piecePlacedAudio,
+  'piece-detached': pieceDetachedAudio,
+};
 
 export class PlayPuzzleScene extends Phaser.Scene {
   static readonly key = 'PlayPuzzle';
@@ -35,6 +41,12 @@ export class PlayPuzzleScene extends Phaser.Scene {
 
   constructor() {
     super(PlayPuzzleScene.key);
+  }
+
+  preload() {
+    for (const [key, url] of Object.entries(puzzleSounds)) {
+      if (!this.cache.audio.exists(key)) this.load.audio(key, url);
+    }
   }
 
   create({ source, setup, snapshot }: PuzzleSelection) {
@@ -130,6 +142,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
     let completionAction: Phaser.Time.TimerEvent | undefined;
     const saveProgress = () => gameSave.saveProgress(source.scene.key, { setup, ...play.snapshot() });
     const onPlacement = () => {
+      this.playSound('piece-placed');
       updateProgress();
       if (puzzle.isComplete) {
         gameSave.completeAttempt(source.scene.key, { setup, completedAt: new Date().toISOString() });
@@ -141,6 +154,10 @@ export class PlayPuzzleScene extends Phaser.Scene {
         saveProgress();
       }
     };
+    const onBreakOff = () => {
+      this.playSound('piece-detached');
+      saveProgress();
+    };
     updateProgress();
     capture.start(() => {
       loading?.destroy();
@@ -151,7 +168,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
         fractions: trayFractions,
         onResize: (fractions) => gameSave.updateSettings({ trayFractions: fractions }),
       }, {
-        onPlacement, onWorkspaceChange: saveProgress, placementEffect: () => gameSave.settings.piecePlacementEffect,
+        onPlacement, onBreakOff, onWorkspaceChange: saveProgress, placementEffect: () => gameSave.settings.piecePlacementEffect,
       }, allowLoosePiecesOnBoard, workspace);
     }, () => loading?.fail());
 
@@ -162,5 +179,9 @@ export class PlayPuzzleScene extends Phaser.Scene {
       board?.destroy();
       capture.destroy();
     });
+  }
+
+  private playSound(key: keyof typeof puzzleSounds) {
+    if (this.cache.audio.exists(key)) this.sound.play(key);
   }
 }

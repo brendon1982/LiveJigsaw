@@ -46,6 +46,7 @@ type TraySettings = {
 
 type PuzzleActions = {
   onPlacement: () => void;
+  onBreakOff: () => void;
   onWorkspaceChange: () => void;
   placementEffect: () => PiecePlacementEffect;
 };
@@ -774,7 +775,7 @@ export class PuzzleBoardView {
     this.reconcileWorkspace();
     const end = this.play.positionOf(id);
     if (end) this.slideDetachedPiece(entry, start, end);
-    this.actions.onWorkspaceChange();
+    this.actions.onBreakOff();
   }
 
   private slideDetachedPiece(entry: PuzzlePieceView, start: Point, end: Point) {

@@ -3852,6 +3852,17 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   await dragDivider(page, moveFinger, { x: 552 });
   const layout = () => playLayout(page);
   const initial = await layout();
+  await page.evaluate(() => {
+    const { sound } = window.puzzleArtworkScene.sys.game;
+    const play = sound.play;
+    window.puzzleSoundCalls = [];
+    sound.play = function (key, ...args) {
+      const started = play.call(this, key, ...args);
+      window.puzzleSoundCalls.push({ key, started });
+      return started;
+    };
+  });
+  const puzzleSoundCalls = () => page.evaluate(() => window.puzzleSoundCalls);
   assert.equal(initial.breakButton.visible, false);
   const puzzle = createPuzzle(compactSize, 'none', 233, 'none', true);
   const chain = ['piece-0-0', 'piece-0-1', 'piece-0-2', 'piece-0-3'];
@@ -3952,6 +3963,7 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   assert.ok(pinched.board.zoom > joined.board.zoom);
   assert.equal(pinched.breakButton.armed, true, 'Pinching while pressing a member keeps break mode armed');
   assert.deepEqual(pinched.parked, joined.parked, 'Pinch handoff does not detach or move a piece');
+  assert.deepEqual(await puzzleSoundCalls(), [], 'Parking, joining and unsuccessful breaks are silent');
 
   const pinchedBridge = screenPiece(pinched, bridge);
   await tapAt(pinchedBridge);
@@ -4032,6 +4044,11 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   assert.equal(placed.liftedBorders, 0);
   assert.equal(placed.breakButton.visible, false);
   assert.deepEqual((await readSave(page)).progress.Windmill.placedPieceIds, [inner, end]);
+  assert.deepEqual(await puzzleSoundCalls(), [
+    { key: 'piece-detached', started: true },
+    { key: 'piece-detached', started: true },
+    { key: 'piece-placed', started: true },
+  ], 'Each successful action plays its cue once');
   assert.deepEqual(errors, []);
 });
 

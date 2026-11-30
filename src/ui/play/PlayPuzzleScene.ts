@@ -77,9 +77,8 @@ export class PlayPuzzleScene extends Phaser.Scene {
       fontFamily: 'system-ui', fontSize: '20px', fontStyle: 'bold',
     }).setOrigin(0, 0.5);
     const progress = this.add.text(0, 0, '', metadataTextStyle).setOrigin(0, 0.5);
-    const makeHeaderLink = (name: string, text: string, open: () => void, underlined = false) => {
-      const label = underlined ? makeUnderlinedText(this, text, metadataTextStyle) : this.add.text(0, 0, text, metadataTextStyle);
-      const link = label.setName(name).setOrigin(0, 0.5);
+    const makeHeaderLink = (name: string, text: string, open: () => void) => {
+      const link = makeUnderlinedText(this, text, metadataTextStyle).setName(name).setOrigin(0, 0.5);
       this.rexUI.add.click(link, { threshold: 10, clickInterval: 0 })
         .on('click', (_button: unknown, _object: unknown, pointer: Phaser.Input.Pointer) => {
           if (pointer.wasCanceled) return;
@@ -102,7 +101,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
       openPlayInfo(this, (scene, close) => showPuzzleDetails(scene, source, progress.text, makeDetailsArtwork(scene, source), close));
     }) : undefined;
     const music = this.scene.get(MusicPlayerScene.key) as MusicPlayerScene;
-    const song = makeHeaderLink('Open music player', '', () => openMusicPlayer(this), true);
+    const song = makeHeaderLink('Open music player', '', () => openMusicPlayer(this));
     styleWithTheme(title, (colors) => {
       title.setColor(colors.text);
       progress.setColor(colors.mutedText);

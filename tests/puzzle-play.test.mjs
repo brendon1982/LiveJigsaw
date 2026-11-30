@@ -899,6 +899,7 @@ scenario('play opens artwork details and the active challenge rules without chan
   };
 
   await uiControl(page, { name: 'Artwork details', text: '· Me' });
+  await assertUnderlined(page, 'PlayPuzzle', 'Artwork details');
   await pressHeader(page, 'Artwork details', true);
   await waitForText('Artwork credits');
   const details = await playInfo();
@@ -907,6 +908,7 @@ scenario('play opens artwork details and the active challenge rules without chan
   assert.equal(details.boardInputEnabled, false);
   await dismiss();
 
+  await assertUnderlined(page, 'PlayPuzzle', 'Challenge rules');
   await pressHeader(page, 'Challenge rules', true);
   await waitForText('Sequential challenge');
   const rules = await playInfo();
@@ -3575,10 +3577,11 @@ function waitForMusicVolume(page, volume) {
 
 async function assertUnderlined(page, sceneKey, name) {
   const underlined = await page.evaluate(({ sceneKey, name }) => {
-    const scene = window.puzzleLandingScene.sys.game.scene.getScene(sceneKey);
+    const scene = (window.puzzlePickerScene ?? window.puzzleLandingScene).sys.game.scene.getScene(sceneKey);
     const objects = scene.children.list.find(({ type }) => type === 'rexDialog')?.getAllChildren() ?? scene.children.list;
-    const { canvas, context, text } = objects.find((object) => object.name === name);
+    const { canvas, context, text } = objects.find((object) => object.name === name && object.input?.enabled);
     const textWidth = Math.floor(context.measureText(text).width);
+    if (textWidth === 0) return false;
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
     for (let y = 0; y < canvas.height; y++) {
       let painted = 0;

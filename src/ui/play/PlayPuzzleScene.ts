@@ -23,6 +23,7 @@ import { makeUnderlinedText } from '../components/underlinedText';
 import piecePlacedAudio from './assets/piece-placed.mp3?no-inline';
 import pieceDetachedAudio from './assets/piece-detached.mp3?no-inline';
 import pieceJoinedAudio from './assets/piece-joined.mp3?no-inline';
+import coinPickupAudio from './assets/coin-pickup.mp3?no-inline';
 
 export type PuzzleSelection = {
   source: PuzzleSource;
@@ -37,6 +38,7 @@ const puzzleSounds = {
   'piece-placed': piecePlacedAudio,
   'piece-detached': pieceDetachedAudio,
   'piece-joined': pieceJoinedAudio,
+  'coin-pickup': coinPickupAudio,
 };
 
 export class PlayPuzzleScene extends Phaser.Scene {
@@ -194,6 +196,10 @@ export class PlayPuzzleScene extends Phaser.Scene {
         onResize: (fractions) => gameSave.updateSettings({ trayFractions: fractions }),
       }, {
         onPlacement, onBreakOff, onJoin, onWorkspaceChange: saveProgress,
+        onBoardToolApplied: () => {
+          this.playGameSound('coin-pickup');
+          saveProgress();
+        },
         placementEffect: () => gameSave.settings.piecePlacementEffect,
       }, allowLoosePiecesOnBoard, workspace);
     }, () => loading?.fail());

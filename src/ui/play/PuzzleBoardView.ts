@@ -49,6 +49,7 @@ type PuzzleActions = {
   onBreakOff: () => void;
   onJoin: () => void;
   onWorkspaceChange: () => void;
+  onBoardToolApplied: () => void;
   placementEffect: () => PiecePlacementEffect;
 };
 
@@ -744,28 +745,28 @@ export class PuzzleBoardView {
     this.setArmedTool();
     if (!this.play.moveTrayToBoard(this.board.reachableBounds, this.allowLoosePiecesOnBoard)) return;
     this.reconcileWorkspace();
-    this.actions.onWorkspaceChange();
+    this.actions.onBoardToolApplied();
   }
 
   private returnAllParkedToTray() {
     this.setArmedTool();
     if (!this.play.returnAllParkedToTray()) return;
     this.reconcileWorkspace();
-    this.actions.onWorkspaceChange();
+    this.actions.onBoardToolApplied();
   }
 
   private shuffleParkedPieces() {
     this.setArmedTool();
     if (!this.play.shuffleParkedPieces(this.board.reachableBounds)) return;
     this.reconcileWorkspace();
-    this.actions.onWorkspaceChange();
+    this.actions.onBoardToolApplied();
   }
 
   private sortEdgesAt(point: Point) {
     this.setArmedTool();
     if (!this.play.sortParkedEdges(this.board.toLocal(point), this.board.reachableBounds)) return;
     this.reconcileWorkspace();
-    this.actions.onWorkspaceChange();
+    this.actions.onBoardToolApplied();
   }
 
   private breakOff(entry: PuzzlePieceView) {

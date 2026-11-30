@@ -549,6 +549,21 @@ scenario('board tools park, sort and shuffle with the mouse, and restore the shu
   assert.equal((await playLayout(page)).moveTrayButton.visible, false);
   await setAllowLoosePiecesOnBoard(true);
 
+  const watchToolSounds = async () => {
+    await page.evaluate(() => {
+      const { sound } = window.puzzleArtworkScene.sys.game;
+      const play = sound.play;
+      window.toolSoundCalls = [];
+      sound.play = function (key, config) {
+        const started = play.call(this, key, config);
+        window.toolSoundCalls.push({ key, started });
+        return started;
+      };
+    });
+    return () => page.evaluate(() => window.toolSoundCalls);
+  };
+  const toolSounds = await watchToolSounds();
+  const coin = { key: 'coin-pickup', started: true };
   const saves = await countWorkspaceSaves(page);
   await pressIcon(page, (await playLayout(page)).moveTrayButton);
   layout = await playLayout(page);
@@ -558,6 +573,7 @@ scenario('board tools park, sort and shuffle with the mouse, and restore the shu
   const parked = (await readSave(page)).progress.Windmill;
   assert.equal(parked.parkedGroups.length, 8);
   assert.deepEqual(parked.placedPieceIds, []);
+  assert.deepEqual(await toolSounds(), [coin]);
 
   await pressIcon(page, layout.sortButton);
   assert.equal((await playLayout(page)).sortButton.armed, true);
@@ -570,6 +586,7 @@ scenario('board tools park, sort and shuffle with the mouse, and restore the shu
   layout = await playLayout(page);
   assert.ok(layout.board.zoom > 1);
   assert.deepEqual((await readSave(page)).progress.Windmill, parked, 'Panning must not sort');
+  assert.deepEqual(await toolSounds(), [coin], 'Arming Sort and panning must not play the sound');
   const target = layout.boardPoint(256, 144);
   await page.mouse.click(target.x, target.y);
   const sorted = await playLayout(page);
@@ -582,6 +599,7 @@ scenario('board tools park, sort and shuffle with the mouse, and restore the shu
   assert.ok(Math.abs(midrange('x') - 256) < 2 && Math.abs(midrange('y') - 144) < 2,
     'The bundle must center on the logical target after pan and zoom');
   assert.equal(await saves(), 2, 'Each tool should save once');
+  assert.deepEqual(await toolSounds(), [coin, coin]);
 
   await pressIcon(page, sorted.sortButton);
   layout = await playLayout(page);
@@ -593,6 +611,7 @@ scenario('board tools park, sort and shuffle with the mouse, and restore the shu
   assert.equal(shuffled.board.zoom, layout.board.zoom, 'Shuffling must preserve zoom');
   assert.notDeepEqual(shuffled.parked, sorted.parked);
   assert.equal(await saves(), 3, 'Shuffling should save once');
+  assert.deepEqual(await toolSounds(), [coin, coin, coin]);
 
   await page.reload();
   await waitForText('Windmill');
@@ -602,11 +621,13 @@ scenario('board tools park, sort and shuffle with the mouse, and restore the shu
   layout = await playLayout(page);
   assert.deepEqual(layout.parked, shuffled.parked);
   const resumedSaves = await countWorkspaceSaves(page);
+  const resumedToolSounds = await watchToolSounds();
   await pressIcon(page, layout.returnAllButton);
   layout = await playLayout(page);
   assert.deepEqual(layout.parked, []);
   assert.equal(layout.tray.length, 8);
   assert.equal(await resumedSaves(), 1, 'A Return All click should save once');
+  assert.deepEqual(await resumedToolSounds(), [coin]);
   assert.deepEqual(errors, []);
 });
 

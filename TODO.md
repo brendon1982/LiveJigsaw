@@ -14,6 +14,7 @@
 - [ ] Consistent subheading text, color and dialogues.
 - [ ] Music should continue to play when tab is not focused.
 
+# Artists permission.
   https://unsplash.com/@allisonsaeng
   https://unsplash.com/@anniespratt
   https://unsplash.com/@barsrsind

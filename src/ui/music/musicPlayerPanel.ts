@@ -4,6 +4,7 @@ import { gameSave } from '../../persistence';
 import type { MusicSettings } from '../../persistence/GameSave';
 import { addPressFeedback, makeButtonLabel, makeIconButton, makeOptionTile } from '../components/button';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
+import { makeUnderlinedText } from '../components/underlinedText';
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
 import type { MusicPlayerScene } from './MusicPlayerScene';
@@ -13,7 +14,11 @@ const depth = pickerControlDepth;
 const gestureThreshold = 10;
 
 export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () => void) {
-  const title = makeText(scene, '', true).setName('Track credits');
+  const title = makeUnderlinedText(scene, '', { ...metadataTextStyle, fontStyle: 'bold', fontSize: '17px' })
+    .setDepth(depth).setName('Track credits');
+  let titlePressed = false;
+  const styleTitle = (colors: typeof palette) => title.setColor(titlePressed ? colors.mutedText : colors.text);
+  styleWithTheme(title, styleTitle);
   const credits = makeText(scene, '');
   const status = makeText(scene, '').setFontSize(13).setAlign('right').setName('Playback status');
   const progress = makeProgressBar(scene);
@@ -25,7 +30,7 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
       queueMicrotask(() => { if (title.scene) openCredits(); });
     });
   title.input!.cursor = 'pointer';
-  addPressFeedback(title, (pressed) => title.setColor(pressed ? palette.mutedText : palette.text), gestureThreshold, canTap);
+  addPressFeedback(title, (pressed) => { titlePressed = pressed; styleTitle(palette); }, gestureThreshold, canTap);
   const transport = makeTransport(scene, canTap);
   const playbackRow = scene.rexUI.add.sizer({ space: { item: 8 } })
     .add(transport.row, { align: 'left' }).add(status, { align: 'right' });
@@ -42,7 +47,7 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
 
   const showTrack = () => {
     const { artist, album, track } = scene.currentTrack;
-    title.setText(`${track.title} ⓘ`);
+    title.setText(track.title);
     credits.setText(`${artist.name} · ${album.title}`);
   };
   let track = scene.currentTrack;

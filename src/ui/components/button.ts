@@ -52,7 +52,7 @@ export function makeIconButton(
 ) {
   const background = scene.rexUI.add.roundRectangle(0, 0, 1, 1, 9);
   const art = scene.add.graphics();
-  const icon = scene.add.container(0, 0, [art]).setSize(24, 24);
+  const icon = scene.rexUI.add.container(0, 0, 24, 24).addLocal(art);
   const button = scene.rexUI.add.label({ width: size, height: size, align: 'center', background, icon })
     .setName(name).setOrigin(0).layout();
   styleButton(button, background, (color) => drawIcon(art, Phaser.Display.Color.HexStringToColor(color).color), false, dragThreshold);

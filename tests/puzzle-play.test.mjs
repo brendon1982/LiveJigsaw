@@ -3573,6 +3573,25 @@ function waitForMusicVolume(page, volume) {
     .getAllPlaying().find(({ key }) => key.startsWith('music:'))?.volume === value, volume, { timeout: 4000 });
 }
 
+async function assertUnderlined(page, sceneKey, name) {
+  const underlined = await page.evaluate(({ sceneKey, name }) => {
+    const scene = window.puzzleLandingScene.sys.game.scene.getScene(sceneKey);
+    const objects = scene.children.list.find(({ type }) => type === 'rexDialog')?.getAllChildren() ?? scene.children.list;
+    const { canvas, context, text } = objects.find((object) => object.name === name);
+    const textWidth = Math.floor(context.measureText(text).width);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    for (let y = 0; y < canvas.height; y++) {
+      let painted = 0;
+      for (let x = 0; x < textWidth; x++) {
+        if (data[(y * canvas.width + x) * 4 + 3] > 0) painted++;
+      }
+      if (painted >= textWidth * 0.95) return true;
+    }
+    return false;
+  }, { sceneKey, name });
+  assert.ok(underlined, `${name} should draw an underline across the text`);
+}
+
 scenario('music player exposes transport and preferences without interrupting playback between screens', async (t) => {
   const { page, waitForMusic, state, waitForText, errors } = await openMusicTestPage(t, (page) => page.addInitScript((version) => {
     if (!localStorage.getItem('live-jigsaw.save')) localStorage.setItem('live-jigsaw.save', JSON.stringify({
@@ -3594,7 +3613,8 @@ scenario('music player exposes transport and preferences without interrupting pl
   await waitForMusic('idle', firstMusicTrack);
   const closed = await panelState();
   await openMusicPanel(page, 'Landing');
-  await waitForText('Scepter of the Celestial Guardian ⓘ');
+  await waitForText('Scepter of the Celestial Guardian');
+  await assertUnderlined(page, 'MusicPlayer', 'Track credits');
   await waitForText('AlkaKrab · Open World Ambient Music Pack');
   await waitForText('Music volume: 35%');
   const opened = await panelState();
@@ -3616,7 +3636,6 @@ scenario('music player exposes transport and preferences without interrupting pl
     const next = buttons.at(-1).getBounds();
     const progress = named('Track progress').getBounds();
     return {
-      icons: buttons.every((button) => button.getElement('icon') && !button.getElement('text')),
       leftAligned: Math.abs(buttons[0].getBounds().left - progress.left) < 1,
       belowProgress: next.top >= progress.bottom,
       besideStatus: next.right < status.getBounds().left && Math.abs(next.centerY - status.getBounds().centerY) < 1,
@@ -3624,8 +3643,16 @@ scenario('music player exposes transport and preferences without interrupting pl
     };
   });
   assert.deepEqual(transportLayout, {
-    icons: true, leftAligned: true, belowProgress: true, besideStatus: true, statusAlignment: 'right',
+    leftAligned: true, belowProgress: true, besideStatus: true, statusAlignment: 'right',
   });
+  const icons = await Promise.all(['Previous', 'Pause', 'Next'].map((name) => uiControl(page, { sceneKey: 'MusicPlayer', name })));
+  const transportImage = await page.screenshot();
+  for (const [index, { x, y }] of icons.entries()) {
+    const inkOffset = index === 1 ? -4 : 0;
+    const ink = await pixelAt(page, transportImage, x + inkOffset, y);
+    const background = await pixelAt(page, transportImage, x, y + 13);
+    assert.notDeepEqual(ink, background, `Transport icon at ${x}, ${y} must be visible`);
+  }
 
   await press('Track credits');
   await waitForText('Music credits');
@@ -3659,7 +3686,7 @@ scenario('music player exposes transport and preferences without interrupting pl
   assert.equal((await state()).elapsed, paused.elapsed);
   await press('Next');
   await waitForMusic('idle', secondMusicTrack);
-  await waitForText('Winds of Destiny ⓘ');
+  await waitForText('Winds of Destiny');
   await press('Previous');
   await press('Play');
   await waitForMusic('playing', firstMusicTrack);
@@ -3697,8 +3724,9 @@ scenario('music player exposes transport and preferences without interrupting pl
   await page.mouse.click(340, 180);
   await pressAction(page, 'Play');
   await waitForText('0 of 8 placed');
-  const headerTrack = (title) => uiControl(page, { sceneKey: 'PlayPuzzle', name: 'Open music player', text: `· ♪ ${title}` });
+  const headerTrack = (title) => uiControl(page, { sceneKey: 'PlayPuzzle', name: 'Open music player', text: `· ${title}` });
   const song = await headerTrack('Scepter of the Celestial Guardian');
+  await assertUnderlined(page, 'PlayPuzzle', 'Open music player');
   const artist = await uiControl(page, { sceneKey: 'PlayPuzzle', name: 'Artwork details' });
   assert.equal(song.y, artist.y);
   assert.ok(song.x > artist.x);

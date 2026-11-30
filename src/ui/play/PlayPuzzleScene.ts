@@ -19,6 +19,7 @@ import { SelectPuzzleScene } from '../browse/SelectPuzzleScene';
 import { musicTrackChanged, MusicPlayerScene, openMusicPlayer } from '../music/MusicPlayerScene';
 import { openSettings } from '../settings/SettingsScene';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
+import { makeUnderlinedText } from '../components/underlinedText';
 import piecePlacedAudio from './assets/piece-placed.mp3?no-inline';
 import pieceDetachedAudio from './assets/piece-detached.mp3?no-inline';
 import pieceJoinedAudio from './assets/piece-joined.mp3?no-inline';
@@ -76,8 +77,9 @@ export class PlayPuzzleScene extends Phaser.Scene {
       fontFamily: 'system-ui', fontSize: '20px', fontStyle: 'bold',
     }).setOrigin(0, 0.5);
     const progress = this.add.text(0, 0, '', metadataTextStyle).setOrigin(0, 0.5);
-    const makeHeaderLink = (name: string, text: string, open: () => void) => {
-      const link = this.add.text(0, 0, text, metadataTextStyle).setName(name).setOrigin(0, 0.5);
+    const makeHeaderLink = (name: string, text: string, open: () => void, underlined = false) => {
+      const label = underlined ? makeUnderlinedText(this, text, metadataTextStyle) : this.add.text(0, 0, text, metadataTextStyle);
+      const link = label.setName(name).setOrigin(0, 0.5);
       this.rexUI.add.click(link, { threshold: 10, clickInterval: 0 })
         .on('click', (_button: unknown, _object: unknown, pointer: Phaser.Input.Pointer) => {
           if (pointer.wasCanceled) return;
@@ -100,7 +102,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
       openPlayInfo(this, (scene, close) => showPuzzleDetails(scene, source, progress.text, makeDetailsArtwork(scene, source), close));
     }) : undefined;
     const music = this.scene.get(MusicPlayerScene.key) as MusicPlayerScene;
-    const song = makeHeaderLink('Open music player', '', () => openMusicPlayer(this));
+    const song = makeHeaderLink('Open music player', '', () => openMusicPlayer(this), true);
     styleWithTheme(title, (colors) => {
       title.setColor(colors.text);
       progress.setColor(colors.mutedText);
@@ -126,7 +128,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
       title.setPosition(titleX, textTop + title.height / 2);
       progress.setPosition(titleX, progressY);
       let linkX = progress.x + progress.width + headerControlGap;
-      const songTitle = `· ♪ ${music.currentTrack.track.title}`;
+      const songTitle = `· ${music.currentTrack.track.title}`;
       const availableLinksWidth = textRight - linkX;
       fitLabel(song, songTitle, (challenge || artist) ? availableLinksWidth * 0.54 : availableLinksWidth);
       const creditsRight = textRight - song.width - headerControlGap;

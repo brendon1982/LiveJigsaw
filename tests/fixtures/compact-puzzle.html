@@ -21,6 +21,21 @@
       // Keep Windmill first on screen for the fixed-coordinate gameplay scenarios.
       puzzleSources.reverse();
       const fixtureOptions = new URLSearchParams(location.search);
+      if (fixtureOptions.has('musicTest')) {
+        const { MusicPlayerScene } = await import('../../src/ui/music/MusicPlayerScene');
+        const createMusic = MusicPlayerScene.prototype.create;
+        MusicPlayerScene.prototype.create = function () {
+          // Keep other Phaser systems on the real RNG (for example, texture UUIDs).
+          const random = Math.random;
+          const sample = Number(sessionStorage.getItem('music-shuffle-sample') ?? 0.9999);
+          try {
+            Math.random = () => sample;
+            createMusic.call(this);
+          } finally {
+            Math.random = random;
+          }
+        };
+      }
       if (fixtureOptions.has('previewCache')) {
         window.puzzlePreviewKeys = puzzleSources.flatMap(({ previewImage }) => previewImage ? [previewImage.key] : []);
       }

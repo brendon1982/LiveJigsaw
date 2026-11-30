@@ -16,6 +16,7 @@ import { PuzzleBoardView } from './PuzzleBoardView';
 import { showPuzzleLoading } from './puzzleLoading';
 import { fitLabel } from '../browse/PuzzlePickerCard';
 import { SelectPuzzleScene } from '../browse/SelectPuzzleScene';
+import { musicTrackChanged, MusicPlayerScene, openMusicPlayer } from '../music/MusicPlayerScene';
 import { openSettings } from '../settings/SettingsScene';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
 import piecePlacedAudio from './assets/piece-placed.mp3?no-inline';
@@ -98,6 +99,8 @@ export class PlayPuzzleScene extends Phaser.Scene {
     const artist = artistName ? makeHeaderLink('Artwork details', `· ${artistName}`, () => {
       openPlayInfo(this, (scene, close) => showPuzzleDetails(scene, source, progress.text, makeDetailsArtwork(scene, source), close));
     }) : undefined;
+    const music = this.scene.get(MusicPlayerScene.key) as MusicPlayerScene;
+    const song = makeHeaderLink('Open music player', '', () => openMusicPlayer(this));
     styleWithTheme(title, (colors) => {
       title.setColor(colors.text);
       progress.setColor(colors.mutedText);
@@ -113,7 +116,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
       const titleX = narrow ? headerInset : backButton.x + backButton.width + puzzleSpacing;
       const textRight = narrow ? width - headerInset : settings.button.x - puzzleSpacing;
       fitLabel(title, source.title, textRight - titleX);
-      for (const label of [progress, challenge, artist]) label?.setFontSize(narrow ? 14 : 15);
+      for (const label of [progress, challenge, artist, song]) label?.setFontSize(narrow ? 14 : 15);
       const textHeight = title.height + progress.height;
       const buttonHeight = Math.max(backButton.height, settings.button.height);
       const rowHeight = Math.max(buttonHeight, textHeight);
@@ -123,20 +126,28 @@ export class PlayPuzzleScene extends Phaser.Scene {
       title.setPosition(titleX, textTop + title.height / 2);
       progress.setPosition(titleX, progressY);
       let linkX = progress.x + progress.width + headerControlGap;
+      const songTitle = `· ♪ ${music.currentTrack.track.title}`;
+      const availableLinksWidth = textRight - linkX;
+      fitLabel(song, songTitle, (challenge || artist) ? availableLinksWidth * 0.54 : availableLinksWidth);
+      const creditsRight = textRight - song.width - headerControlGap;
       if (challenge) {
         const artistSpace = artist ? 48 : 0;
-        fitLabel(challenge, challengeLabel, textRight - linkX - artistSpace);
+        fitLabel(challenge, challengeLabel, creditsRight - linkX - artistSpace);
         challenge.setPosition(linkX, progressY);
         linkX += challenge.width + headerControlGap;
       }
       if (artist) {
-        fitLabel(artist, `· ${artistName}`, textRight - linkX);
+        fitLabel(artist, `· ${artistName}`, creditsRight - linkX);
         artist.setPosition(linkX, progressY);
+        linkX += artist.width + headerControlGap;
       }
+      fitLabel(song, songTitle, textRight - linkX);
+      song.setPosition(linkX, progressY);
       headerBottom = narrow ? textTop + textHeight : puzzleSpacing + rowHeight;
       loading?.layout(workspace());
     };
     this.scale.on(Phaser.Scale.Events.RESIZE, layoutHeader);
+    music.events.on(musicTrackChanged, layoutHeader);
     const updateProgress = () => {
       progress.setText(`${puzzle.placedCount} of ${pieceCount} placed`);
       layoutHeader();
@@ -181,6 +192,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, layoutHeader);
+      music.events.off(musicTrackChanged, layoutHeader);
       completionAction?.remove(false);
       loading?.destroy();
       board?.destroy();

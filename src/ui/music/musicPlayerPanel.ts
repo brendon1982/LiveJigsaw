@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
+import type { MusicPlaylistEntry } from '../../music/MusicCatalog';
 import { gameSave } from '../../persistence';
 import type { MusicSettings } from '../../persistence/GameSave';
-import { makeButtonLabel, makeOptionTile } from '../components/button';
-import { metadataTextStyle, styleWithTheme } from '../components/theme';
+import { addPressFeedback, makeButtonLabel, makeIconButton, makeOptionTile } from '../components/button';
+import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
 import type { MusicPlayerScene } from './MusicPlayerScene';
@@ -11,31 +12,38 @@ type Scroll = ReturnType<typeof makeScrollableDialogBody>;
 const depth = pickerControlDepth;
 const gestureThreshold = 10;
 
-export function showMusicPlayerPanel(scene: MusicPlayerScene) {
-  const title = makeText(scene, '', true);
+export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () => void) {
+  const title = makeText(scene, '', true).setName('Track credits');
   const credits = makeText(scene, '');
-  const time = makeText(scene, '0:00 / –:––');
-  const status = makeText(scene, playbackDescriptions[scene.playbackStatus]);
+  const status = makeText(scene, '').setFontSize(13).setAlign('right').setName('Playback status');
   const progress = makeProgressBar(scene);
   const canTap = (pointer: Phaser.Input.Pointer) => scroll.containsTap(pointer);
+  scene.rexUI.add.click(title, { threshold: gestureThreshold, clickInterval: 0 })
+    .on('click', (_button: unknown, _object: unknown, pointer: Phaser.Input.Pointer) => {
+      if (pointer.wasCanceled || !canTap(pointer)) return;
+      // The title's pointer-up feedback still needs the live text object.
+      queueMicrotask(() => { if (title.scene) openCredits(); });
+    });
+  title.input!.cursor = 'pointer';
+  addPressFeedback(title, (pressed) => title.setColor(pressed ? palette.mutedText : palette.text), gestureThreshold, canTap);
   const transport = makeTransport(scene, canTap);
+  const playbackRow = scene.rexUI.add.sizer({ space: { item: 8 } })
+    .add(transport.row, { align: 'left' }).add(status, { align: 'right' });
   const autoplay = makeAutoplayChoices(scene, canTap);
   const volume = makeMusicVolume(scene, () => scroll);
   const content = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } })
     .add(title, { align: 'left' })
     .add(credits, { align: 'left', padding: { bottom: 4 } })
     .add(progress, { expand: true })
-    .add(time, { align: 'left' })
-    .add(status, { align: 'left' })
-    .add(transport.row, { expand: true, padding: { bottom: 8 } })
+    .add(playbackRow, { expand: true, padding: { bottom: 8 } })
     .add(makeText(scene, 'Autoplay', true), { align: 'left' })
     .add(autoplay, { expand: true, padding: { bottom: 8 } })
     .add(volume, { expand: true });
 
   const showTrack = () => {
     const { artist, album, track } = scene.currentTrack;
-    title.setText(track.title);
-    credits.setText([`${artist.name} · ${album.title}`, album.credit].filter(Boolean).join('\n'));
+    title.setText(`${track.title} ⓘ`);
+    credits.setText(`${artist.name} · ${album.title}`);
   };
   let track = scene.currentTrack;
   showTrack();
@@ -46,7 +54,10 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene) {
       responsive: scroll.responsiveLayout(364, (width) => {
         wrapDialogText(title, width);
         wrapDialogText(credits, width);
-        wrapDialogText(status, width);
+        const statusWidth = width - transport.width - 8;
+        const stack = statusWidth < 184;
+        playbackRow.setOrientation(stack ? 'y' : 'x');
+        wrapDialogText(status, stack ? width : statusWidth);
       }),
     });
 
@@ -59,9 +70,9 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene) {
     const playback = scene.playbackStatus;
     const { elapsed, duration } = scene.progress;
     progress.setValue(duration > 0 ? elapsed / duration : 0);
-    time.setText(`${formatTime(elapsed)} / ${duration > 0 ? formatTime(duration) : '–:––'}`);
     const statusHeight = status.height;
-    status.setText(playbackDescriptions[playback]);
+    const time = `${formatTime(elapsed)} / ${duration > 0 ? formatTime(duration) : '–:––'}`;
+    status.setText(`${playbackDescriptions[playback]} · ${time}`);
     if (trackChanged || status.height !== statusHeight) dialog.emit('contentresize');
     transport.refresh(playback);
   };
@@ -69,6 +80,20 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene) {
   scene.events.on(Phaser.Scenes.Events.UPDATE, refresh);
   dialog.once(Phaser.GameObjects.Events.DESTROY, () => scene.events.off(Phaser.Scenes.Events.UPDATE, refresh));
   return dialog;
+}
+
+export function showMusicCredits(scene: MusicPlayerScene, { artist, album, track }: MusicPlaylistEntry, onClose: () => void) {
+  const content = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
+  const labels = [makeText(scene, track.title, true), makeText(scene, artist.name), makeText(scene, album.title)];
+  for (const credit of [album.credit, album.sourceUrl, artist.artistUrl]) {
+    if (credit?.trim()) labels.push(makeText(scene, credit));
+  }
+  for (const label of labels) content.add(label, { align: 'left' });
+  const scroll = makeScrollableDialogBody(scene, content, depth);
+  return showPickerDialog(scene, 'Music credits', scroll.body,
+    [makeButtonLabel(scene, 'Close', 88, 52, true)], onClose, {
+      responsive: scroll.responsiveLayout(342, (width) => labels.forEach((label) => wrapDialogText(label, width))),
+    });
 }
 
 const playbackDescriptions = {
@@ -97,7 +122,7 @@ function makeProgressBar(scene: MusicPlayerScene) {
   const indicator = scene.rexUI.add.roundRectangle(0, 0, 1, 6, 3).setDepth(depth);
   const bar = scene.rexUI.add.slider({
     orientation: 'x', height: 6, input: 'none', track, indicator, valuechangeCallback: () => {},
-  });
+  }).setName('Track progress');
   styleWithTheme(bar, (colors) => {
     track.setFillStyle(colors.scrollbarTrack);
     indicator.setFillStyle(colors.primaryButton);
@@ -106,25 +131,42 @@ function makeProgressBar(scene: MusicPlayerScene) {
 }
 
 function makeTransport(scene: MusicPlayerScene, canTap: (pointer: Phaser.Input.Pointer) => boolean) {
-  const action = (label: string, width: number, activate: () => void, primary = false) => {
-    const button = makeButtonLabel(scene, label, width, 54, primary, gestureThreshold).setDepth(depth, true);
-    scene.rexUI.add.click(button, { threshold: gestureThreshold, clickInterval: 0 })
-      .on('click', (_button: unknown, _object: unknown, pointer: Phaser.Input.Pointer) => {
-        if (!pointer.wasCanceled && canTap(pointer)) activate();
-      });
-    button.input!.cursor = 'pointer';
-    return button;
-  };
-  const toggle = action('Resume', 100, () => {
+  const action = (name: string, draw: Parameters<typeof makeIconButton>[2], activate: () => void) =>
+    makeIconButton(scene, name, draw, (pointer) => {
+      if (!pointer.wasCanceled && canTap(pointer)) activate();
+    }, { size: 46, dragThreshold: gestureThreshold, clickInterval: 0 }).setDepth(depth, true);
+
+  let label = transportLabels[scene.playbackStatus];
+  let redrawToggle: () => void;
+  const toggle = action(label, (art, color) => {
+    redrawToggle = () => {
+      art.clear().fillStyle(color);
+      if (label === 'Pause') art.fillRect(-7, -8, 5, 16).fillRect(2, -8, 5, 16);
+      else art.fillTriangle(-6, -9, -6, 9, 9, 0);
+    };
+    redrawToggle();
+  }, () => {
     if (transportLabels[scene.playbackStatus] === 'Pause') scene.pause();
     else scene.play();
-  }, true);
-  const caption = toggle.getElement('text') as Phaser.GameObjects.Text;
-  const row = scene.rexUI.add.fixWidthSizer({ space: { item: 8, line: 8 } })
-    .add(action('Previous', 100, () => scene.previous()))
+  }).setData('primary', true);
+  const skipIcon = (direction: -1 | 1): Parameters<typeof makeIconButton>[2] => (art, color) => {
+    art.clear().fillStyle(color).fillTriangle(-7 * direction, -8, -7 * direction, 8, 5 * direction, 0)
+      .fillRect(direction === 1 ? 6 : -9, -8, 3, 16);
+  };
+  const row = scene.rexUI.add.sizer({ orientation: 'x', space: { item: 8 } })
+    .add(action('Previous', skipIcon(-1), () => scene.previous()))
     .add(toggle)
-    .add(action('Next', 76, () => scene.next()));
-  return { row, refresh: (status: MusicPlayerScene['playbackStatus']) => caption.setText(transportLabels[status]) };
+    .add(action('Next', skipIcon(1), () => scene.next())).layout();
+  return {
+    row, width: row.width,
+    refresh(status: MusicPlayerScene['playbackStatus']) {
+      const nextLabel = transportLabels[status];
+      if (label === nextLabel) return;
+      label = nextLabel;
+      toggle.setName(label);
+      redrawToggle();
+    },
+  };
 }
 
 function saveMusic(changes: Partial<MusicSettings>) {

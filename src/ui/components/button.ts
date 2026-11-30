@@ -48,9 +48,8 @@ export function makeIconButton(
   name: string,
   drawIcon: (art: Phaser.GameObjects.Graphics, color: number) => void,
   click: (pointer: Phaser.Input.Pointer) => void,
-  { dragThreshold, clickInterval }: { dragThreshold?: number; clickInterval?: number } = {},
+  { size = 42, dragThreshold, clickInterval }: { size?: number; dragThreshold?: number; clickInterval?: number } = {},
 ) {
-  const size = 42;
   const background = scene.rexUI.add.roundRectangle(0, 0, 1, 1, 9);
   const art = scene.add.graphics();
   const icon = scene.add.container(0, 0, [art]).setSize(24, 24);

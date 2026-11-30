@@ -3519,7 +3519,7 @@ async function openMusicTestPage(t, setup, options = {}) {
     if (musicAsset.test(request.url())) requests.push(decodeURIComponent(request.url()));
   });
   await setup?.(page);
-  await page.goto(`${origin}${compactPuzzlePath}?landing`);
+  await page.goto(`${origin}${compactPuzzlePath}?landing&musicTest`);
   const cdp = await page.context().newCDPSession(page);
   const waitForMusic = async (status, id) => {
     // Playwright's page evaluations grant user activation, which can unlock audio on startup.
@@ -3579,7 +3579,7 @@ scenario('music player exposes transport and preferences without interrupting pl
       version, settings: { music: { autoplay: false, volume: 0.35 }, gameSounds: { enabled: false, volume: 0.6 } },
     }));
   }, saveVersion));
-  const press = (text) => clickControl(page, { sceneKey: 'MusicPlayer', text });
+  const press = (name) => clickControl(page, { sceneKey: 'MusicPlayer', name });
   const prefer = (name) => clickControl(page, { sceneKey: 'MusicPlayer', name });
   const panelState = () => page.evaluate(() => {
     const landing = window.puzzleLandingScene;
@@ -3594,7 +3594,7 @@ scenario('music player exposes transport and preferences without interrupting pl
   await waitForMusic('idle', firstMusicTrack);
   const closed = await panelState();
   await openMusicPanel(page, 'Landing');
-  await waitForText('Scepter of the Celestial Guardian');
+  await waitForText('Scepter of the Celestial Guardian ⓘ');
   await waitForText('AlkaKrab · Open World Ambient Music Pack');
   await waitForText('Music volume: 35%');
   const opened = await panelState();
@@ -3606,6 +3606,48 @@ scenario('music player exposes transport and preferences without interrupting pl
 
   await press('Play');
   await waitForMusic('playing', firstMusicTrack);
+  await uiControl(page, { sceneKey: 'MusicPlayer', name: 'Pause' });
+  const transportLayout = await page.evaluate(() => {
+    const player = window.puzzleLandingScene.sys.game.scene.getScene('MusicPlayer');
+    const objects = player.children.list.find(({ type }) => type === 'rexDialog').getAllChildren();
+    const named = (name) => objects.find((object) => object.name === name);
+    const status = named('Playback status');
+    const buttons = ['Previous', 'Pause', 'Next'].map(named);
+    const next = buttons.at(-1).getBounds();
+    const progress = named('Track progress').getBounds();
+    return {
+      icons: buttons.every((button) => button.getElement('icon') && !button.getElement('text')),
+      leftAligned: Math.abs(buttons[0].getBounds().left - progress.left) < 1,
+      belowProgress: next.top >= progress.bottom,
+      besideStatus: next.right < status.getBounds().left && Math.abs(next.centerY - status.getBounds().centerY) < 1,
+      statusAlignment: status.style.align,
+    };
+  });
+  assert.deepEqual(transportLayout, {
+    icons: true, leftAligned: true, belowProgress: true, besideStatus: true, statusAlignment: 'right',
+  });
+
+  await press('Track credits');
+  await waitForText('Music credits');
+  const credits = await page.evaluate(() => {
+    const owner = window.puzzleLandingScene;
+    const player = owner.sys.game.scene.getScene('MusicPlayer');
+    const dialogs = player.children.list.filter(({ type }) => type === 'rexDialog');
+    return {
+      count: dialogs.length, ownerInput: owner.input.enabled,
+      text: dialogs[0].getAllChildren().map(({ text }) => text).filter(Boolean),
+    };
+  });
+  assert.equal(credits.count, 1);
+  assert.equal(credits.ownerInput, false);
+  for (const line of ['Scepter of the Celestial Guardian', 'AlkaKrab', 'Open World Ambient Music Pack',
+    'https://alkakrab.itch.io/20-open-world-ambient-game-tracks', 'https://alkakrab.itch.io/']) {
+    assert.ok(credits.text.includes(line), `Missing music credit: ${line}`);
+  }
+  await waitForMusic('playing', firstMusicTrack);
+  await clickControl(page, { sceneKey: 'MusicPlayer', text: 'Close', action: true });
+  await uiControl(page, { sceneKey: 'MusicPlayer', name: 'Pause' });
+  assert.deepEqual(await panelState(), opened);
   await prefer('Autoplay on');
   await prefer('Autoplay off');
   await waitForMusic('playing', firstMusicTrack);
@@ -3617,11 +3659,11 @@ scenario('music player exposes transport and preferences without interrupting pl
   assert.equal((await state()).elapsed, paused.elapsed);
   await press('Next');
   await waitForMusic('idle', secondMusicTrack);
-  await waitForText('Winds of Destiny');
+  await waitForText('Winds of Destiny ⓘ');
   await press('Previous');
   await press('Play');
   await waitForMusic('playing', firstMusicTrack);
-  await page.waitForFunction(() => window.paintedText.some((text) => /^0:0[1-9] \/ \d+:\d{2}$/.test(text)),
+  await page.waitForFunction(() => window.paintedText.some((text) => /^Playing · 0:0[1-9] \/ \d+:\d{2}$/.test(text)),
     undefined, { timeout: 4000 });
   await press('Pause');
   await press('Resume');
@@ -3655,7 +3697,19 @@ scenario('music player exposes transport and preferences without interrupting pl
   await page.mouse.click(340, 180);
   await pressAction(page, 'Play');
   await waitForText('0 of 8 placed');
-  await openMusicPanel(page, 'PlayPuzzle');
+  const headerTrack = (title) => uiControl(page, { sceneKey: 'PlayPuzzle', name: 'Open music player', text: `· ♪ ${title}` });
+  const song = await headerTrack('Scepter of the Celestial Guardian');
+  const artist = await uiControl(page, { sceneKey: 'PlayPuzzle', name: 'Artwork details' });
+  assert.equal(song.y, artist.y);
+  assert.ok(song.x > artist.x);
+  await pressHeader(page, 'Open music player');
+  assert.ok((await state()).elapsed > beforeNavigation.elapsed);
+  await press('Next');
+  await waitForMusic('playing', secondMusicTrack);
+  await headerTrack('Winds of Destiny');
+  await press('Previous');
+  await waitForMusic('playing', firstMusicTrack);
+  await headerTrack('Scepter of the Celestial Guardian');
   await closeMusicPanel(page, 'PlayPuzzle');
   await openGameSettings(page);
   const settingsText = await page.evaluate(() => window.puzzleLandingScene.sys.game.scene.getScene('Settings')
@@ -3663,7 +3717,6 @@ scenario('music player exposes transport and preferences without interrupting pl
   assert.ok(settingsText.includes('Game sounds'));
   assert.ok(!settingsText.some((text) => text === 'Autoplay' || text?.startsWith('Music volume:')));
   const afterNavigation = await state();
-  assert.ok(afterNavigation.elapsed > beforeNavigation.elapsed);
   assert.equal(afterNavigation.volume, 0);
   assert.equal(afterNavigation.master, 1);
   assert.deepEqual(afterNavigation.soundKeys, [firstMusicTrack]);
@@ -3679,19 +3732,31 @@ scenario('music player exposes transport and preferences without interrupting pl
 
 scenario('music player touch scrolling and cancelled or abandoned volume gestures leave the saved mix intact', async (t) => {
   const { page, state, waitForMusic, errors } = await openMusicTestPage(t, undefined,
-    { hasTouch: true, viewport: { width: 360, height: 420 } });
+    { hasTouch: true, viewport: { width: 360, height: 370 } });
   await openMusicPanel(page, 'Landing', true);
   await waitForMusic('playing', firstMusicTrack);
+  const trackCredits = { sceneKey: 'MusicPlayer', name: 'Track credits' };
+  await clickControl(page, trackCredits, true);
+  await uiControl(page, { sceneKey: 'MusicPlayer', text: 'Close', action: true });
+  await page.keyboard.press('Escape');
+  await uiControl(page, trackCredits);
   const { dispatch, moveFinger } = await touchController(page);
   const volume = () => uiControl(page, { sceneKey: 'MusicPlayer', name: 'Music volume' });
   const revealVolume = async () => {
-    const { y, clip } = await volume();
-    assert.ok(y > clip.bottom, 'On a short screen the volume control starts below the fold');
-    await moveFinger(clip.x, clip.bottom - 16, clip.x, clip.top + 16);
-    return volume();
+    let slider = await volume();
+    const { clip } = slider;
+    assert.ok(slider.y > clip.bottom, 'On a short screen the volume control starts below the fold');
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // Start in the body rather than on an interactive child.
+    const swipeX = clip.x + slider.width / 2 - 8;
+    for (let swipe = 0; swipe < 4 && slider.y >= clip.bottom; swipe += 1) {
+      await moveFinger(swipeX, clip.bottom - 44, swipeX, clip.top + 12);
+      slider = await volume();
+    }
+    return slider;
   };
   const { x, y, width, clip } = await revealVolume();
-  assert.ok(y < clip.bottom && y > clip.top, 'A vertical swipe scrolls to the volume control');
+  assert.ok(y < clip.bottom && y > clip.top, `A vertical swipe scrolls to the volume control (${y} in ${clip.top}–${clip.bottom})`);
   const right = x + width / 2 - 13;
   await dispatch('touchStart', [right, y]);
   await dispatch('touchEnd');
@@ -3735,7 +3800,7 @@ scenario('music player touch scrolling and cancelled or abandoned volume gesture
   await moveFinger(final.x, final.y, final.x - final.width / 2 + 3, final.y);
   await waitForMusicVolume(page, 0);
   assert.equal((await readSave(page)).settings.music.volume, 0);
-  await page.evaluate(() => window.puzzleLandingScene.scene.stop());
+  await page.evaluate(() => { window.puzzleLandingScene.scene.stop(); });
   await waitForDialogClosed(page, 'MusicPlayer');
   assert.equal((await state()).status, 'playing');
   assert.equal((await state()).input, false);
@@ -3763,7 +3828,7 @@ scenario('music player can turn off autoplay while the first track is loading', 
     undefined, { timeout: 5000 });
   assert.equal((await state()).status, 'idle');
   assert.equal((await readSave(page)).settings.music.autoplay, false);
-  await clickControl(page, { sceneKey: 'MusicPlayer', text: 'Play' });
+  await clickControl(page, { sceneKey: 'MusicPlayer', name: 'Play' });
   await waitForMusic('playing', firstMusicTrack);
   assert.deepEqual(errors, []);
 });
@@ -3809,6 +3874,40 @@ scenario('music unlocks on the first gesture and keeps playing across game scree
   assert.deepEqual(afterNavigation.soundKeys, [firstMusicTrack]);
   assert.deepEqual(afterNavigation.cacheKeys, [firstMusicTrack]);
   assert.equal(requests.length, 1);
+  assert.deepEqual(errors, []);
+});
+
+scenario('music shuffles the entire playlist at launch and retraces it with Previous', async (t) => {
+  const { page, waitForMusic, requests, errors } = await openMusicTestPage(t, (page) => page.addInitScript((version) => {
+    localStorage.setItem('live-jigsaw.save', JSON.stringify({ version, settings: { music: { autoplay: false } } }));
+  }, saveVersion));
+  const order = () => page.evaluate(() => {
+    const player = window.puzzleLandingScene.sys.game.scene.getScene('MusicPlayer');
+    const selectedId = () => player.currentTrack.track.id;
+    const forward = Array.from({ length: 20 }, () => {
+      const id = selectedId();
+      player.next();
+      return id;
+    });
+    const wrapped = selectedId();
+    const backward = Array.from({ length: 20 }, () => {
+      player.previous();
+      return selectedId();
+    });
+    return { forward, wrapped, backward };
+  });
+  await waitForMusic('idle', firstMusicTrack);
+  const { forward: catalogOrder } = await order();
+  await page.evaluate(() => sessionStorage.setItem('music-shuffle-sample', 0.001));
+  await page.reload();
+  await waitForMusic('idle', secondMusicTrack);
+  const { forward, wrapped, backward } = await order();
+  assert.notDeepEqual(forward, catalogOrder);
+  assert.equal(new Set(forward).size, 20);
+  assert.deepEqual([...forward].sort(), [...catalogOrder].sort());
+  assert.equal(wrapped, forward[0]);
+  assert.deepEqual(backward, [...forward].reverse());
+  assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
 });
 

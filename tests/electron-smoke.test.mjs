@@ -15,7 +15,7 @@ import { saveVersion } from '../src/persistence/saveMigrations.ts';
 
 const executablePath = fileURLToPath(new URL('../desktop/out/Jigsaws 4 My Wife-win32-x64/Jigsaws 4 My Wife.exe', import.meta.url));
 const gameUrl = 'app://bundle/';
-const firstTrackAsset = /^app:\/\/bundle\/assets\/1(?:%20| )-.*\.mp3$/;
+const albumTrackAsset = /^app:\/\/bundle\/assets\/\d+(?:%20| )-.*\.mp3$/;
 const artwork = 'Alpenglow Reflections';
 const viewport = { width: 1320, height: 780 };
 
@@ -124,7 +124,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
       if (message.type() === 'error') errors.push(`${message.location().url}: ${message.text()}`);
     });
     page.on('request', (request) => {
-      if (firstTrackAsset.test(request.url())) pendingMusic.add(request);
+      if (albumTrackAsset.test(request.url())) pendingMusic.add(request);
     });
     page.on('requestfinished', (request) => pendingMusic.delete(request));
     page.on('requestfailed', (request) => {
@@ -133,7 +133,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
       if (!(interruptedMusic.has(request) && errorText === 'net::ERR_ABORTED')) errors.push(`${request.url()}: ${errorText}`);
     });
     if (observeAudio) page.on('response', (response) => {
-      if (firstTrackAsset.test(response.url())) observeAudio(response);
+      if (albumTrackAsset.test(response.url())) observeAudio(response);
     });
     await page.waitForURL(gameUrl);
     await page.locator('#startup-loading').waitFor({ state: 'detached' });
@@ -186,7 +186,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     });
     assert.equal(faviconType, 'image/svg+xml');
     await page.mouse.click(2, 2);
-    const song = await Promise.race([albumAudio.promise, page.waitForResponse(firstTrackAsset, { timeout: 5000 })])
+    const song = await Promise.race([albumAudio.promise, page.waitForResponse(albumTrackAsset, { timeout: 5000 })])
       .catch((error) => { throw new Error(`No album MP3 response; renderer errors: ${JSON.stringify(errors)}`, { cause: error }); });
     assert.equal(song.status(), 200);
     assert.equal(await song.headerValue('content-type'), 'audio/mpeg');

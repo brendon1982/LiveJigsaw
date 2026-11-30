@@ -3,10 +3,12 @@ import { musicPlaylist } from '../../music/catalog';
 import { gameSave } from '../../persistence';
 import { defaultMusic } from '../../persistence/GameSave';
 import type { UIScene } from '../components/button';
-import { showMusicPlayerPanel } from './musicPlayerPanel';
+import { showMusicCredits, showMusicPlayerPanel } from './musicPlayerPanel';
 
 type MusicSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound;
 type TrackLoad = { key: string; file?: Phaser.Loader.File };
+
+export const musicTrackChanged = 'music-track-changed';
 
 export function openMusicPlayer(owner: UIScene, onClose?: () => void) {
   const player = owner.scene.get(MusicPlayerScene.key) as MusicPlayerScene;
@@ -27,6 +29,7 @@ export class MusicPlayerScene extends Phaser.Scene {
   static readonly key = 'MusicPlayer';
   declare rexUI: UIScene['rexUI'];
 
+  private playlist = musicPlaylist;
   private trackIndex = 0;
   private intent: 'autoplay' | 'play' | undefined;
   private volume = defaultMusic.volume;
@@ -41,6 +44,7 @@ export class MusicPlayerScene extends Phaser.Scene {
 
   create() {
     const { autoplay, volume } = gameSave.settings.music;
+    this.playlist = Phaser.Utils.Array.Shuffle([...musicPlaylist]);
     this.trackIndex = 0;
     this.intent = autoplay ? 'autoplay' : undefined;
     this.volume = volume;
@@ -60,11 +64,11 @@ export class MusicPlayerScene extends Phaser.Scene {
     this.scene.setVisible(true);
     this.input.enabled = true;
 
-    const panel = showMusicPlayerPanel(this);
-    const dismiss = () => panel.destroy();
+    let dialog: ReturnType<typeof showMusicPlayerPanel>;
+    const dismiss = () => dialog.destroy();
     this.closePanel = dismiss;
     owner.events.once(Phaser.Scenes.Events.SHUTDOWN, dismiss);
-    panel.once(Phaser.GameObjects.Events.DESTROY, () => {
+    const releaseOwner = () => {
       this.closePanel = undefined;
       owner.events.off(Phaser.Scenes.Events.SHUTDOWN, dismiss);
       this.input.enabled = false;
@@ -74,12 +78,29 @@ export class MusicPlayerScene extends Phaser.Scene {
         owner.input.enabled = true;
         onClose?.();
       }
-    });
+    };
+
+    const openPlayer = () => {
+      dialog = showMusicPlayerPanel(this, openCredits);
+      dialog.once(Phaser.GameObjects.Events.DESTROY, releaseOwner);
+    };
+    const openCredits = () => {
+      const track = this.currentTrack;
+      dialog.off(Phaser.GameObjects.Events.DESTROY, releaseOwner);
+      dialog.destroy();
+      let returnToPlayer = false;
+      dialog = showMusicCredits(this, track, () => { returnToPlayer = true; });
+      dialog.once(Phaser.GameObjects.Events.DESTROY, () => {
+        if (returnToPlayer) openPlayer();
+        else releaseOwner();
+      });
+    };
+    openPlayer();
     return true;
   }
 
   get currentTrack() {
-    return musicPlaylist[this.trackIndex];
+    return this.playlist[this.trackIndex];
   }
 
   get playbackStatus() {
@@ -124,8 +145,10 @@ export class MusicPlayerScene extends Phaser.Scene {
 
   private skip(offset: number) {
     this.releaseTrackSound();
-    this.trackIndex = (this.trackIndex + offset + musicPlaylist.length) % musicPlaylist.length;
+    const { length } = this.playlist;
+    this.trackIndex = (this.trackIndex + offset + length) % length;
     this.unavailable = false;
+    this.events.emit(musicTrackChanged);
     if (this.loading) {
       this.cancelObsoleteDownload();
     } else {

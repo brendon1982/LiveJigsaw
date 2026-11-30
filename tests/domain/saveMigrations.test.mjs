@@ -5,7 +5,7 @@ import { decodeSave, emptySave, encodeSave, parseSaveJson } from '../../src/pers
 import { migrateSave } from '../../src/persistence/saveMigrations.ts';
 
 const gameSounds = { enabled: true, volume: 1 };
-const music = { autoplay: true, volume: 0.35 };
+const music = { autoplay: false, volume: 0.35 };
 
 test('version 8 keeps loose pieces disabled without changing a saved layout, progress or history', () => {
   const setup = {
@@ -132,7 +132,7 @@ test('missing or invalid current music preferences default independently of othe
     [[], music],
     [{}, music],
     [{ autoplay: 'false', volume: 0.6 }, { ...music, volume: 0.6 }],
-    ...[-0.01, 1.01, '0.5', NaN, Infinity].map((volume) => [{ autoplay: false, volume }, { ...music, autoplay: false }]),
+    ...[-0.01, 1.01, '0.5', NaN, Infinity].map((volume) => [{ autoplay: true, volume }, { ...music, autoplay: true }]),
   ]) {
     const { data, migrated } = decodeSave({ version: 15, settings: { music: storedMusic, gameSounds }, progress: {}, history: {} });
     assert.equal(migrated, undefined);
@@ -149,15 +149,15 @@ test('music and game sound settings round trip independently through GameSave', 
   };
   const save = new GameSave(storage);
 
-  save.updateSettings({ music: { ...save.settings.music, autoplay: false, volume: 0 } });
+  save.updateSettings({ music: { ...save.settings.music, autoplay: true, volume: 0 } });
   let reloaded = new GameSave(storage);
-  assert.deepEqual(reloaded.settings.music, { autoplay: false, volume: 0 });
+  assert.deepEqual(reloaded.settings.music, { autoplay: true, volume: 0 });
   assert.deepEqual(reloaded.settings.gameSounds, gameSounds);
 
   reloaded.updateSettings({ gameSounds: { enabled: false, volume: 0.8 } });
   reloaded = new GameSave(storage);
-  assert.deepEqual(reloaded.settings.music, { autoplay: false, volume: 0 });
-  reloaded.updateSettings({ music: { ...reloaded.settings.music, volume: 1 } });
+  assert.deepEqual(reloaded.settings.music, { autoplay: true, volume: 0 });
+  reloaded.updateSettings({ music: { ...reloaded.settings.music, autoplay: false, volume: 1 } });
 
   reloaded = new GameSave(storage);
   assert.deepEqual(reloaded.settings.music, { autoplay: false, volume: 1 });

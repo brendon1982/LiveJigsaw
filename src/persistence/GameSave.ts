@@ -21,7 +21,7 @@ export type GameSoundSettings = Readonly<{ enabled: boolean; volume: number }>;
 export const defaultGameSounds: GameSoundSettings = { enabled: true, volume: 1 };
 
 export type MusicSettings = Readonly<{ autoplay: boolean; volume: number }>;
-export const defaultMusic: MusicSettings = { autoplay: true, volume: 0.35 };
+export const defaultMusic: MusicSettings = { autoplay: false, volume: 0.35 };
 
 export type TrayFractions = Readonly<{ vertical: number; horizontal: number }>;
 export const defaultTrayFractions: TrayFractions = { vertical: 0, horizontal: 0 };

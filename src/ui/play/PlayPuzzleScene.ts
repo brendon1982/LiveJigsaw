@@ -77,8 +77,10 @@ export class PlayPuzzleScene extends Phaser.Scene {
       fontFamily: 'system-ui', fontSize: '20px', fontStyle: 'bold',
     }).setOrigin(0, 0.5);
     const progress = this.add.text(0, 0, '', metadataTextStyle).setOrigin(0, 0.5);
-    const makeHeaderLink = (name: string, text: string, open: () => void) => {
-      const link = makeUnderlinedText(this, text, metadataTextStyle).setName(name).setOrigin(0, 0.5);
+    const makeHeaderLink = (name: string, open: () => void) => {
+      const separator = this.add.text(0, 0, '· ', metadataTextStyle).setOrigin(0, 0.5).setName('Header separator');
+      styleWithTheme(separator, (colors) => separator.setColor(colors.mutedText));
+      const link = makeUnderlinedText(this, '', metadataTextStyle).setName(name).setOrigin(0, 0.5);
       this.rexUI.add.click(link, { threshold: 10, clickInterval: 0 })
         .on('click', (_button: unknown, _object: unknown, pointer: Phaser.Input.Pointer) => {
           if (pointer.wasCanceled) return;
@@ -90,18 +92,18 @@ export class PlayPuzzleScene extends Phaser.Scene {
       const restyle = (colors: typeof palette) => link.setColor(pressed ? colors.text : colors.mutedText);
       styleWithTheme(link, restyle);
       addPressFeedback(link, (value) => { pressed = value; restyle(palette); }, 10);
-      return link;
+      return { link, separator };
     };
-    const challengeLabel = challengeMode === 'none' ? '' : `· ${challengeModes[challengeMode].label}`;
-    const challenge = challengeMode === 'none' ? undefined : makeHeaderLink('Challenge rules', challengeLabel, () => {
+    const challengeLabel = challengeMode === 'none' ? '' : challengeModes[challengeMode].label;
+    const challenge = challengeMode === 'none' ? undefined : makeHeaderLink('Challenge rules', () => {
       openPlayInfo(this, (scene, close) => showChallengeRules(scene, challengeMode, close));
     });
     const artistName = source.attribution?.name?.trim();
-    const artist = artistName ? makeHeaderLink('Artwork details', `· ${artistName}`, () => {
+    const artist = artistName ? makeHeaderLink('Artwork details', () => {
       openPlayInfo(this, (scene, close) => showPuzzleDetails(scene, source, progress.text, makeDetailsArtwork(scene, source), close));
     }) : undefined;
     const music = this.scene.get(MusicPlayerScene.key) as MusicPlayerScene;
-    const song = makeHeaderLink('Open music player', '', () => openMusicPlayer(this));
+    const song = makeHeaderLink('Open music player', () => openMusicPlayer(this));
     styleWithTheme(title, (colors) => {
       title.setColor(colors.text);
       progress.setColor(colors.mutedText);
@@ -117,7 +119,12 @@ export class PlayPuzzleScene extends Phaser.Scene {
       const titleX = narrow ? headerInset : backButton.x + backButton.width + puzzleSpacing;
       const textRight = narrow ? width - headerInset : settings.button.x - puzzleSpacing;
       fitLabel(title, source.title, textRight - titleX);
-      for (const label of [progress, challenge, artist, song]) label?.setFontSize(narrow ? 14 : 15);
+      const fontSize = narrow ? 14 : 15;
+      progress.setFontSize(fontSize);
+      for (const item of [challenge, artist, song]) {
+        item?.link.setFontSize(fontSize);
+        item?.separator.setFontSize(fontSize);
+      }
       const textHeight = title.height + progress.height;
       const buttonHeight = Math.max(backButton.height, settings.button.height);
       const rowHeight = Math.max(buttonHeight, textHeight);
@@ -127,23 +134,23 @@ export class PlayPuzzleScene extends Phaser.Scene {
       title.setPosition(titleX, textTop + title.height / 2);
       progress.setPosition(titleX, progressY);
       let linkX = progress.x + progress.width + headerControlGap;
-      const songTitle = `· ${music.currentTrack.track.title}`;
+      const songTitle = music.currentTrack.track.title;
       const availableLinksWidth = textRight - linkX;
-      fitLabel(song, songTitle, (challenge || artist) ? availableLinksWidth * 0.54 : availableLinksWidth);
-      const creditsRight = textRight - song.width - headerControlGap;
+      fitLabel(song.link, songTitle, availableLinksWidth * (challenge || artist ? 0.54 : 1) - song.separator.width);
+      const creditsRight = textRight - song.link.width - song.separator.width - headerControlGap;
+      const placeLink = ({ link, separator }: typeof song, text: string, right: number) => {
+        fitLabel(link, text, right - linkX - separator.width);
+        const visible = link.text !== '';
+        separator.setVisible(visible).setPosition(linkX, progressY);
+        link.setVisible(visible).setPosition(linkX + separator.width, progressY);
+        if (visible) linkX += separator.width + link.width + headerControlGap;
+      };
       if (challenge) {
         const artistSpace = artist ? 48 : 0;
-        fitLabel(challenge, challengeLabel, creditsRight - linkX - artistSpace);
-        challenge.setPosition(linkX, progressY);
-        linkX += challenge.width + headerControlGap;
+        placeLink(challenge, challengeLabel, creditsRight - artistSpace);
       }
-      if (artist) {
-        fitLabel(artist, `· ${artistName}`, creditsRight - linkX);
-        artist.setPosition(linkX, progressY);
-        linkX += artist.width + headerControlGap;
-      }
-      fitLabel(song, songTitle, textRight - linkX);
-      song.setPosition(linkX, progressY);
+      if (artist && artistName) placeLink(artist, artistName, creditsRight);
+      placeLink(song, songTitle, textRight);
       headerBottom = narrow ? textTop + textHeight : puzzleSpacing + rowHeight;
       loading?.layout(workspace());
     };

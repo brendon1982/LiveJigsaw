@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -174,6 +174,9 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
   }
 
   try {
+    await mkdir(join(profile, 'Saves'), { recursive: true });
+    await writeFile(savePath, JSON.stringify({ version: saveVersion, settings: { music: { autoplay: true } },
+      progress: {}, history: {} }));
     const albumAudio = Promise.withResolvers();
     let page = await launch(albumAudio.resolve);
     assert.equal(await app.evaluate(({ app }) => app.getName()), 'Jigsaws 4 My Wife');
@@ -198,7 +201,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     }), false);
     await page.evaluate((json) => localStorage.setItem('live-jigsaw.save', json), legacySave);
     await close();
-    await assert.rejects(readFile(savePath), { code: 'ENOENT' });
+    await rm(savePath);
 
     page = await launch();
     await promisify(execFile)(executablePath, [`--user-data-dir=${profile}`], { cwd, timeout: 5_000 });
@@ -273,7 +276,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     page = await launch();
     const migrated = await readSave();
     assert.equal(migrated.version, saveVersion);
-    assert.deepEqual(migrated.settings, { ...settings, music: { autoplay: true, volume: 0.35 } });
+    assert.deepEqual(migrated.settings, { ...settings, music: { autoplay: false, volume: 0.35 } });
     assert.deepEqual(migrated.progress, firstSave.progress);
     assert.deepEqual(migrated.history[artworkKey], [completion]);
     await openArtwork(page);

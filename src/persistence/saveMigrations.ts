@@ -92,7 +92,7 @@ const migrations: readonly Migration[] = [
   }),
   (document) => ({
     ...document,
-    settings: { ...(isRecord(document.settings) ? document.settings : {}), music: { autoplay: true, volume: 0.35 } },
+    settings: { ...(isRecord(document.settings) ? document.settings : {}), music: { autoplay: false, volume: 0.35 } },
   }),
 ];
 

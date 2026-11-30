@@ -6,7 +6,11 @@ import type { UIScene } from '../components/button';
 import { showMusicCredits, showMusicPlayerPanel } from './musicPlayerPanel';
 
 type MusicSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound;
-type TrackLoad = { key: string; file?: Phaser.Loader.File };
+type TrackLoad = { key: string; file?: Phaser.Loader.File; cancelled?: boolean };
+
+function audioKey({ artist, album, track }: (typeof musicPlaylist)[number]) {
+  return `music:${artist.id}:${album.id}:${track.id}`;
+}
 
 export const musicTrackChanged = 'music-track-changed';
 
@@ -35,6 +39,9 @@ export class MusicPlayerScene extends Phaser.Scene {
   private volume = defaultMusic.volume;
   private trackSound?: MusicSound;
   private loading?: TrackLoad;
+  private readonly cachedTracks = new Set<string>();
+  private failedTrack?: string;
+  private backgroundTick?: number;
   private unavailable = false;
   private closePanel?: () => void;
 
@@ -51,6 +58,10 @@ export class MusicPlayerScene extends Phaser.Scene {
     this.unavailable = false;
     this.scene.setVisible(false);
     this.input.enabled = false;
+    this.sound.pauseOnBlur = false;
+    this.game.events.on(Phaser.Core.Events.HIDDEN, this.startBackgroundTick, this);
+    this.game.events.on(Phaser.Core.Events.VISIBLE, this.stopBackgroundTick, this);
+    if (document.hidden) this.startBackgroundTick();
     if (this.sound.locked) this.sound.once(Phaser.Sound.Events.UNLOCKED, this.startRequestedTrack, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.releasePlayback, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.releasePlayback, this);
@@ -118,6 +129,7 @@ export class MusicPlayerScene extends Phaser.Scene {
   play() {
     this.intent = 'play';
     this.unavailable = false;
+    if (this.failedTrack === audioKey(this.currentTrack)) this.failedTrack = undefined;
     this.startRequestedTrack();
   }
 
@@ -138,9 +150,13 @@ export class MusicPlayerScene extends Phaser.Scene {
     this.trackSound?.setVolume(volume);
   }
 
-  private get trackKey() {
-    const { artist, album, track } = this.currentTrack;
-    return `music:${artist.id}:${album.id}:${track.id}`;
+  private trackAtOffset(offset: number) {
+    const { length } = this.playlist;
+    return this.playlist[(this.trackIndex + offset + length) % length];
+  }
+
+  private get cacheWindow() {
+    return new Set([-1, 0, 1].map((offset) => audioKey(this.trackAtOffset(offset))));
   }
 
   private skip(offset: number) {
@@ -148,35 +164,55 @@ export class MusicPlayerScene extends Phaser.Scene {
     const { length } = this.playlist;
     this.trackIndex = (this.trackIndex + offset + length) % length;
     this.unavailable = false;
+    const neighbors = this.cacheWindow;
+    for (const key of this.cachedTracks) if (!neighbors.has(key)) this.releaseCachedAudio(key);
+    if (this.failedTrack && !neighbors.has(this.failedTrack)) this.failedTrack = undefined;
+    this.cancelObsoleteDownload();
     this.events.emit(musicTrackChanged);
-    if (this.loading) {
-      this.cancelObsoleteDownload();
-    } else {
-      queueMicrotask(() => this.startRequestedTrack());
-    }
+    queueMicrotask(() => this.startRequestedTrack());
   }
 
   private startRequestedTrack() {
-    if (!this.intent || this.unavailable || this.sound.locked || this.loading) return;
+    if (!this.intent || this.unavailable || this.sound.locked) return;
     if (!this.trackSound) {
-      this.loadTrack();
-      return;
+      const key = audioKey(this.currentTrack);
+      if (!this.cachedTracks.has(key)) {
+        if (this.failedTrack === key) this.unavailable = true;
+        else if (!this.loading) this.loadTrack(this.currentTrack);
+        return;
+      }
+      this.trackSound = this.makeTrackSound(key);
     }
     const sound = this.trackSound;
-    if (sound.isPlaying) return;
-    const started = sound.isPaused ? sound.resume() : sound.play();
-    if (started) this.intent = 'play';
-    else this.unavailable = true;
+    if (!sound.isPlaying) {
+      const started = sound.isPaused ? sound.resume() : sound.play();
+      if (!started) {
+        this.unavailable = true;
+        return;
+      }
+      this.intent = 'play';
+    }
+    const next = this.trackAtOffset(1);
+    const nextKey = audioKey(next);
+    if (!this.loading && !this.cachedTracks.has(nextKey) && this.failedTrack !== nextKey) this.loadTrack(next);
   }
 
-  private loadTrack() {
-    const request: TrackLoad = { key: this.trackKey };
+  private makeTrackSound(key: string) {
+    const sound = this.sound.add(key, { volume: this.volume }) as MusicSound;
+    sound.once(Phaser.Sound.Events.COMPLETE, () => {
+      if (this.trackSound === sound && this.intent) this.next();
+    });
+    return sound;
+  }
+
+  private loadTrack(entry: (typeof musicPlaylist)[number]) {
+    const request: TrackLoad = { key: audioKey(entry) };
     this.loading = request;
     const rememberFile = (_key: string, _type: string, _loader: Phaser.Loader.LoaderPlugin, file: Phaser.Loader.File) => {
       request.file = file;
     };
     this.load.once(Phaser.Loader.Events.ADD, rememberFile);
-    this.load.audio(request.key, this.currentTrack.track.audioUrl);
+    this.load.audio(request.key, entry.track.audioUrl);
     this.load.off(Phaser.Loader.Events.ADD, rememberFile);
     this.load.once(Phaser.Loader.Events.COMPLETE, this.finishTrackLoad, this);
     this.load.start();
@@ -184,12 +220,15 @@ export class MusicPlayerScene extends Phaser.Scene {
 
   private cancelObsoleteDownload() {
     const request = this.loading;
-    if (!request || request.key === this.trackKey) return;
+    if (!request || request.key === audioKey(this.currentTrack)) return;
+    // A preload can still serve the next track, but must not delay an uncached selection.
+    if (this.cachedTracks.has(audioKey(this.currentTrack)) && this.cacheWindow.has(request.key)) return;
     const { file } = request;
     // A decode cannot be aborted. Let it finish so only one decode can be in progress.
     if (!file || file.state === Phaser.Loader.FILE_PROCESSING) return;
     const xhr = file.xhrLoader;
     if (xhr && file.state === Phaser.Loader.FILE_LOADING) {
+      request.cancelled = true;
       file.resetXHR();
       xhr.ontimeout = null;
       // Phaser does not register onabort; settle the cancelled file through its error path.
@@ -201,6 +240,7 @@ export class MusicPlayerScene extends Phaser.Scene {
     } else if (file instanceof Phaser.Loader.FileTypes.HTML5AudioFile) {
       // A touch-locked HTML5 file has a completion timer rather than a pending load event.
       if ('locked' in file && file.locked) return;
+      request.cancelled = true;
       releaseAudioTags(file.data);
       file.onError();
     }
@@ -211,25 +251,19 @@ export class MusicPlayerScene extends Phaser.Scene {
     if (!request) return;
     this.loading = undefined;
     const { key } = request;
-    if (key !== this.trackKey) {
+    if (!this.cacheWindow.has(key)) {
       this.releaseCachedAudio(key);
-      // A cancelled download can complete the loader synchronously inside a skip.
-      queueMicrotask(() => this.startRequestedTrack());
-      return;
+    } else if (this.cache.audio.exists(key)) {
+      this.cachedTracks.add(key);
+    } else if (!request.cancelled) {
+      this.failedTrack = key;
     }
-    if (!this.cache.audio.exists(key)) {
-      this.unavailable = true;
-    } else {
-      const sound = this.sound.add(key, { volume: this.volume }) as MusicSound;
-      this.trackSound = sound;
-      sound.once(Phaser.Sound.Events.COMPLETE, () => {
-        if (this.trackSound === sound && this.intent) this.next();
-      });
-    }
-    this.startRequestedTrack();
+    // An aborted download can complete synchronously inside a skip.
+    queueMicrotask(() => this.startRequestedTrack());
   }
 
   private releaseCachedAudio(key: string) {
+    this.cachedTracks.delete(key);
     releaseAudioTags(this.cache.audio.get(key));
     this.cache.audio.remove(key);
   }
@@ -237,20 +271,33 @@ export class MusicPlayerScene extends Phaser.Scene {
   private releaseTrackSound() {
     const sound = this.trackSound;
     if (!sound) return;
-    const { key } = sound;
     this.trackSound = undefined;
     this.sound.remove(sound);
-    this.releaseCachedAudio(key);
+  }
+
+  private startBackgroundTick() {
+    // Phaser delivers completion in Sound.update; its animation frames stop when hidden.
+    this.backgroundTick ??= window.setInterval(() => this.trackSound?.update(performance.now()), 250);
+  }
+
+  private stopBackgroundTick() {
+    window.clearInterval(this.backgroundTick);
+    this.backgroundTick = undefined;
   }
 
   private releasePlayback() {
     this.closePanel?.();
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.releasePlayback, this);
     this.events.off(Phaser.Scenes.Events.DESTROY, this.releasePlayback, this);
+    this.game.events.off(Phaser.Core.Events.HIDDEN, this.startBackgroundTick, this);
+    this.game.events.off(Phaser.Core.Events.VISIBLE, this.stopBackgroundTick, this);
+    this.stopBackgroundTick();
     this.sound.off(Phaser.Sound.Events.UNLOCKED, this.startRequestedTrack, this);
     this.load.off(Phaser.Loader.Events.COMPLETE, this.finishTrackLoad, this);
     this.intent = undefined;
     this.releaseTrackSound();
+    for (const key of this.cachedTracks) this.releaseCachedAudio(key);
+    this.failedTrack = undefined;
     const request = this.loading;
     this.loading = undefined;
     if (!request) return;

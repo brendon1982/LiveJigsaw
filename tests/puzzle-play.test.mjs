@@ -898,7 +898,7 @@ scenario('play opens artwork details and the active challenge rules without chan
     await page.waitForFunction(() => window.puzzlePickerScene.sys.game.scene.getScene('PlayPuzzle').input.enabled);
   };
 
-  await uiControl(page, { name: 'Artwork details', text: '· Me' });
+  await uiControl(page, { name: 'Artwork details', text: 'Me' });
   await assertUnderlined(page, 'PlayPuzzle', 'Artwork details');
   await pressHeader(page, 'Artwork details', true);
   await waitForText('Artwork credits');
@@ -3308,7 +3308,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   assert.deepEqual((await readSave(page)).settings, {
     theme: 'Slate', filter: 'sepia', trayFractions: { vertical: 0, horizontal: 0 }, allowLoosePiecesOnBoard: false,
     pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds: { enabled: true, volume: 1 },
-    music: { autoplay: true, volume: 0.35 },
+    music: { autoplay: false, volume: 0.35 },
   });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [39, 51, 68, 255]);
   assert.deepEqual(errors, []);
@@ -3332,7 +3332,7 @@ scenario('older saves migrate with settings, options, progress, and history inta
   const trayFractions = { vertical: 0, horizontal: 0 };
   const settings = { ...original.settings, trayFractions };
   const gameSounds = { enabled: true, volume: 1 };
-  const music = { autoplay: true, volume: 0.35 };
+  const music = { autoplay: false, volume: 0.35 };
   const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music };
   const sequentialCompletion = {
     setup: { ...setup, challengeMode: 'sequential' }, completedAt: '2025-01-02T12:00:00.000Z',
@@ -3520,6 +3520,11 @@ async function openMusicTestPage(t, setup, options = {}) {
   page.on('request', (request) => {
     if (musicAsset.test(request.url())) requests.push(decodeURIComponent(request.url()));
   });
+  await page.addInitScript(({ version, autoplay }) => {
+    if (autoplay && !localStorage.getItem('live-jigsaw.save')) localStorage.setItem('live-jigsaw.save', JSON.stringify({
+      version, settings: { music: { autoplay: true } },
+    }));
+  }, { version: saveVersion, autoplay: options.autoplay ?? true });
   await setup?.(page);
   await page.goto(`${origin}${compactPuzzlePath}?landing&musicTest`);
   const cdp = await page.context().newCDPSession(page);
@@ -3575,6 +3580,14 @@ function waitForMusicVolume(page, volume) {
     .getAllPlaying().find(({ key }) => key.startsWith('music:'))?.volume === value, volume, { timeout: 4000 });
 }
 
+function waitForMusicCache(page, tracks) {
+  return page.waitForFunction((expected) => {
+    const { cache, load } = window.puzzleLandingScene.sys.game.scene.getScene('MusicPlayer');
+    const ids = cache.audio.getKeys().filter((key) => key.startsWith('music:')).map((key) => key.split(':').at(-1));
+    return !load.isLoading() && ids.length === expected.length && expected.every((id) => ids.includes(id));
+  }, tracks, { polling: 50, timeout: 5000 });
+}
+
 async function assertUnderlined(page, sceneKey, name) {
   const underlined = await page.evaluate(({ sceneKey, name }) => {
     const scene = (window.puzzlePickerScene ?? window.puzzleLandingScene).sys.game.scene.getScene(sceneKey);
@@ -3600,7 +3613,7 @@ scenario('music player exposes transport and preferences without interrupting pl
     if (!localStorage.getItem('live-jigsaw.save')) localStorage.setItem('live-jigsaw.save', JSON.stringify({
       version, settings: { music: { autoplay: false, volume: 0.35 }, gameSounds: { enabled: false, volume: 0.6 } },
     }));
-  }, saveVersion));
+  }, saveVersion), { autoplay: false });
   const press = (name) => clickControl(page, { sceneKey: 'MusicPlayer', name });
   const prefer = (name) => clickControl(page, { sceneKey: 'MusicPlayer', name });
   const panelState = () => page.evaluate(() => {
@@ -3608,7 +3621,8 @@ scenario('music player exposes transport and preferences without interrupting pl
     const music = landing.sys.game.scene.getScene('MusicPlayer');
     return {
       children: music.children.length, escape: music.input.keyboard.listenerCount('keydown-ESC'),
-      updates: music.events.listenerCount('update'), resize: music.scale.listenerCount('resize'),
+      updates: music.events.listeners('update').filter((listener) => listener !== music.load.update).length,
+      resize: music.scale.listenerCount('resize'),
       ownerShutdown: landing.events.listenerCount('shutdown'),
     };
   });
@@ -3727,12 +3741,26 @@ scenario('music player exposes transport and preferences without interrupting pl
   await page.mouse.click(340, 180);
   await pressAction(page, 'Play');
   await waitForText('0 of 8 placed');
-  const headerTrack = (title) => uiControl(page, { sceneKey: 'PlayPuzzle', name: 'Open music player', text: `· ${title}` });
+  const headerTrack = (title) => uiControl(page, { sceneKey: 'PlayPuzzle', name: 'Open music player', text: title });
   const song = await headerTrack('Scepter of the Celestial Guardian');
   await assertUnderlined(page, 'PlayPuzzle', 'Open music player');
   const artist = await uiControl(page, { sceneKey: 'PlayPuzzle', name: 'Artwork details' });
   assert.equal(song.y, artist.y);
   assert.ok(song.x > artist.x);
+  const separators = await page.evaluate(() => {
+    const { children } = window.puzzleLandingScene.sys.game.scene.getScene('PlayPuzzle');
+    const progress = children.list.find(({ text }) => text === '0 of 8 placed');
+    return children.list.filter(({ name, visible }) => name === 'Header separator' && visible)
+      .map(({ x, y, width, text, input, constructor }) => ({ x: x + width / 2, y, text, interactive: Boolean(input),
+        plain: constructor === progress.constructor }));
+  });
+  assert.equal(separators.length, 2);
+  for (const { x, y, text, interactive, plain } of separators) {
+    assert.deepEqual({ text: text.trim(), interactive, plain }, { text: '·', interactive: false, plain: true });
+    await page.mouse.click(x, y);
+  }
+  assert.equal((await state()).visible, false);
+  assert.equal(await page.evaluate(() => window.puzzleLandingScene.sys.game.scene.isActive('PlayInfo')), false);
   await pressHeader(page, 'Open music player');
   assert.ok((await state()).elapsed > beforeNavigation.elapsed);
   await press('Next');
@@ -3873,7 +3901,7 @@ scenario('music unlocks on the first gesture and keeps playing across game scree
 
   await page.mouse.click(2, 2);
   await waitForMusic('playing', firstMusicTrack);
-  assert.equal(requests.length, 1);
+  assert.ok(requests.length <= 2);
   const started = await state();
   assert.ok(started.duration > 0);
   assert.ok(Math.abs(started.volume - 0.35) < 1e-6);
@@ -3898,20 +3926,71 @@ scenario('music unlocks on the first gesture and keeps playing across game scree
   await pressHeader(page, 'Back to browse');
   await uiControl(page, { sceneKey: 'Landing', name: 'browse-All' });
   assert.equal(await page.evaluate(() => window.originalMusicSound.isPlaying), true);
+  await waitForMusicCache(page, [firstMusicTrack, secondMusicTrack]);
   const afterNavigation = await state();
   assert.ok(afterNavigation.elapsed > started.elapsed);
   assert.equal(afterNavigation.volume, 0);
   assert.equal(afterNavigation.master, 1);
   assert.deepEqual(afterNavigation.soundKeys, [firstMusicTrack]);
-  assert.deepEqual(afterNavigation.cacheKeys, [firstMusicTrack]);
-  assert.equal(requests.length, 1);
+  assert.deepEqual(afterNavigation.cacheKeys, [firstMusicTrack, secondMusicTrack]);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(errors, []);
+});
+
+scenario('music reuses a bounded neighboring cache and advances while hidden', async (t) => {
+  const { page, errors, requests, waitForMusic, state, transport } = await openMusicTestPage(t);
+  const third = 'aegis-of-the-everlasting';
+  const fourth = 'the-red-moon';
+  const waitForCache = (tracks) => waitForMusicCache(page, tracks);
+  await waitForMusic('locked', firstMusicTrack);
+  await page.evaluate(() => {
+    const { cache } = window.puzzleLandingScene.sys.game;
+    window.peakMusicCache = 0;
+    cache.audio.events.on('add', () => {
+      window.peakMusicCache = Math.max(window.peakMusicCache, cache.audio.getKeys().filter((key) => key.startsWith('music:')).length);
+    });
+  });
+  await page.mouse.click(2, 2);
+  await waitForCache([firstMusicTrack, secondMusicTrack]);
+
+  try {
+    await page.evaluate(() => {
+      const { game } = window.puzzleLandingScene.sys;
+      window.dispatchEvent(new Event('blur'));
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      const [current] = game.sound.getAllPlaying();
+      current.seek = current.totalDuration - 0.1;
+    });
+    await waitForMusic('playing', secondMusicTrack);
+    await waitForCache([firstMusicTrack, secondMusicTrack, third]);
+    assert.equal(requests.length, 3, 'The hidden transition reused the preloaded next track');
+  } finally {
+    await page.evaluate(() => {
+      Reflect.deleteProperty(document, 'hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+  }
+
+  await transport('previous');
+  await waitForMusic('playing', firstMusicTrack);
+  await waitForCache([firstMusicTrack, secondMusicTrack]);
+  assert.equal(requests.length, 3, 'Previous reused its cached entry');
+  await transport('next');
+  await waitForMusic('playing', secondMusicTrack);
+  await waitForCache([firstMusicTrack, secondMusicTrack, third]);
+  await transport('next');
+  await waitForMusic('playing', third);
+  await waitForCache([secondMusicTrack, third, fourth]);
+  assert.deepEqual((await state()).soundKeys, [third]);
+  assert.equal(requests.length, 5, 'Only evicted or new tracks are requested');
+  assert.equal(await page.evaluate(() => window.peakMusicCache), 3);
   assert.deepEqual(errors, []);
 });
 
 scenario('music shuffles the entire playlist at launch and retraces it with Previous', async (t) => {
-  const { page, waitForMusic, requests, errors } = await openMusicTestPage(t, (page) => page.addInitScript((version) => {
-    localStorage.setItem('live-jigsaw.save', JSON.stringify({ version, settings: { music: { autoplay: false } } }));
-  }, saveVersion));
+  const { page, waitForMusic, requests, errors } = await openMusicTestPage(t, undefined, { autoplay: false });
   const order = () => page.evaluate(() => {
     const player = window.puzzleLandingScene.sys.game.scene.getScene('MusicPlayer');
     const selectedId = () => player.currentTrack.track.id;
@@ -3928,6 +4007,9 @@ scenario('music shuffles the entire playlist at launch and retraces it with Prev
     return { forward, wrapped, backward };
   });
   await waitForMusic('idle', firstMusicTrack);
+  await page.mouse.click(2, 2);
+  await page.waitForFunction(() => !window.puzzleLandingScene.sys.game.sound.locked);
+  assert.deepEqual(requests, [], 'A fresh save must not load music after the first interaction');
   const { forward: catalogOrder } = await order();
   await page.evaluate(() => sessionStorage.setItem('music-shuffle-sample', 0.001));
   await page.reload();
@@ -3974,11 +4056,12 @@ scenario('music cancels pending autoplay, honors saved preferences, and supports
   assert.ok((await state()).elapsed >= paused.elapsed - 0.01);
 
   await transport('pause');
+  const requestsBeforeSkip = requests.length;
   await transport('previous');
   await waitForMusic('idle', lastMusicTrack);
   assert.deepEqual((await state()).soundKeys, []);
-  assert.deepEqual((await state()).cacheKeys, []);
-  assert.equal(requests.length, 1, 'Skipping while paused must not start a load or resume');
+  assert.deepEqual((await state()).cacheKeys, [firstMusicTrack]);
+  assert.equal(requests.length, requestsBeforeSkip, 'Skipping while paused must not start a load or resume');
   await transport('play');
   await waitForMusic('playing', lastMusicTrack);
   const finishTrack = () => page.evaluate(() => {
@@ -3990,7 +4073,7 @@ scenario('music cancels pending autoplay, honors saved preferences, and supports
   await finishTrack();
   await waitForMusic('playing', secondMusicTrack);
   assert.deepEqual((await state()).soundKeys, [secondMusicTrack]);
-  assert.deepEqual((await state()).cacheKeys, [secondMusicTrack]);
+  assert.ok((await state()).cacheKeys.includes(firstMusicTrack), 'Keep the previous track cached after wrapping');
   assert.deepEqual(errors, []);
 });
 
@@ -4030,16 +4113,19 @@ scenario('music cancels slow downloads on rapid skips, recovers from missing aud
   } finally {
     gate.resolve();
   }
-  assert.equal(requests.length, 2);
+  assert.ok(requests.length === 2 || requests.length === 3, 'Only the selected track and its next track may load after skipping');
   assert.deepEqual(await page.evaluate(() => window.addedMusic), ['aegis-of-the-everlasting']);
   assert.deepEqual((await state()).cacheKeys, ['aegis-of-the-everlasting']);
   await transport('next');
   await waitForMusic('unavailable', 'the-red-moon');
   assert.equal(requests.length, 3, 'A missing track must not retry automatically');
   assert.deepEqual((await state()).soundKeys, []);
-  assert.deepEqual((await state()).cacheKeys, []);
+  assert.deepEqual((await state()).cacheKeys, ['aegis-of-the-everlasting']);
+  await transport('previous');
+  await waitForMusic('playing', 'aegis-of-the-everlasting');
   await transport('next');
-  await waitForMusic('playing', 'harmony-of-the-astral-spires');
+  await waitForMusic('unavailable', 'the-red-moon');
+  assert.equal(requests.length, 3, 'Returning to the failed preload does not start a retry loop');
 
   await page.evaluate(() => {
     const music = window.puzzleLandingScene.sys.game.scene.getScene('MusicPlayer');
@@ -4069,6 +4155,7 @@ scenario('game sounds can be muted and their volume persists without changing ma
   await page.mouse.click(340, 180);
   await playSelection({ connectorStyle: 'Classic', pieceRotation: false });
   await waitForText('0 of 8 placed');
+  await page.evaluate(() => window.puzzlePickerScene.sys.game.scene.getScene('MusicPlayer').play());
   await page.waitForFunction(() => window.puzzlePickerScene.sys.game.scene.getScene('MusicPlayer').playbackStatus === 'playing');
   await page.evaluate(() => {
     const { sound, scene } = window.puzzleArtworkScene.sys.game;

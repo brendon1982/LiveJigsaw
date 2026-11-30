@@ -13,6 +13,7 @@
 - [ ] Save in progress overlay not themed.
 - [ ] Consistent subheading text, color and dialogues.
 - [ ] Music should continue to play when tab is not focused.
+- [ ] Fix the brief mid-song stutter when returning to the game tab. Check whether Phaser's Web Audio recovery interrupts an already-running audio context, and verify the fix with a real tab switch while preserving recovery when needed.
 
 # Artists permission.
   https://unsplash.com/@allisonsaeng

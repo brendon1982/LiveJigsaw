@@ -144,7 +144,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
     let completionAction: Phaser.Time.TimerEvent | undefined;
     const saveProgress = () => gameSave.saveProgress(source.scene.key, { setup, ...play.snapshot() });
     const onPlacement = () => {
-      this.playSound('piece-placed');
+      this.playGameSound('piece-placed');
       updateProgress();
       if (puzzle.isComplete) {
         gameSave.completeAttempt(source.scene.key, { setup, completedAt: new Date().toISOString() });
@@ -157,11 +157,11 @@ export class PlayPuzzleScene extends Phaser.Scene {
       }
     };
     const onBreakOff = () => {
-      this.playSound('piece-detached');
+      this.playGameSound('piece-detached');
       saveProgress();
     };
     const onJoin = () => {
-      this.playSound('piece-joined');
+      this.playGameSound('piece-joined');
       saveProgress();
     };
     updateProgress();
@@ -188,7 +188,8 @@ export class PlayPuzzleScene extends Phaser.Scene {
     });
   }
 
-  private playSound(key: keyof typeof puzzleSounds) {
-    if (this.cache.audio.exists(key)) this.sound.play(key);
+  private playGameSound(key: keyof typeof puzzleSounds) {
+    const { enabled, volume } = gameSave.settings.gameSounds;
+    if (enabled && volume > 0 && this.cache.audio.exists(key)) this.sound.play(key, { volume });
   }
 }

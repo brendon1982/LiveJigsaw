@@ -5,7 +5,7 @@ import { createPuzzle, defaultPieceShape, getPieceCount, pieceShapeIds, type Puz
 import { maximumPuzzlePieceCount } from '../domain/staticPuzzleSizes';
 import { puzzleAnimationSpeeds, type PuzzleAnimationSpeed } from '../puzzles/PuzzleSource';
 import {
-  defaultAllowLoosePiecesOnBoard, defaultPickerPreviewSize, defaultPiecePlacementEffect, defaultTrayFractions,
+  defaultAllowLoosePiecesOnBoard, defaultGameSounds, defaultPickerPreviewSize, defaultPiecePlacementEffect, defaultTrayFractions,
   hasProgress, pickerPreviewSizes, piecePlacementEffects, trayPositions,
   type PuzzleCompletion, type PuzzleOptions, type PuzzleProgress, type PuzzleSetup, type SaveData,
 } from './GameSave';
@@ -17,6 +17,7 @@ export const emptySave: SaveData = {
     trayFractions: defaultTrayFractions,
     allowLoosePiecesOnBoard: defaultAllowLoosePiecesOnBoard,
     piecePlacementEffect: defaultPiecePlacementEffect,
+    gameSounds: defaultGameSounds,
   },
   progress: {}, history: {},
 };
@@ -59,6 +60,7 @@ function readSave(data: Record<string, unknown>): SaveData {
   const settings = isRecord(data.settings) ? data.settings : {};
   const { allowLoosePiecesOnBoard } = settings;
   const trayFractions = isRecord(settings.trayFractions) ? settings.trayFractions : {};
+  const gameSounds = isRecord(settings.gameSounds) ? settings.gameSounds : {};
   return {
     settings: {
       theme: typeof settings.theme === 'string' ? settings.theme : undefined,
@@ -69,6 +71,10 @@ function readSave(data: Record<string, unknown>): SaveData {
         ? allowLoosePiecesOnBoard : defaultAllowLoosePiecesOnBoard,
       piecePlacementEffect: piecePlacementEffects.find((effect) => effect === settings.piecePlacementEffect)
         ?? defaultPiecePlacementEffect,
+      gameSounds: {
+        enabled: typeof gameSounds.enabled === 'boolean' ? gameSounds.enabled : defaultGameSounds.enabled,
+        volume: readFraction(gameSounds.volume) ?? defaultGameSounds.volume,
+      },
       trayFractions: {
         vertical: readFraction(trayFractions.vertical) ?? defaultTrayFractions.vertical,
         horizontal: readFraction(trayFractions.horizontal) ?? defaultTrayFractions.horizontal,

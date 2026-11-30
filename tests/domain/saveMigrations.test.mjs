@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { migrateSave } from '../../src/persistence/saveMigrations.ts';
 
+const gameSounds = { enabled: true, volume: 1 };
+
 test('version 8 keeps loose pieces disabled without changing a saved layout, progress or history', () => {
   const setup = {
     size: { width: 1792, height: 1008, columns: 28, rows: 14, snapTolerance: 16 },
@@ -18,8 +20,8 @@ test('version 8 keeps loose pieces disabled without changing a saved layout, pro
 
   assert.deepEqual(migrateSave(original), {
     ...original,
-    version: 13,
-    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic' },
+    version: 14,
+    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds },
     progress: { Windmill: { ...progress, parkedGroups: [] } },
   });
 });
@@ -39,8 +41,8 @@ test('version 9 keeps either loose-piece preference, parked groups and completio
   };
   for (const [missedDropMode, allowLoosePiecesOnBoard] of [['return-to-tray', false], ['park-on-board', true]]) {
     assert.deepEqual(migrateSave({ ...original, settings: { theme: 'Slate', missedDropMode } }), {
-      ...original, version: 13,
-      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic' },
+      ...original, version: 14,
+      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds },
     });
   }
 });
@@ -57,7 +59,7 @@ test('version 10 defaults the picker layout without changing settings, progress 
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
   assert.deepEqual(migrateSave(original), {
-    ...original, version: 13, settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic' },
+    ...original, version: 14, settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds },
   });
 });
 
@@ -74,7 +76,7 @@ test('version 11 renames either picker layout without changing settings, progres
       history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
     };
     assert.deepEqual(migrateSave(original), {
-      ...original, version: 13, settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic' },
+      ...original, version: 14, settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic', gameSounds },
     });
   }
 });
@@ -91,6 +93,6 @@ test('version 12 defaults to Classic and preserves the rest of the save', () => 
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
   assert.deepEqual(migrateSave(original), {
-    ...original, version: 13, settings: { ...original.settings, piecePlacementEffect: 'Classic' },
+    ...original, version: 14, settings: { ...original.settings, piecePlacementEffect: 'Classic', gameSounds },
   });
 });

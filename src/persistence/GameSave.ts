@@ -17,6 +17,9 @@ export const piecePlacementEffects = ['Classic', 'Spark Burst', 'Neon Ripple'] a
 export type PiecePlacementEffect = typeof piecePlacementEffects[number];
 export const defaultPiecePlacementEffect: PiecePlacementEffect = 'Classic';
 
+export type GameSoundSettings = Readonly<{ enabled: boolean; volume: number }>;
+export const defaultGameSounds: GameSoundSettings = { enabled: true, volume: 1 };
+
 export type TrayFractions = Readonly<{ vertical: number; horizontal: number }>;
 export const defaultTrayFractions: TrayFractions = { vertical: 0, horizontal: 0 };
 
@@ -28,6 +31,7 @@ export type SavedSettings = Readonly<{
   trayFractions: TrayFractions;
   allowLoosePiecesOnBoard: boolean;
   piecePlacementEffect: PiecePlacementEffect;
+  gameSounds: GameSoundSettings;
 }>;
 
 export type PuzzleOptions = Readonly<{

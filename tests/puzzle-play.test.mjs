@@ -3305,7 +3305,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   await waitForPicker(page);
   assert.deepEqual((await readSave(page)).settings, {
     theme: 'Slate', filter: 'sepia', trayFractions: { vertical: 0, horizontal: 0 }, allowLoosePiecesOnBoard: false,
-    pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic',
+    pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds: { enabled: true, volume: 1 },
   });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [39, 51, 68, 255]);
   assert.deepEqual(errors, []);
@@ -3328,7 +3328,8 @@ scenario('older saves migrate with settings, options, progress, and history inta
   const storeSave = (data) => page.evaluate((value) => localStorage.setItem('live-jigsaw.save', JSON.stringify(value)), data);
   const trayFractions = { vertical: 0, horizontal: 0 };
   const settings = { ...original.settings, trayFractions };
-  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic' };
+  const gameSounds = { enabled: true, volume: 1 };
+  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds };
   const sequentialCompletion = {
     setup: { ...setup, challengeMode: 'sequential' }, completedAt: '2025-01-02T12:00:00.000Z',
   };
@@ -3476,13 +3477,14 @@ scenario('older saves migrate with settings, options, progress, and history inta
     ...version9, version: 10, settings: { ...version8.settings, allowLoosePiecesOnBoard: true },
   };
   const version12 = { ...version10, version: 12, settings: { ...version10.settings, pickerPreviewSize: 'Full' } };
-  for (const previous of [version9, version10, version12]) {
+  const version13 = { ...version12, version: 13, settings: { ...version12.settings, piecePlacementEffect: 'Classic' } };
+  for (const previous of [version9, version10, version12, version13]) {
     await storeSave(previous);
     await page.reload();
     await waitForText('Completed');
     await waitForText('1 of 8 placed');
     assert.deepEqual(await readSave(page), {
-      ...version12, version: saveVersion, settings: { ...version12.settings, piecePlacementEffect: 'Classic' },
+      ...version13, version: saveVersion, settings: { ...version13.settings, gameSounds },
     });
   }
 
@@ -3496,6 +3498,91 @@ scenario('older saves migrate with settings, options, progress, and history inta
   await pressSetting(page, 'Done');
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [33, 33, 33, 255], 'The new setting should apply in memory');
   assert.deepEqual(await readSave(page), future, 'A settings change should leave a newer save intact');
+  assert.deepEqual(errors, []);
+});
+
+scenario('game sounds can be muted and their volume persists without changing master audio', async (t) => {
+  const { page, waitForText, errors, playSelection } = await openCompactPuzzle(t, {
+    viewport: { width: 1320, height: 780 }, hasTouch: true,
+  });
+  await page.mouse.click(340, 180);
+  await playSelection({ connectorStyle: 'Classic', pieceRotation: false });
+  await waitForText('0 of 8 placed');
+  await page.evaluate(() => {
+    const { sound } = window.puzzleArtworkScene.sys.game;
+    const play = sound.play;
+    window.gameSoundCalls = [];
+    sound.play = function (key, config) {
+      const started = play.call(this, key, config);
+      window.gameSoundCalls.push({ key, config, started });
+      return started;
+    };
+  });
+  const placeNext = async (count) => {
+    const layout = await playLayout(page);
+    const [piece] = layout.tray;
+    const target = pieceTarget(layout, piece.id);
+    await page.mouse.click(piece.x, piece.y, { button: 'right' });
+    await page.mouse.click(target.x, target.y);
+    await waitForText(`${count} of 8 placed`);
+  };
+  const closeSettings = async () => {
+    await pressSetting(page, 'Done', true);
+    await waitForDialogClosed(page, 'Settings');
+  };
+  const soundSettings = async () => (await readSave(page)).settings.gameSounds;
+  const volumeControl = () => uiControl(page, { sceneKey: 'Settings', name: 'Game sounds volume' });
+  const { dispatch, moveFinger } = await touchController(page);
+
+  await openGameSettings(page, true);
+  const soundChoice = (text) => uiControl(page, { sceneKey: 'Settings', text });
+  const [on, off] = await Promise.all(['On', 'Off'].map(soundChoice));
+  assert.equal(on.y, off.y, 'Game sound choices share a row when they fit');
+  assert.ok(on.x < off.x, 'On appears to the left of Off');
+  const headings = await page.evaluate(() => {
+    const settings = window.puzzlePickerScene.sys.game.scene.getScene('Settings');
+    const dialog = settings.children.list.find(({ type }) => type === 'rexDialog');
+    return dialog.getAllChildren().filter(({ type }) => type === 'Text')
+      .filter(({ text }) => ['Color theme', 'Puzzle filter', 'Puzzle tray', 'Allow loose pieces on board',
+        'Piece placement effect', 'Game sounds'].includes(text))
+      .map(({ style }) => style.fontStyle);
+  });
+  assert.deepEqual(headings, Array(6).fill('bold'));
+  await pressSetting(page, 'Off', true);
+  const { x, y, width } = await volumeControl();
+  await moveFinger(x + width / 2 - 13, y, x, y);
+  assert.deepEqual(await soundSettings(), { enabled: false, volume: 0.5 });
+  await dispatch('touchStart', [x, y]);
+  await dispatch('touchMove', [x + width / 4, y]);
+  await dispatch('touchCancel');
+  assert.deepEqual(await soundSettings(), { enabled: false, volume: 0.5 });
+  await closeSettings();
+  await placeNext(1);
+  assert.deepEqual(await page.evaluate(() => window.gameSoundCalls), []);
+
+  await openGameSettings(page);
+  await pressSetting(page, 'On');
+  await closeSettings();
+  assert.deepEqual(await soundSettings(), { enabled: true, volume: 0.5 });
+  await placeNext(2);
+  assert.deepEqual(await page.evaluate(() => window.gameSoundCalls), [
+    { key: 'piece-placed', config: { volume: 0.5 }, started: true },
+  ]);
+  assert.deepEqual(await page.evaluate(() => {
+    const { mute, volume } = window.puzzleArtworkScene.sys.game.sound;
+    return { mute, volume };
+  }), { mute: false, volume: 1 });
+
+  await page.reload();
+  await waitForPicker(page);
+  await openGameSettings(page);
+  assert.deepEqual(await soundSettings(), { enabled: true, volume: 0.5 });
+  await page.waitForFunction(() => {
+    const settings = window.puzzlePickerScene.sys.game.scene.getScene('Settings');
+    const dialog = settings.children.list.find(({ type }) => type === 'rexDialog');
+    return dialog?.getAllChildren().some(({ text }) => text === 'Volume: 50%');
+  }, undefined, { timeout: 4000 });
+  await closeSettings();
   assert.deepEqual(errors, []);
 });
 
@@ -4679,6 +4766,9 @@ scenario('touch can reach lower Settings and setup options on a short screen', a
   await swipeToOption(page, moveFinger, { sceneKey: 'Settings', text: 'Neon Ripple' },
     { sceneKey: 'Settings', text: 'Done', action: true });
   assert.equal((await readSave(page)).settings.piecePlacementEffect, 'Neon Ripple');
+  await swipeToOption(page, moveFinger, { sceneKey: 'Settings', name: 'Game sounds volume' },
+    { sceneKey: 'Settings', text: 'Done', action: true });
+  assert.deepEqual((await readSave(page)).settings.gameSounds, { enabled: true, volume: 0.5 });
   await pressSetting(page, 'Done', true);
   await waitForDialogClosed(page, 'Settings');
 

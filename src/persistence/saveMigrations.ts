@@ -86,6 +86,10 @@ const migrations: readonly Migration[] = [
     ...document,
     settings: { ...(isRecord(document.settings) ? document.settings : {}), piecePlacementEffect: 'Classic' },
   }),
+  (document) => ({
+    ...document,
+    settings: { ...(isRecord(document.settings) ? document.settings : {}), gameSounds: { enabled: true, volume: 1 } },
+  }),
 ];
 
 function withRotationOff(value: unknown): unknown {

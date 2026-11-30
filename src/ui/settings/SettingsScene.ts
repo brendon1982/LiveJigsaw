@@ -5,7 +5,7 @@ import { makeButton, makeButtonLabel, makeOptionTile, type UIScene } from '../co
 import { activePuzzleFilter, puzzleFilters, selectPuzzleFilter } from './puzzleFilter';
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
-import { activeTheme, selectTheme, styleWithTheme, themes } from '../components/theme';
+import { activeTheme, metadataTextStyle, selectTheme, styleWithTheme, themes } from '../components/theme';
 
 type SettingsCallbacks = {
   onClose?: () => void;
@@ -62,12 +62,13 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private showGameSettings({ onTrayPositionChange, onAllowLoosePiecesOnBoardChange }: SettingsCallbacks, close: () => void) {
-    const headingStyle = { fontFamily: 'system-ui', fontSize: '17px' };
+    const headingStyle = { fontFamily: 'system-ui', fontSize: '17px', fontStyle: 'bold' };
     const themeHeading = this.add.text(0, 0, 'Color theme', headingStyle);
     const filterHeading = this.add.text(0, 0, 'Puzzle filter', headingStyle);
     const trayHeading = this.add.text(0, 0, 'Puzzle tray', headingStyle);
     const loosePiecesHeading = this.add.text(0, 0, 'Allow loose pieces on board', headingStyle);
     const placementEffectHeading = this.add.text(0, 0, 'Piece placement effect', headingStyle);
+    const soundsHeading = this.add.text(0, 0, 'Game sounds', headingStyle);
     const selectionUpdates: (() => void)[] = [];
     const refreshSelections = () => { for (const update of selectionUpdates) update(); };
     const choice = (label: string, width: number, select: () => void, selected: () => boolean) => {
@@ -120,17 +121,26 @@ export class SettingsScene extends Phaser.Scene {
       placementEffectChoices.add(choice(effect, 145, () => gameSave.updateSettings({ piecePlacementEffect: effect }),
         () => gameSave.settings.piecePlacementEffect === effect));
     }
+    const soundChoices = wrappingChoices();
+    for (const enabled of [true, false]) {
+      soundChoices.add(choice(enabled ? 'On' : 'Off', 94, () => {
+        gameSave.updateSettings({ gameSounds: { ...gameSave.settings.gameSounds, enabled } });
+      }, () => gameSave.settings.gameSounds.enabled === enabled));
+    }
+    const soundControls = this.rexUI.add.sizer({ orientation: 'y', space: { item: 6 } })
+      .add(soundChoices, { expand: true })
+      .add(this.makeGameSoundVolume((pointer) => scroll.containsTap(pointer)), { expand: true });
     const content = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
     const sections = [
       [themeHeading, themeChoices], [filterHeading, filterChoices],
       [trayHeading, trayChoices], [loosePiecesHeading, loosePiecesChoices],
-      [placementEffectHeading, placementEffectChoices],
+      [placementEffectHeading, placementEffectChoices], [soundsHeading, soundControls],
     ] as const;
     for (const [heading, choices] of sections) {
       heading.setDepth(pickerControlDepth);
       styleWithTheme(heading, (colors) => heading.setColor(colors.mutedText));
       content.add(heading, { align: 'left' })
-        .add(choices, { align: 'left', padding: { bottom: heading === placementEffectHeading ? 0 : 6 } });
+        .add(choices, { align: 'left', padding: { bottom: heading === soundsHeading ? 0 : 6 } });
     }
     const scroll = makeScrollableDialogBody(this, content, pickerControlDepth);
     showPickerDialog(this, 'Game settings', scroll.body, [makeButtonLabel(this, 'Done', 96, 54, true)], close, {
@@ -141,5 +151,52 @@ export class SettingsScene extends Phaser.Scene {
         }
       }),
     });
+  }
+
+  private makeGameSoundVolume(canStart: (pointer: Phaser.Input.Pointer) => boolean) {
+    const thumbSize = 26;
+    const initialVolume = gameSave.settings.gameSounds.volume;
+    const label = this.add.text(0, 0, '', metadataTextStyle).setDepth(pickerControlDepth);
+    const showVolume = (volume: number) => label.setText(`Volume: ${Math.round(volume * 100)}%`);
+    const track = this.rexUI.add.roundRectangle(0, 0, 1, 1, 6).setDepth(pickerControlDepth);
+    const thumb = this.rexUI.add.roundRectangle(0, 0, thumbSize, thumbSize, thumbSize / 2).setDepth(pickerControlDepth);
+    const slider = this.rexUI.add.slider({
+      orientation: 'x', height: 44, space: { top: 16, bottom: 16 }, track, thumb,
+      input: 'none', value: initialVolume, valuechangeCallback: showVolume,
+    }).setName('Game sounds volume').setDepth(pickerControlDepth);
+    showVolume(initialVolume);
+    styleWithTheme(slider, (colors) => {
+      label.setColor(colors.mutedText);
+      track.setFillStyle(colors.scrollbarTrack);
+      thumb.setFillStyle(colors.primaryButton);
+    });
+
+    const moveThumb = (pointer: Phaser.Input.Pointer) => {
+      const { x } = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      const { left, width } = slider.getBounds();
+      const volume = (x - left - thumbSize / 2) / Math.max(1, width - thumbSize);
+      slider.setValue(Math.round(volume * 100) / 100);
+    };
+    let activePointer: Phaser.Input.Pointer | undefined;
+    slider.setInteractive({ draggable: true, cursor: 'ew-resize' })
+      .on('pointerdown', (pointer: Phaser.Input.Pointer, _x: number, _y: number, event: Phaser.Types.Input.EventData) => {
+        if (activePointer || (!pointer.wasTouch && pointer.button !== 0) || !canStart(pointer)) return;
+        event.stopPropagation();
+        activePointer = pointer;
+        moveThumb(pointer);
+      })
+      .on('drag', (pointer: Phaser.Input.Pointer) => {
+        if (pointer === activePointer) moveThumb(pointer);
+      })
+      .on('dragend', (pointer: Phaser.Input.Pointer) => {
+        if (pointer !== activePointer) return;
+        activePointer = undefined;
+        const gameSounds = gameSave.settings.gameSounds;
+        if (pointer.wasCanceled) slider.setValue(gameSounds.volume);
+        else if (slider.value !== gameSounds.volume) {
+          gameSave.updateSettings({ gameSounds: { ...gameSounds, volume: slider.value } });
+        }
+      });
+    return this.rexUI.add.sizer({ orientation: 'y' }).add(label, { align: 'left' }).add(slider, { expand: true });
   }
 }

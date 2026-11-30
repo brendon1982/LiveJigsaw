@@ -8,6 +8,7 @@ import { PlayPuzzleScene } from './ui/play/PlayPuzzleScene';
 import { SelectPuzzleScene } from './ui/browse/SelectPuzzleScene';
 import { SettingsScene } from './ui/settings/SettingsScene';
 import { onThemeChange, palette } from './ui/components/theme';
+import { setDesktopClosingTheme } from './ui/desktop/desktopClosing';
 
 const gameRoot = document.querySelector<HTMLElement>('#game')!;
 const startupLoading = document.getElementById('startup-loading');
@@ -38,7 +39,9 @@ function dismissStartupLoading() {
 }
 
 if (startupLoading) game.events.on(Phaser.Core.Events.POST_RENDER, dismissStartupLoading);
+if (window.desktopGame) setDesktopClosingTheme(palette);
 
 game.events.once(Phaser.Core.Events.DESTROY, onThemeChange((colors) => {
   game.config.backgroundColor.setFromRGB(Phaser.Display.Color.IntegerToRGB(colors.background));
+  if (window.desktopGame) setDesktopClosingTheme(colors);
 }));

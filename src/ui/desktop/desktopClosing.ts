@@ -1,3 +1,5 @@
+import type { palette } from '../components/theme';
+
 declare global {
   interface Window {
     desktopGame?: {
@@ -5,6 +7,16 @@ declare global {
       onClosing(callback: () => void): void;
     };
   }
+}
+
+export function setDesktopClosingTheme({ modalBackdrop, surface, border, text }: typeof palette) {
+  const { style } = document.documentElement;
+  const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+  const backdropChannels = [modalBackdrop >> 16, (modalBackdrop >> 8) & 255, modalBackdrop & 255];
+  style.setProperty('--desktop-closing-backdrop', `rgb(${backdropChannels.join(' ')} / 65%)`);
+  style.setProperty('--desktop-closing-surface', hex(surface));
+  style.setProperty('--desktop-closing-border', hex(border));
+  style.setProperty('--desktop-closing-text', text);
 }
 
 export function showDesktopClosing() {

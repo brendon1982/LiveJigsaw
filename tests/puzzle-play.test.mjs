@@ -3867,6 +3867,7 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   const puzzle = createPuzzle(compactSize, 'none', 233, 'none', true);
   const chain = ['piece-0-0', 'piece-0-1', 'piece-0-2', 'piece-0-3'];
   const [left, bridge, inner, end] = chain;
+  const joinSounds = chain.slice(1).map(() => ({ key: 'piece-joined', started: true }));
   const cover = 'piece-1-3';
   const clickAt = ({ x, y }, button = 'left') => page.mouse.click(x, y, { button });
   const tapAt = ({ x, y }) => page.touchscreen.tap(x, y);
@@ -3892,6 +3893,8 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
     for (let turns = puzzle.orientationOf(id); turns % 4; turns++) await tapAt(entry);
     await clickAt(entry, 'right');
     await clickAt(initial.boardPoint(38 + 128 * column, 144));
+    assert.deepEqual(await puzzleSoundCalls(), joinSounds.slice(0, column),
+      'Parking is silent; each join to a parked piece or group plays one cue');
   }
   const joined = await layout();
   assert.deepEqual(joined.parked.map(({ id }) => id), chain);
@@ -3963,7 +3966,7 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   assert.ok(pinched.board.zoom > joined.board.zoom);
   assert.equal(pinched.breakButton.armed, true, 'Pinching while pressing a member keeps break mode armed');
   assert.deepEqual(pinched.parked, joined.parked, 'Pinch handoff does not detach or move a piece');
-  assert.deepEqual(await puzzleSoundCalls(), [], 'Parking, joining and unsuccessful breaks are silent');
+  assert.deepEqual(await puzzleSoundCalls(), joinSounds, 'Parking and unsuccessful breaks play no extra cues');
 
   const pinchedBridge = screenPiece(pinched, bridge);
   await tapAt(pinchedBridge);
@@ -4045,8 +4048,10 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   assert.equal(placed.breakButton.visible, false);
   assert.deepEqual((await readSave(page)).progress.Windmill.placedPieceIds, [inner, end]);
   assert.deepEqual(await puzzleSoundCalls(), [
+    ...joinSounds,
     { key: 'piece-detached', started: true },
     { key: 'piece-detached', started: true },
+    { key: 'piece-joined', started: true },
     { key: 'piece-placed', started: true },
   ], 'Each successful action plays its cue once');
   assert.deepEqual(errors, []);

@@ -20,6 +20,7 @@ import { openSettings } from '../settings/SettingsScene';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
 import piecePlacedAudio from './assets/piece-placed.mp3?no-inline';
 import pieceDetachedAudio from './assets/piece-detached.mp3?no-inline';
+import pieceJoinedAudio from './assets/piece-joined.mp3?no-inline';
 
 export type PuzzleSelection = {
   source: PuzzleSource;
@@ -33,6 +34,7 @@ const completionPreviewDuration = 1400;
 const puzzleSounds = {
   'piece-placed': piecePlacedAudio,
   'piece-detached': pieceDetachedAudio,
+  'piece-joined': pieceJoinedAudio,
 };
 
 export class PlayPuzzleScene extends Phaser.Scene {
@@ -158,6 +160,10 @@ export class PlayPuzzleScene extends Phaser.Scene {
       this.playSound('piece-detached');
       saveProgress();
     };
+    const onJoin = () => {
+      this.playSound('piece-joined');
+      saveProgress();
+    };
     updateProgress();
     capture.start(() => {
       loading?.destroy();
@@ -168,7 +174,8 @@ export class PlayPuzzleScene extends Phaser.Scene {
         fractions: trayFractions,
         onResize: (fractions) => gameSave.updateSettings({ trayFractions: fractions }),
       }, {
-        onPlacement, onBreakOff, onWorkspaceChange: saveProgress, placementEffect: () => gameSave.settings.piecePlacementEffect,
+        onPlacement, onBreakOff, onJoin, onWorkspaceChange: saveProgress,
+        placementEffect: () => gameSave.settings.piecePlacementEffect,
       }, allowLoosePiecesOnBoard, workspace);
     }, () => loading?.fail());
 

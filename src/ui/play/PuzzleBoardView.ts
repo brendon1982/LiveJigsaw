@@ -47,6 +47,7 @@ type TraySettings = {
 type PuzzleActions = {
   onPlacement: () => void;
   onBreakOff: () => void;
+  onJoin: () => void;
   onWorkspaceChange: () => void;
   placementEffect: () => PiecePlacementEffect;
 };
@@ -838,7 +839,8 @@ export class PuzzleBoardView {
       this.placementEffects.play(effect, pieces, this.play.puzzle.joinedSeams(entry.piece).length > 0);
     } else if (result.kind === 'parked' || result.kind === 'joined') {
       this.reconcileWorkspace();
-      this.actions.onWorkspaceChange();
+      if (result.kind === 'joined') this.actions.onJoin();
+      else this.actions.onWorkspaceChange();
     } else if (result.kind === 'returned') {
       if (gesture.source === 'board') {
         this.reconcileWorkspace();

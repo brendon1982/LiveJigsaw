@@ -2551,6 +2551,68 @@ scenario('the 420-piece Square tray renders cutouts without opposite-edge bleed'
   assert.deepEqual(errors, []);
 });
 
+scenario('completion sparkles use the fitted 40-piece size on a 420-piece board', async (t) => {
+  const { page, waitForText, errors, clickDialog } = await openCompactPuzzle(t, {
+    viewport: { width: 1320, height: 780 },
+  }, currentSizesPuzzlePath);
+  const size = puzzleSizePresets.at(-1)['horizontal-long'];
+  const setup = { size, seed: 233, connectorStyle: 'none', animationSpeed: 'Fast', challengeMode: 'none', pieceRotation: false };
+  const pieceId = 'piece-0-0';
+  const placedPieceIds = createPuzzle(size, setup.connectorStyle, setup.seed).pieces
+    .map(({ id }) => id).filter((id) => id !== pieceId);
+  await page.evaluate((save) => localStorage.setItem('live-jigsaw.save', JSON.stringify(save)), {
+    version: saveVersion, settings: { piecePlacementEffect: 'Spark Burst' },
+    progress: { Windmill: { setup, placedPieceIds, trayOrientations: {}, parkedGroups: [] } },
+  });
+  await page.reload();
+  await waitForText('Windmill');
+  await page.mouse.click(340, 180);
+  await waitForText('Resume');
+  await clickDialog(100, resumeActionY);
+  await waitForText('419 of 420 placed');
+  const layout = await playLayout(page);
+  await page.evaluate(() => {
+    const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
+    const camera = scene.cameras.getCamera('Puzzle board');
+    const graphics = scene.add.graphics;
+    window.screenSparkRadii = [];
+    scene.add.graphics = function (...args) {
+      const art = graphics.apply(this, args);
+      const fillCircle = art.fillCircle;
+      art.fillCircle = function (x, y, radius, ...rest) {
+        if (this.name === 'Placement spark burst') {
+          window.screenSparkRadii.push(radius * camera.zoom);
+          this.fillCircle = fillCircle;
+        }
+        return fillCircle.call(this, x, y, radius, ...rest);
+      };
+      return art;
+    };
+  });
+
+  const piece = layout.tray.find(({ id }) => id === pieceId);
+  const target = pieceTarget(layout, pieceId, size);
+  await page.mouse.move(piece.x, piece.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 8 });
+  await page.mouse.up();
+  await waitForText('420 of 420 placed');
+  await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
+
+  const radii = await page.evaluate(() => window.screenSparkRadii);
+  const { board } = await playLayout(page);
+  const reference = puzzleSizePresets[0]['horizontal-long'];
+  const referenceZoom = Math.min(1, board.width / reference.width, board.height / reference.height);
+  const referenceRadius = Math.min(reference.width / reference.columns, reference.height / reference.rows) * 0.065 * referenceZoom;
+  const placementRadius = Math.min(size.width / size.columns, size.height / size.rows) * 0.065 * layout.board.zoom;
+  const matchesSize = (samples, radius) => samples.every((sample) => sample >= 0.65 * radius && sample <= 1.15 * radius);
+  assert.equal(radii.length, 24 + 420 * 2 + 72, 'Spark counts stay the same for placement, waves, and border');
+  assert.ok(matchesSize(radii.slice(0, 24), placementRadius), 'The final placement keeps its normal spark size');
+  assert.ok(matchesSize(radii.slice(24, -72), referenceRadius), 'The waves use the fitted 40-piece spark size');
+  assert.ok(matchesSize(radii.slice(-72), referenceRadius), 'The border uses the same spark size as the waves');
+  assert.deepEqual(errors, []);
+});
+
 scenario('a rectangular 300-piece puzzle opens by touch in portrait and remembers its shape', async (t) => {
   const { page, waitForText, errors, playSelection } = await openPuzzle(t, {
     viewport: { width: 680, height: 800 }, hasTouch: true,

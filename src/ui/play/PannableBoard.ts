@@ -220,7 +220,7 @@ export class PannableBoard {
     const startingCenter = this.centeredOffset(startZoom);
     const panX = this.offset.x - startingCenter.x;
     const panY = this.offset.y - startingCenter.y;
-    const zoomToFit = this.zoomToFit(workspace);
+    const zoomToFit = this.fitZoomFor(this.size, workspace);
     return (bounds: Phaser.Geom.Rectangle, progress: number) => {
       this.setViewport(bounds);
       const zoom = Phaser.Math.Linear(startZoom, zoomToFit, progress);
@@ -255,15 +255,15 @@ export class PannableBoard {
   }
 
   private get fitZoom(): number {
-    return this.zoomToFit(this.viewport);
+    return this.fitZoomFor(this.size);
   }
 
   private get minimumZoom(): number {
     return Math.min(0.5, this.fitZoom);
   }
 
-  private zoomToFit({ width, height }: Size): number {
-    return Math.min(1, width / this.size.width, height / this.size.height);
+  fitZoomFor(size: Size, viewport: Size = this.viewport): number {
+    return Math.min(1, viewport.width / size.width, viewport.height / size.height);
   }
 
   private setViewport(bounds: Phaser.Geom.Rectangle) {

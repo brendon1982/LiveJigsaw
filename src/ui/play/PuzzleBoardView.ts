@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Bounds, Point } from '../../domain/geometry';
 import type { PuzzlePlay } from '../../domain/PuzzlePlay';
+import type { PuzzleSize } from '../../domain/puzzleSizes';
 import type { PiecePlacementEffect, TrayFractions, TrayPosition } from '../../persistence/GameSave';
 import type { LivePuzzleCapture } from '../../rendering/LivePuzzleCapture';
 import { PieceMaskAtlas } from '../../rendering/PieceMaskAtlas';
@@ -9,7 +10,7 @@ import { drawEffectImage, effectImageResolution, traceEffectPath } from './effec
 import { makeHoverTooltip } from '../components/hoverTooltip';
 import { PannableBoard } from './PannableBoard';
 import { PieceTray } from './PieceTray';
-import { PlacementEffects } from './PlacementEffects';
+import { PlacementEffects, sparkSizeMultiplierFor } from './PlacementEffects';
 import { resolveTraySide, trayScrollAxis, type TraySide } from './playLayout';
 import { headerControlGap } from '../components/puzzleHeader';
 import { PuzzlePanels } from './PuzzlePanels';
@@ -344,12 +345,15 @@ export class PuzzleBoardView {
     this.actions.onPlacement();
   }
 
-  showCompletion(onRevealComplete: () => void, onCelebrationComplete: () => void) {
+  showCompletion(onRevealComplete: () => void, onCelebrationComplete: () => void, sparkReference?: PuzzleSize) {
     this.completionStage = 'revealing';
     this.onRevealComplete = () => {
       onRevealComplete();
       const { pieces, board } = this.play.puzzle;
-      this.placementEffects.playCelebration(this.actions.placementEffect(), pieces, board.size, onCelebrationComplete);
+      const effect = this.actions.placementEffect();
+      const sparkSizeMultiplier = effect === 'Spark Burst' && sparkReference
+        ? this.celebrationSparkSize(sparkReference) : 1;
+      this.placementEffects.playCelebration(effect, pieces, board.size, onCelebrationComplete, sparkSizeMultiplier);
     };
     this.updateToolButtons();
     this.updateZoomButtons();
@@ -375,6 +379,13 @@ export class PuzzleBoardView {
         this.resize();
       },
     });
+  }
+
+  private celebrationSparkSize(reference: PuzzleSize) {
+    const { width, height } = this.play.puzzle.board.cellSize;
+    const pieceSize = Math.min(width, height);
+    const referencePieceSize = Math.min(reference.width / reference.columns, reference.height / reference.rows);
+    return sparkSizeMultiplierFor(pieceSize, this.board.zoom, referencePieceSize, this.board.fitZoomFor(reference));
   }
 
   private finishReveal() {

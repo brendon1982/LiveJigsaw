@@ -9,6 +9,18 @@ const sparkColors = [0xffc052, 0xff6898, 0x72f8ff, 0xfff4ac];
 const celebrationWaveCount = 8;
 const celebrationWaveInterval = 100;
 
+type SparkBurstOptions = { count?: number; sizeMultiplier?: number; onComplete?: () => void };
+
+function baseSparkRadius(pieceSize: number) {
+  return Math.max(3, pieceSize * 0.065);
+}
+
+export function sparkSizeMultiplierFor(pieceSize: number, zoom: number, referencePieceSize: number, referenceZoom: number) {
+  const screenRadius = baseSparkRadius(pieceSize) * zoom;
+  const referenceScreenRadius = baseSparkRadius(referencePieceSize) * referenceZoom;
+  return referenceScreenRadius / screenRadius;
+}
+
 function drawSpark(art: Phaser.GameObjects.Graphics, size: number, color: number) {
   art.fillStyle(color, 0.28).fillCircle(0, 0, size);
   art.fillStyle(color, 1).beginPath();
@@ -89,23 +101,26 @@ export class PlacementEffects {
     else this.playNeonRipple(outlines, pieceSize);
   }
 
-  playCelebration(effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], size: Size, onComplete: () => void) {
+  playCelebration(
+    effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], size: Size, onComplete: () => void, sparkSizeMultiplier: number,
+  ) {
     const { width, height } = size;
     const frame = new Bounds(0, 0, width, height);
     const cell = pieces[0].cell.bounds;
     const pieceSize = Math.min(cell.width, cell.height);
     const waves = celebrationWaves(pieces, frame.center);
     const sparksPerPiece = Phaser.Math.Clamp(Math.floor(240 / pieces.length), 2, 24);
+    const waveSparks = { count: sparksPerPiece, sizeMultiplier: sparkSizeMultiplier };
     let remaining = waves.filter((wave) => wave.length > 0).length;
     const finishWave = () => {
       remaining -= 1;
-      if (remaining === 0) this.playArtworkBorder(effect, frame, pieceSize, onComplete);
+      if (remaining === 0) this.playArtworkBorder(effect, frame, pieceSize, sparkSizeMultiplier, onComplete);
     };
     for (const [index, wave] of waves.entries()) {
       if (wave.length === 0) continue;
       const timer = this.scene.time.delayedCall(index * celebrationWaveInterval, () => {
         this.waveTimers.delete(timer);
-        this.playCelebrationWave(effect, wave, pieceSize, sparksPerPiece, finishWave);
+        this.playCelebrationWave(effect, wave, pieceSize, waveSparks, finishWave);
       });
       this.waveTimers.add(timer);
     }
@@ -121,10 +136,9 @@ export class PlacementEffects {
     this.active.clear();
   }
 
-
   private playCelebrationWave(
-    effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], pieceSize: number, sparksPerPiece: number,
-    onComplete: () => void,
+    effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], pieceSize: number,
+    sparks: Omit<SparkBurstOptions, 'onComplete'>, onComplete: () => void,
   ) {
     if (effect === 'Neon Ripple') {
       this.playNeonRipple(pieces.map(({ outline }) => outline.points), pieceSize, onComplete);
@@ -136,20 +150,23 @@ export class PlacementEffects {
       remaining -= 1;
       if (remaining === 0) onComplete();
     };
+    const pieceSparks = { ...sparks, onComplete: finishPiece };
     for (const { target, outline } of pieces) {
       if (effect === 'Classic') this.playSettle(outline, target, finishPiece);
-      else this.playSparkBurst([outline.points], pieceSize, sparksPerPiece, finishPiece);
+      else this.playSparkBurst([outline.points], pieceSize, pieceSparks);
     }
   }
 
-  private playArtworkBorder(effect: PiecePlacementEffect, frame: Bounds, pieceSize: number, onComplete: () => void) {
+  private playArtworkBorder(
+    effect: PiecePlacementEffect, frame: Bounds, pieceSize: number, sparkSizeMultiplier: number, onComplete: () => void,
+  ) {
     const { width, height } = frame;
     const points = [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
     if (effect === 'Classic') {
       const expansion = 1 + 0.12 * pieceSize / Math.max(width, height);
       this.playSettle({ frame, points }, frame.center, onComplete, expansion, 1);
     } else if (effect === 'Spark Burst') {
-      this.playSparkBurst([points], pieceSize, 72, onComplete);
+      this.playSparkBurst([points], pieceSize, { count: 72, sizeMultiplier: sparkSizeMultiplier, onComplete });
     } else {
       this.playNeonRipple([points], pieceSize, onComplete);
     }
@@ -181,7 +198,7 @@ export class PlacementEffects {
 
   private playSparkBurst(
     outlines: readonly (readonly Point[])[], pieceSize: number,
-    sparkCount = Math.min(72, 24 * outlines.length), onComplete?: () => void,
+    { count = Math.min(72, 24 * outlines.length), sizeMultiplier = 1, onComplete }: SparkBurstOptions = {},
   ) {
     const segments = outlines.flatMap(cutSegments).filter(({ length }) => length > 0);
     if (segments.length === 0) {
@@ -189,25 +206,27 @@ export class PlacementEffects {
       return;
     }
     const perimeter = segments.reduce((sum, { length }) => sum + length, 0);
+    const sparkRadius = baseSparkRadius(pieceSize) * sizeMultiplier;
+    const sparkReach = Math.max(12, pieceSize * 0.28);
     let segmentIndex = 0;
     let segmentStart = 0;
-    for (let index = 0; index < sparkCount; index += 1) {
+    for (let index = 0; index < count; index += 1) {
       // Jitter the position within each slice of the perimeter so the sparks don't all cluster.
-      const distance = perimeter * (index + Math.random()) / sparkCount;
+      const distance = perimeter * (index + Math.random()) / count;
       while (segmentIndex < segments.length - 1 && distance >= segmentStart + segments[segmentIndex].length) {
         segmentStart += segments[segmentIndex].length;
         segmentIndex += 1;
       }
       const { start, dx, dy, length, outward } = segments[segmentIndex];
       const along = (distance - segmentStart) / length;
-      this.playSpark({ x: start.x + dx * along, y: start.y + dy * along }, outward, pieceSize,
-        sparkColors[index % sparkColors.length], index === sparkCount - 1 ? onComplete : undefined);
+      this.playSpark({ x: start.x + dx * along, y: start.y + dy * along }, outward, sparkRadius, sparkReach,
+        sparkColors[index % sparkColors.length], index === count - 1 ? onComplete : undefined);
     }
   }
 
-  private playSpark(origin: Point, outward: Point, pieceSize: number, color: number, onComplete?: () => void) {
-    const size = Math.max(3, pieceSize * 0.065) * (0.65 + Math.random() * 0.5);
-    const reach = Math.max(12, pieceSize * 0.28) * (0.5 + Math.random());
+  private playSpark(origin: Point, outward: Point, sparkRadius: number, sparkReach: number, color: number, onComplete?: () => void) {
+    const size = sparkRadius * (0.65 + Math.random() * 0.5);
+    const reach = sparkReach * (0.5 + Math.random());
     const rotation = Math.random() * 2 * Math.PI;
     const spin = (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 2);
     const spark = this.scene.add.graphics(origin).setName('Placement spark burst').setRotation(rotation);

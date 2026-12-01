@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getPieceCount, pieceShapes, puzzleSizePresets } from '../../src/domain/puzzleSizes.ts';
 import { maximumPuzzlePieceCount, staticPuzzleSizes } from '../../src/domain/staticPuzzleSizes.ts';
-import { hasPuzzleSizeChoice, puzzleSizeChoices } from '../../src/puzzles/puzzleSizeChoices.ts';
+import { hasPuzzleSizeChoice, puzzleSizeChoices, puzzleSizeForSameShape } from '../../src/puzzles/puzzleSizeChoices.ts';
 
 test('picker availability agrees with setup choices for playable and unplayable sources', () => {
   for (const [motion, width, height, playable] of [
@@ -75,4 +75,19 @@ test('animated sources use only the original fixed viewports and exact counts', 
   assert.deepEqual(choices.map(({ preset }) => preset), puzzleSizePresets);
   assert.ok(choices.every(({ targetCount, preset }) => Object.values(preset).every((size) => getPieceCount(size) === targetCount)));
   assert.deepEqual(puzzleSizeChoices({ motion: 'Animated', maxViewport: { width: 400, height: 100 } }), []);
+});
+
+test('a static reference cut uses the same piece shape and the requested target count', () => {
+  const source = { motion: 'Static', maxViewport: { width: 1200, height: 1897 } };
+  const choices = puzzleSizeChoices(source);
+  const current = choices.at(-1).preset['horizontal-long'];
+  const reference = choices[0].preset['horizontal-long'];
+  assert.deepEqual(puzzleSizeForSameShape(source, current, 40), reference);
+});
+
+test('a legacy cut uses the closest reference shape, if the artwork offers the target count', () => {
+  const legacy = { width: 512, height: 288, columns: 4, rows: 2, snapTolerance: 28 };
+  const source = { motion: 'Animated', maxViewport: { width: 1920, height: 1020 } };
+  assert.deepEqual(puzzleSizeForSameShape(source, legacy, 40), puzzleSizePresets[0]['vertical-short']);
+  assert.equal(puzzleSizeForSameShape({ ...source, maxViewport: legacy }, legacy, 40), undefined);
 });

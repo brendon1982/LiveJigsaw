@@ -7,6 +7,7 @@ import { gameSave } from '../../persistence';
 import type { PuzzleSetup } from '../../persistence/GameSave';
 import { LivePuzzleCapture } from '../../rendering/LivePuzzleCapture';
 import type { PuzzleSource } from '../../puzzles/PuzzleSource';
+import { puzzleSizeForSameShape } from '../../puzzles/puzzleSizeChoices';
 import { addPressFeedback } from '../components/button';
 import { openPlayInfo, showChallengeRules } from './PlayInfoScene';
 import { playWorkspace } from './playLayout';
@@ -38,6 +39,7 @@ export type PuzzleSelection = {
 // Target base-cell area in screen pixels squared, matching the previous short rectangles.
 const trayPieceArea = 76.8 * 96;
 const celebrationMusicFadeDuration = 350;
+const celebrationSparkReferenceCount = 40;
 const puzzleSounds = {
   'piece-pickup': piecePickupAudio,
   'piece-drop': pieceDropAudio,
@@ -200,6 +202,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
         board?.showCompletion(
           startCelebrationCue,
           () => backButton.setData('primary', true),
+          puzzleSizeForSameShape(source, size, celebrationSparkReferenceCount),
         );
       } else {
         saveProgress();

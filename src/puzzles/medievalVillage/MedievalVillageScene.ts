@@ -82,7 +82,7 @@ export class MedievalVillageScene extends Phaser.Scene {
       const frame = atlas.get(frameName(kind, id));
       return { width: frame.realWidth, height: frame.realHeight };
     };
-    const { columns, origin, ground, props, footpaths, mills, walks } = generateVillage(
+    const { columns, origin, ground, props, mills, walks } = generateVillage(
       { width, height }, seed, sizeOf('Structure'), sizeOf('Environment'),
     );
     const sprite = (x: number, y: number, kind: string, frame: number, scale: number) =>
@@ -99,16 +99,6 @@ export class MedievalVillageScene extends Phaser.Scene {
         village.add(sprite(roadX, roadY, 'Tile', road.frame, tileScale).setOrigin(0));
       }
     });
-    if (footpaths.length) {
-      const trails = this.add.graphics().setName('Village footpaths').lineStyle(4, 0xc59e6a);
-      for (const { from, to, continuous } of footpaths) {
-        const inset = continuous ? 0 : 0.16;
-        const startX = Phaser.Math.Linear(from.x, to.x, inset);
-        const startY = Phaser.Math.Linear(from.y, to.y, inset);
-        trails.lineBetween(startX, startY, to.x, to.y);
-      }
-      village.add(trails);
-    }
     const scenery = this.add.container();
     village.add(scenery);
     for (const { x, y, kind, frames, scale } of props) {

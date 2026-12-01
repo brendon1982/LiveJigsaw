@@ -29,7 +29,8 @@ export function planWalk(
   let duration = 0;
   villager.stops.forEach((stop, index) => {
     const next = villager.stops[(index + 1) % villager.stops.length];
-    const path = walkingLane(route(stop, next), villager.lane);
+    const leg = route(stop, next);
+    const path = villager.lane ? walkingLane(leg, villager.lane) : leg;
     for (let i = 1; i < path.length; i += 1) {
       const from = path[i - 1];
       const to = path[i];

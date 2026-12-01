@@ -24,24 +24,29 @@ test('a village seed reproduces the developed terrain and walks', () => {
   assert.deepEqual(layout(1_011_889, fullHD), layout(1_011_889, fullHD));
 });
 
-test('farm and market workers pause at their workplaces and make continuous local rounds', () => {
+test('farm and market workers make continuous rounds off the road network', () => {
   for (const viewport of [villageSize, { width: 1920, height: 1080 }]) {
     for (const seed of [0, 17, 233, 1_011_889, 0xffffffff]) {
-      const { columns, origin, ground, footpaths, walks, mills: [mill] } = layout(seed, viewport);
+      const { columns, origin, ground, walks, mills: [mill] } = layout(seed, viewport);
       const cellId = ({ x, y }) => Math.floor((y - origin.y) / cellSize) * columns + Math.floor((x - origin.x) / cellSize);
       const farmer = walks.find(({ workplace }) => workplace === 'farm');
       const merchant = walks.find(({ workplace }) => workplace === 'market');
       assert.ok(farmer && merchant);
       assert.ok(walks.some(({ workplace }) => !workplace), 'General road traffic remains');
-      const farmStops = farmer.steps.filter(({ moving }) => !moving).map(({ to }) => cellId(to));
-      const millApproach = footpaths.find(({ to }) => cellId(to) === farmStops.at(-1));
-      assert.ok(millApproach, 'Stops on a footpath');
+      const [nearCrops, farCrops, millApproach] = farmer.steps.filter(({ moving }) => !moving).map(({ to }) => to);
       const blade = structures.get(mill.blades);
-      const reach = mill.hub + Math.hypot(blade.width + 2 * bladePadding, blade.height + 2 * bladePadding) * mill.bladeScale / 2;
-      assert.ok(Math.hypot(millApproach.to.x - mill.x, millApproach.to.y - mill.y) <= reach, 'Stops at the windmill approach');
-      assert.equal(new Set(farmStops.filter((id) => [55, 56].includes(ground[id].frame))).size, 2);
+      const bladeRadius = Math.hypot(blade.width + 2 * bladePadding, blade.height + 2 * bladePadding) * mill.bladeScale / 2;
+      assert.ok(Math.abs(millApproach.x - mill.x) < bladeRadius + cellSize);
+      assert.ok(Math.abs(millApproach.y - (mill.y - mill.hub)) < bladeRadius + cellSize);
+      assert.ok(Math.hypot(millApproach.x - nearCrops.x, millApproach.y - nearCrops.y) < cellSize,
+        'The mill stop is on the edge of the lot facing the crops');
+      assert.notEqual(cellId(nearCrops), cellId(farCrops));
+      assert.ok([nearCrops, farCrops].every((stop) => [55, 56].includes(ground[cellId(stop)].frame)));
       assert.ok(merchant.steps.some(({ moving, to }) => !moving && [15, 16].includes(ground[cellId(to)].frame)));
       for (const walk of [farmer, merchant]) {
+        assert.ok(walk.steps.some(({ moving, from, to }) => moving && from.x !== to.x && from.y !== to.y
+          && Math.hypot(to.x - from.x, to.y - from.y) > cellSize / 2), 'Workers take diagonal shortcuts');
+        assert.ok(walk.stops.every((id) => roadMask(ground[id]) < 1), 'Work stops are off the road');
         assert.ok(walk.steps.every(({ duration }) => Number.isFinite(duration) && duration > 0));
         for (const [index, step] of walk.steps.entries()) {
           assert.deepEqual(step.to, walk.steps[(index + 1) % walk.steps.length].from);
@@ -50,11 +55,6 @@ test('farm and market workers pause at their workplaces and make continuous loca
         const pose = walkPose({ ...walk, phase: 0 }, rest.start + rest.duration / 2);
         assert.deepEqual({ x: pose.x, y: pose.y, bob: pose.bob }, { ...rest.to, bob: 0 });
       }
-      const farmAccess = new Set(footpaths.flatMap(({ from, to }) => [cellId(from), cellId(to)]));
-      assert.ok(farmer.steps.every(({ from, to }) => [from, to].every((p) => {
-        const id = cellId(p);
-        return roadMask(ground[id]) > 0 || farmAccess.has(id);
-      })));
     }
   }
 });
@@ -110,19 +110,14 @@ test('individual trees form overlapping canopies with separate trunks and leave 
   }
 });
 
-test('the furnished market anchors foot traffic and leaves the farm on the outskirts', () => {
+test('the furnished market anchors the village and leaves the farm on the outskirts', () => {
   const cellId = ({ x, y }) => Math.floor(y / cellSize) * columns + Math.floor(x / cellSize);
   const distance = (a, b) => Math.abs(a % columns - b % columns) + Math.abs(Math.floor(a / columns) - Math.floor(b / columns));
   for (const seed of [0, 17, 233, 1_011_889, 0xffffffff]) {
-    const { ground, props, footpaths, mills: [mill] } = layout(seed);
+    const { ground, props, mills: [mill] } = layout(seed);
     const plaza = ground.findIndex(({ frame }) => frame === 15 || frame === 16);
     assert.ok(plaza >= 0);
     assert.equal(props.filter((prop) => prop.kind === 'Environment' && cellId(prop) === plaza).length, 2);
-    assert.ok(footpaths.some(({ to }) => cellId(to) === plaza));
-    for (const { from, to, continuous } of footpaths) {
-      if (!continuous) assert.ok(roadMask(ground[cellId(from)]) > 0);
-      assert.equal(distance(cellId(from), cellId(to)), 1);
-    }
     const homes = props.filter(({ kind, frames, x, y }) => kind === 'Structure'
       && (x !== mill.x || y !== mill.y) && [9, 16, 17, 18, 19, 20, 21].includes(frames[0]));
     const averageHomeDistance = homes.reduce((sum, home) => sum + distance(cellId(home), plaza), 0) / homes.length;

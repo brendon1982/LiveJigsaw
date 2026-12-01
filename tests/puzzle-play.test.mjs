@@ -3360,10 +3360,10 @@ scenario('the full-HD medieval village shows shared loading and animates after r
     const trees = village.list.find(({ type }) => type === 'Container').list
       .filter(({ frame }) => /^medievalEnvironment_(0[1-3]|21)\.png$/.test(frame?.name)).length;
     const trails = village.getByName('Village footpaths');
-    return { plazaTiles, cropTiles, woodlandTiles, trees, hasTrails: trails?.commandBuffer.length > 0 };
+    return { plazaTiles, cropTiles, woodlandTiles, trees, hasTrails: Boolean(trails) };
   });
   const { trees, ...ground } = landscape;
-  assert.deepEqual(ground, { plazaTiles: 1, cropTiles: 8, woodlandTiles: 0, hasTrails: true });
+  assert.deepEqual(ground, { plazaTiles: 1, cropTiles: 8, woodlandTiles: 0, hasTrails: false });
   assert.ok(trees > 50, 'The scene draws the forest as individual tree images');
   const board = { x: 197, y: 90, width: 1060, height: 660 };
   const before = await page.screenshot({ clip: board });

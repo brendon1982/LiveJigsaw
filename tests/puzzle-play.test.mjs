@@ -3356,10 +3356,15 @@ scenario('the full-HD medieval village shows shared loading and animates after r
     const village = scene.children.list.find(({ type }) => type === 'Container');
     const plazaTiles = village.list.filter(({ frame }) => /^medievalTile_1[56]\.png$/.test(frame?.name)).length;
     const cropTiles = village.list.filter(({ frame }) => /^medievalTile_5[56]\.png$/.test(frame?.name)).length;
+    const woodlandTiles = village.list.filter(({ frame }) => /^medievalTile_4[1-8]\.png$/.test(frame?.name)).length;
+    const trees = village.list.find(({ type }) => type === 'Container').list
+      .filter(({ frame }) => /^medievalEnvironment_(0[1-3]|21)\.png$/.test(frame?.name)).length;
     const trails = village.getByName('Village footpaths');
-    return { plazaTiles, cropTiles, hasTrails: trails?.commandBuffer.length > 0 };
+    return { plazaTiles, cropTiles, woodlandTiles, trees, hasTrails: trails?.commandBuffer.length > 0 };
   });
-  assert.deepEqual(landscape, { plazaTiles: 1, cropTiles: 8, hasTrails: true });
+  const { trees, ...ground } = landscape;
+  assert.deepEqual(ground, { plazaTiles: 1, cropTiles: 8, woodlandTiles: 0, hasTrails: true });
+  assert.ok(trees > 50, 'The scene draws the forest as individual tree images');
   const board = { x: 197, y: 90, width: 1060, height: 660 };
   const before = await page.screenshot({ clip: board });
   await page.evaluate(async () => {

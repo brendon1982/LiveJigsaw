@@ -27,12 +27,16 @@ function roadMask({ frame, road }) {
   return roadFrames.indexOf(road ? road.frame - 5 : frame);
 }
 
-test('woodland edges and meadows scatter varied artwork without crossing reserved ground', () => {
+const treeFrames = [1, 2, 3, 21];
+
+test('individual trees form overlapping canopies with separate trunks and leave reserved ground clear', () => {
   for (const viewport of [villageSize, { width: 1920, height: 1080 }]) {
     const { columns, ground, props, mills } = layout(233, viewport);
     const scenery = props.filter(({ kind, x, y }) => kind === 'Environment'
       && ![15, 16].includes(ground[Math.floor(y / cellSize) * columns + Math.floor(x / cellSize)].frame));
-    assert.ok(scenery.some(({ frames: [frame] }) => [1, 2, 3, 21].includes(frame)));
+    assert.ok(ground.every(({ frame }) => frame < 41 || frame > 48), 'No tiles with baked-in trees');
+    const trees = scenery.filter(({ frames: [frame] }) => treeFrames.includes(frame));
+    assert.ok(new Set(trees.map(({ frames: [frame] }) => frame)).size >= 2);
     assert.ok(scenery.some(({ frames: [frame] }) => [12, 19].includes(frame)));
     assert.ok(new Set(scenery.map(({ x }) => x % cellSize)).size > 10);
     const boundsOf = ({ x, y, frames, scale, kind }) => {
@@ -46,6 +50,16 @@ test('woodland edges and meadows scatter varied artwork without crossing reserve
       const radius = Math.hypot(width + 2 * bladePadding, height + 2 * bladePadding) * bladeScale / 2;
       obstacles.push([x - radius, y - hub - radius, x + radius, y - hub + radius]);
     }
+    let overlappingCanopies = 0;
+    for (const [index, prop] of trees.entries()) {
+      for (const other of trees.slice(0, index)) {
+        assert.ok(Math.hypot(prop.x - other.x, prop.y - other.y) >= 5, 'Tree trunks stay apart');
+        const [l, t, r, b] = boundsOf(other);
+        const [left, top, right, bottom] = boundsOf(prop);
+        if (right > l && left < r && bottom > t && top < b) overlappingCanopies++;
+      }
+    }
+    assert.ok(overlappingCanopies > trees.length / 2, 'Trees cluster instead of standing in isolated tiles');
     for (const prop of scenery) {
       const [left, top, right, bottom] = boundsOf(prop);
       assert.ok(left >= 0 && top >= 0 && right <= columns * cellSize && bottom <= ground.length / columns * cellSize);
@@ -56,7 +70,6 @@ test('woodland edges and meadows scatter varied artwork without crossing reserve
         }
       }
       assert.ok(obstacles.every(([l, t, r, b]) => right <= l || left >= r || bottom <= t || top >= b));
-      obstacles.push([left, top, right, bottom]);
     }
   }
 });
@@ -126,7 +139,8 @@ test('terrain-first villages vary while keeping their farms, roads and walks usa
     assert.equal(fields.length, 4, `Seed ${seed} should have four field tiles`);
     assert.deepEqual(fields, [fields[0], fields[0] + 1, fields[0] + columns, fields[0] + columns + 1]);
     assert.ok(fields.every((id) => !roads.has(id)));
-    assert.ok(ground.some(({ frame }) => frame >= 41 && frame <= 48), `Seed ${seed} should keep woodland`);
+    assert.ok(props.some(({ kind, frames: [frame] }) => kind === 'Environment' && treeFrames.includes(frame)),
+      `Seed ${seed} should keep woodland`);
     farmLocations.add(fields[0]);
 
     for (const direction of checkRoadNetwork(roads, columns, rows)) approachSides.add(direction);
@@ -174,7 +188,7 @@ test('terrain-first villages vary while keeping their farms, roads and walks usa
 
 test('larger villages share a countryside with a market, an expanded farm, hamlets and undeveloped woods', () => {
   const sizes = [{ width: 1024, height: 576 }, { width: 1920, height: 1080 }, { width: 2561, height: 1441 }];
-  const woodlandType = ({ frame }) => frame >= 41 && frame <= 48 ? (frame < 45 ? 'broadleaf' : 'pine') : undefined;
+  let woodedSeams = 0;
   for (const seed of [0, 17, 233, 1_011_889, 0xffffffff]) {
     for (const viewport of sizes) {
       const { columns, origin, ground, props, mills, walks } = layout(seed, viewport);
@@ -209,11 +223,11 @@ test('larger villages share a countryside with a market, an expanded farm, hamle
       const developedDistricts = new Set(buildings.map(({ x, y }) => districtOf(Math.floor(x / cellSize), Math.floor(y / cellSize))));
       assert.ok(developedDistricts.size >= 3, 'Includes a separate hamlet');
       assert.ok(developedDistricts.size < columnBands * rowBands, 'Leaves districts undeveloped');
-      assert.ok(ground.some((tile, id) => {
-        const type = woodlandType(tile);
-        return type && ((columnEdges.slice(0, -1).includes(id % columns + 1) && woodlandType(ground[id + 1]) === type)
-          || (rowEdges.slice(0, -1).includes(Math.floor(id / columns) + 1) && woodlandType(ground[id + columns]) === type));
-      }), `Seed ${seed} should grow woods across district boundaries`);
+      const trees = props.filter(({ kind, frames: [frame] }) => kind === 'Environment' && treeFrames.includes(frame));
+      const districtOfTree = ({ x, y }) => districtOf(Math.floor(x / cellSize), Math.floor(y / cellSize));
+      if (trees.some((tree) => trees.some((other) => tree.frames[0] === other.frames[0]
+        && Math.hypot(tree.x - other.x, tree.y - other.y) < cellSize && districtOfTree(tree) !== districtOfTree(other)))) woodedSeams++;
     }
   }
+  assert.ok(woodedSeams >= sizes.length * 4, 'Woods regularly grow across district boundaries');
 });

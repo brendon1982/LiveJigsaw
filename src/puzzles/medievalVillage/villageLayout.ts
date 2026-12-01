@@ -359,8 +359,7 @@ function distanceFrom({ position }: Lot, cell: Cell) {
   return (Math.abs(position.x - center.x) + Math.abs(position.y - center.y)) / cellSize;
 }
 
-function paintVillage(grid: VillageGrid, woodland: Terrain[], roads: RoadNetwork, fields: Set<number>, plazas: Set<number>, random: Random) {
-  const { cells, neighbors, cellId } = grid;
+function paintVillage({ cells }: VillageGrid, roads: RoadNetwork, fields: Set<number>, plazas: Set<number>, random: Random) {
   const cropOffset = between(random, 0, 1);
   return cells.map((cell, id): GroundTile => {
     const grass = between(random, 57, 58);
@@ -372,25 +371,16 @@ function paintVillage(grid: VillageGrid, woodland: Terrain[], roads: RoadNetwork
     }
     if (fields.has(id)) return { frame: 55 + (cell.column + cropOffset) % 2 };
     if (plazas.has(id)) return { frame: between(random, 15, 16) };
-    const type = woodland[id];
-    if (type !== 'meadow') {
-      const canopy = 4 - neighbors(cell).filter((neighbor) => woodland[cellId(neighbor)] !== type).length;
-      if (canopy >= 3) {
-        const first = (type === 'pine' ? 45 : 41) + (canopy === 4 ? 2 : 0);
-        return { frame: between(random, first, first + 1) };
-      }
-    }
     return { frame: grass };
   });
 }
 
-function scatterScenery(grid: VillageGrid, woodland: Terrain[], ground: GroundTile[], reserved: Set<number>,
+function scatterScenery(grid: VillageGrid, woodland: Terrain[], reserved: Set<number>,
   environmentSize: (frame: number) => Size, random: Random) {
   const { cells, neighbors, cellId } = grid;
   const props: Prop[] = [];
   const footprints = new Map<number, Bounds[]>();
-  const blocked = (id: number) => reserved.has(id) || (ground[id].frame >= 41 && ground[id].frame <= 48);
-  const scatter = (cell: Cell, frames: readonly number[], scale: number) => {
+  const scatter = (cell: Cell, frames: readonly number[], scale: number, tree = false) => {
     const frame = choose(random, frames);
     const { width, height } = environmentSize(frame);
     const position = point(cell, 0.08 + random() * 0.84, 0.18 + random() * 0.78);
@@ -399,12 +389,18 @@ function scatterScenery(grid: VillageGrid, woodland: Terrain[], ground: GroundTi
       left: x - width * scale / 2 - 1, right: x + width * scale / 2 + 1,
       top: y - height * scale - 1, bottom: y + 1,
     };
-    const covered = cellsUnder(grid, bounds);
-    if (!covered || covered.some((id) => blocked(id) || footprints.get(id)?.some((other) =>
-      bounds.left < other.right && bounds.right > other.left && bounds.top < other.bottom && bounds.bottom > other.top))) return;
+    const visibleCells = cellsUnder(grid, bounds);
+    if (!visibleCells || visibleCells.some((id) => reserved.has(id))) return;
+
+    // Space trees by their base so their canopies can overlap without crowding the trunks.
+    const trunkRadius = Math.max(2.5, width * scale * 0.2);
+    const footprint = tree ? { left: x - trunkRadius, right: x + trunkRadius, top: y - trunkRadius, bottom: y + trunkRadius } : bounds;
+    const covered = cellsUnder(grid, footprint);
+    if (!covered || covered.some((id) => reserved.has(id) || footprints.get(id)?.some((other) =>
+      footprint.left < other.right && footprint.right > other.left && footprint.top < other.bottom && footprint.bottom > other.top))) return;
     for (const id of covered) {
       if (!footprints.has(id)) footprints.set(id, []);
-      footprints.get(id)!.push(bounds);
+      footprints.get(id)!.push(footprint);
     }
     props.push({ ...position, kind: 'Environment', frames: [frame], scale });
   };
@@ -413,14 +409,17 @@ function scatterScenery(grid: VillageGrid, woodland: Terrain[], ground: GroundTi
   for (const cell of cells) {
     const id = cellId(cell);
     const type = woodland[id];
-    if (blocked(id) || type === 'meadow') continue;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      scatter(cell, type === 'pine' ? [2, 3] : [1, 21], 0.19 + random() * 0.13);
+    if (reserved.has(id) || type === 'meadow') continue;
+    const woodedNeighbors = neighbors(cell).filter((neighbor) => woodland[cellId(neighbor)] === type).length;
+    if (random() < 0.12) continue;
+    const frames = type === 'pine' ? [2, 3] : [1, 21];
+    for (let attempt = 0; attempt < 2 + woodedNeighbors; attempt += 1) {
+      scatter(cell, frames, 0.20 + woodedNeighbors * 0.018 + random() * 0.15, true);
     }
   }
   for (const cell of cells) {
     const id = cellId(cell);
-    if (blocked(id)) continue;
+    if (reserved.has(id)) continue;
     const woodlandEdge = woodland[id] !== 'meadow' || neighbors(cell).some((neighbor) => woodland[cellId(neighbor)] !== 'meadow');
     if (random() >= (woodlandEdge ? 0.68 : 0.24)) continue;
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -601,8 +600,8 @@ export function generateVillage(viewport: Size, seed: number, structureSize: (fr
       steps: walk.steps.map((step) => ({ ...step, from: translate(step.from), to: translate(step.to) })),
     });
   }
-  const ground = paintVillage(grid, woodland, roads, fields, plazas, seededRandom((seed ^ 0x7f4a7c15) >>> 0));
-  for (const prop of scatterScenery(grid, woodland, ground, reserved, environmentSize, seededRandom((seed ^ 0x2b992ddf) >>> 0))) {
+  const ground = paintVillage(grid, roads, fields, plazas, seededRandom((seed ^ 0x7f4a7c15) >>> 0));
+  for (const prop of scatterScenery(grid, woodland, reserved, environmentSize, seededRandom((seed ^ 0x2b992ddf) >>> 0))) {
     props.push({ ...prop, x: prop.x + origin.x, y: prop.y + origin.y });
   }
   return { columns, origin, ground, props, footpaths, mills, walks };

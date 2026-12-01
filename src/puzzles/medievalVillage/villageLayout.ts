@@ -1,7 +1,7 @@
 import type { Size } from '../../domain/geometry.ts';
 import { seededRandom } from '../../domain/seededRandom.ts';
 import { findRoute } from '../procgen/findRoute.ts';
-import { planWalk, type VillagePoint, type Villager } from './villageWalks.ts';
+import { planWalk, type VillagePoint, type Villager, type Workplace } from './villageWalks.ts';
 
 export const cellSize = 32;
 export const bladePadding = 2;
@@ -55,7 +55,8 @@ type Bounds = { left: number; right: number; top: number; bottom: number };
 type Lot = { entrance: number; frontage: Cell; position: VillagePoint; cells: number[] };
 type RoadNetwork = Map<number, number>;
 type BladeReach = { hub: number; radius: number };
-type Footpath = { from: VillagePoint; to: VillagePoint };
+type Footpath = { from: VillagePoint; to: VillagePoint; continuous?: boolean };
+type WorkRound = { workplace: Workplace; path: number[]; stops: number[] };
 type DistrictRole = 'village' | 'market' | 'farm' | 'hamlet' | 'woodland';
 type Mill = VillagePoint & { hub: number; blades: number; bladeScale: number };
 
@@ -228,6 +229,7 @@ function developVillage(grid: VillageGrid, roads: RoadNetwork, terrain: Terrain[
   const props: Prop[] = [];
   const footpaths: Footpath[] = [];
   const destinations = new Set<number>();
+  const workRounds: WorkRound[] = [];
   const free = (id: number) => !roads.has(id) && !developed.has(id);
   const clearingCost = (ids: number[]) => ids.filter((id) => terrain[id] !== 'meadow').length;
 
@@ -281,6 +283,12 @@ function developVillage(grid: VillageGrid, roads: RoadNetwork, terrain: Terrain[
     developed.add(square.yard);
     const market = cellAt(square.yard);
     footpaths.push({ from: point(square.access), to: point(market) });
+    const stallFrontage = cellId(square.lot.frontage);
+    workRounds.push({
+      workplace: 'market',
+      path: [stallFrontage, ...followRoad(grid, square.lot.entrance, cellId(square.access), roads), square.yard],
+      stops: [stallFrontage, square.yard],
+    });
     const approachColumn = square.access.column - market.column;
     const approachRow = square.access.row - market.row;
     for (const side of [-1, 1]) {
@@ -313,11 +321,28 @@ function developVillage(grid: VillageGrid, roads: RoadNetwork, terrain: Terrain[
       return separation + random() * 2 - clearingCost(lot.cells) * 0.65 - clearingCost(plot) * 1.2 - preference * 1.4;
     });
     if (!farm) return;
+    const millLot = new Set(farm.lot.cells);
+    const access = fieldAccess(grid, farm.plot, roads, (id) => free(id) && !millLot.has(id));
+    if (!access) return;
+
     build(farm.lot, farm.building);
     for (const id of farm.plot) {
       fields.add(id);
       developed.add(id);
     }
+    const [fieldEntry, fieldWork] = access.slice(-2);
+    for (let index = 1; index < access.length; index += 1) {
+      const from = access[index - 1];
+      const to = access[index];
+      footpaths.push({ from: point(cellAt(from)), to: point(cellAt(to)), continuous: index > 1 });
+      developed.add(to);
+    }
+    const millFrontage = cellId(farm.lot.frontage);
+    workRounds.push({
+      workplace: 'farm',
+      path: [millFrontage, ...followRoad(grid, farm.lot.entrance, access[0], roads), ...access.slice(1)],
+      stops: [millFrontage, fieldEntry, fieldWork],
+    });
     return { ...farm.lot.position, hub: farm.building.hub, blades, bladeScale };
   }
 
@@ -351,7 +376,30 @@ function developVillage(grid: VillageGrid, roads: RoadNetwork, terrain: Terrain[
     placeHomes(center, between(random, 3, 4), false);
     if (props.length < 3) return;
   }
-  return { developed, fields, plaza, props, footpaths, mill, destinations: [...destinations] };
+  return { developed, fields, plaza, props, footpaths, mill, destinations: [...destinations], workRounds };
+}
+
+function fieldAccess({ cellAt, cellId, neighbors }: VillageGrid, plot: number[], roads: RoadNetwork, free: (id: number) => boolean) {
+  const queue = [...plot];
+  const previous = new Map(plot.map((id) => [id, id]));
+  for (let index = 0; index < queue.length; index += 1) {
+    const id = queue[index];
+    if (roads.has(id)) {
+      const path = [id];
+      let fieldEntry = id;
+      while (previous.get(fieldEntry) !== fieldEntry) {
+        fieldEntry = previous.get(fieldEntry)!;
+        path.push(fieldEntry);
+      }
+      const fieldWork = neighbors(cellAt(fieldEntry)).map(cellId).find((neighbor) => plot.includes(neighbor))!;
+      return [...path, fieldWork];
+    }
+    for (const neighbor of neighbors(cellAt(id)).map(cellId)) {
+      if (previous.has(neighbor) || (!roads.has(neighbor) && !free(neighbor))) continue;
+      previous.set(neighbor, id);
+      queue.push(neighbor);
+    }
+  }
 }
 
 function distanceFrom({ position }: Lot, cell: Cell) {
@@ -564,6 +612,7 @@ export function generateVillage(viewport: Size, seed: number, structureSize: (fr
   const footpaths: Footpath[] = [];
   const mills: Mill[] = [];
   const walks: ReturnType<typeof planWalk>[] = [];
+  const workerRandom = seededRandom((seed ^ 0x813da53b) >>> 0);
 
   for (const district of districts) {
     const grid = villageGrid(district.columns, district.rows);
@@ -592,9 +641,10 @@ export function generateVillage(viewport: Size, seed: number, structureSize: (fr
     for (const id of layout.fields) fields.add(villageId(id));
     if (layout.plaza !== undefined) plazas.add(villageId(layout.plaza));
     for (const prop of layout.props) props.push({ ...prop, ...translate(prop) });
-    for (const { from, to } of layout.footpaths) footpaths.push({ from: translate(from), to: translate(to) });
+    for (const path of layout.footpaths) footpaths.push({ ...path, from: translate(path.from), to: translate(path.to) });
     if (layout.mill) mills.push({ ...layout.mill, ...translate(layout.mill) });
-    for (const walk of layout.walks) walks.push({
+    const workers = layout.workRounds.map((round) => planWorkWalk(grid, round, workerRandom));
+    for (const walk of [...layout.walks, ...workers]) walks.push({
       ...walk,
       stops: walk.stops.map(villageId),
       steps: walk.steps.map((step) => ({ ...step, from: translate(step.from), to: translate(step.to) })),
@@ -626,11 +676,30 @@ function planVillageWalks(grid: VillageGrid, destinations: number[], roads: Road
       lane: 1.4 + random() * 1.4,
       speed: between(random, 12, 22) / 1000,
     };
-    return planWalk(villager, (from, to) => followRoad(grid, from, to, roads), () => between(random, 550, 1650));
+    return planWalk(villager, (from, to) => followRoad(grid, from, to, roads).map((id) => point(grid.cellAt(id))),
+      () => between(random, 550, 1650));
   });
 }
 
-function followRoad({ cellAt, cellId, inside }: VillageGrid, from: number, to: number, roads: RoadNetwork): VillagePoint[] {
+function planWorkWalk(grid: VillageGrid, { workplace, path, stops }: WorkRound, random: Random) {
+  const [front, back] = choose(random, villagers);
+  const worker: Villager = {
+    workplace, stops, front, back, phase: random(), lane: 1, speed: between(random, 14, 19) / 1000,
+  };
+  const frontage = grid.cellAt(path[0]);
+  const road = grid.cellAt(path[1]);
+  // Stop just inside the lot, before the building can hide the worker.
+  const approach = point(frontage, 0.5 + (road.column - frontage.column) * 0.45,
+    0.5 + (road.row - frontage.row) * 0.45);
+  return planWalk(worker, (from, to) => {
+    const start = path.indexOf(from);
+    const end = path.indexOf(to);
+    const leg = start < end ? path.slice(start, end + 1) : path.slice(end, start + 1).reverse();
+    return leg.map((id) => id === path[0] ? approach : point(grid.cellAt(id)));
+  }, () => between(random, 1300, 2800));
+}
+
+function followRoad({ cellAt, cellId, inside }: VillageGrid, from: number, to: number, roads: RoadNetwork): number[] {
   const queue = [from];
   const previous = new Map<number, number>([[from, from]]);
   for (let index = 0; index < queue.length; index += 1) {
@@ -639,7 +708,7 @@ function followRoad({ cellAt, cellId, inside }: VillageGrid, from: number, to: n
       const path = [];
       for (let step = to; step !== from; step = previous.get(step)!) path.push(step);
       path.push(from);
-      return path.reverse().map((step) => point(cellAt(step)));
+      return path.reverse();
     }
     const connections = roads.get(id)!;
     directions.forEach(({ column, row }, heading) => {

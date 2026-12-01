@@ -3372,6 +3372,27 @@ scenario('the full-HD medieval village shows shared loading and animates after r
   });
   const after = await page.screenshot({ clip: board });
   assert.ok(!before.equals(after), 'The captured village should animate');
+  const workplaces = await page.evaluate(() => {
+    const scene = window.puzzlePickerScene.sys.game.scene.getScene('MedievalVillage');
+    const village = scene.children.list.find(({ type }) => type === 'Container');
+    const scenery = village.list.find(({ type }) => type === 'Container');
+    const farmer = scenery.getByName('farm worker');
+    const merchant = scenery.getByName('market worker');
+    if (!farmer || !merchant) return null;
+
+    const groundAt = ({ x, y }) => village.list.find((tile) =>
+      tile.frame?.name.startsWith('medievalTile_') && tile.x <= x && tile.y <= y
+      && x < tile.x + 32 && y < tile.y + 32)?.frame.name;
+    let visitedField = false;
+    let visitedMarket = false;
+    for (let time = 0; time < 120_000 && !(visitedField && visitedMarket); time += 500) {
+      scene.update(time, 500);
+      visitedField ||= /^medievalTile_5[56]\.png$/.test(groundAt(farmer));
+      visitedMarket ||= /^medievalTile_1[56]\.png$/.test(groundAt(merchant));
+    }
+    return { visitedField, visitedMarket };
+  });
+  assert.deepEqual(workplaces, { visitedField: true, visitedMarket: true });
   assert.deepEqual(errors, []);
 });
 

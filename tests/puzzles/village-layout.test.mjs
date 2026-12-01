@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bladePadding, cellSize, generateVillage } from '../../src/puzzles/medievalVillage/villageLayout.ts';
+import { walkPose } from '../../src/puzzles/medievalVillage/villageWalks.ts';
 
 const atlas = readFileSync(new URL(
   '../../src/puzzles/medievalVillage/assets/medievalRTS_spritesheet@2.xml', import.meta.url,
@@ -21,6 +22,41 @@ const layout = (seed, viewport = villageSize) => generateVillage(viewport, seed,
 test('a village seed reproduces the developed terrain and walks', () => {
   const fullHD = { width: 1920, height: 1080 };
   assert.deepEqual(layout(1_011_889, fullHD), layout(1_011_889, fullHD));
+});
+
+test('farm and market workers pause at their workplaces and make continuous local rounds', () => {
+  for (const viewport of [villageSize, { width: 1920, height: 1080 }]) {
+    for (const seed of [0, 17, 233, 1_011_889, 0xffffffff]) {
+      const { columns, origin, ground, footpaths, walks, mills: [mill] } = layout(seed, viewport);
+      const cellId = ({ x, y }) => Math.floor((y - origin.y) / cellSize) * columns + Math.floor((x - origin.x) / cellSize);
+      const farmer = walks.find(({ workplace }) => workplace === 'farm');
+      const merchant = walks.find(({ workplace }) => workplace === 'market');
+      assert.ok(farmer && merchant);
+      assert.ok(walks.some(({ workplace }) => !workplace), 'General road traffic remains');
+      const farmStops = farmer.steps.filter(({ moving }) => !moving).map(({ to }) => cellId(to));
+      const millApproach = footpaths.find(({ to }) => cellId(to) === farmStops.at(-1));
+      assert.ok(millApproach, 'Stops on a footpath');
+      const blade = structures.get(mill.blades);
+      const reach = mill.hub + Math.hypot(blade.width + 2 * bladePadding, blade.height + 2 * bladePadding) * mill.bladeScale / 2;
+      assert.ok(Math.hypot(millApproach.to.x - mill.x, millApproach.to.y - mill.y) <= reach, 'Stops at the windmill approach');
+      assert.equal(new Set(farmStops.filter((id) => [55, 56].includes(ground[id].frame))).size, 2);
+      assert.ok(merchant.steps.some(({ moving, to }) => !moving && [15, 16].includes(ground[cellId(to)].frame)));
+      for (const walk of [farmer, merchant]) {
+        assert.ok(walk.steps.every(({ duration }) => Number.isFinite(duration) && duration > 0));
+        for (const [index, step] of walk.steps.entries()) {
+          assert.deepEqual(step.to, walk.steps[(index + 1) % walk.steps.length].from);
+        }
+        const rest = walk.steps.find(({ moving }) => !moving);
+        const pose = walkPose({ ...walk, phase: 0 }, rest.start + rest.duration / 2);
+        assert.deepEqual({ x: pose.x, y: pose.y, bob: pose.bob }, { ...rest.to, bob: 0 });
+      }
+      const farmAccess = new Set(footpaths.flatMap(({ from, to }) => [cellId(from), cellId(to)]));
+      assert.ok(farmer.steps.every(({ from, to }) => [from, to].every((p) => {
+        const id = cellId(p);
+        return roadMask(ground[id]) > 0 || farmAccess.has(id);
+      })));
+    }
+  }
 });
 
 function roadMask({ frame, road }) {
@@ -83,10 +119,9 @@ test('the furnished market anchors foot traffic and leaves the farm on the outsk
     assert.ok(plaza >= 0);
     assert.equal(props.filter((prop) => prop.kind === 'Environment' && cellId(prop) === plaza).length, 2);
     assert.ok(footpaths.some(({ to }) => cellId(to) === plaza));
-    for (const { from, to } of footpaths) {
-      assert.ok(roadMask(ground[cellId(from)]) > 0);
+    for (const { from, to, continuous } of footpaths) {
+      if (!continuous) assert.ok(roadMask(ground[cellId(from)]) > 0);
       assert.equal(distance(cellId(from), cellId(to)), 1);
-      assert.ok(![55, 56].includes(ground[cellId(to)].frame));
     }
     const homes = props.filter(({ kind, frames, x, y }) => kind === 'Structure'
       && (x !== mill.x || y !== mill.y) && [9, 16, 17, 18, 19, 20, 21].includes(frames[0]));
@@ -175,7 +210,7 @@ test('terrain-first villages vary while keeping their farms, roads and walks usa
       }
     }
     assert.ok(walks.length >= 5);
-    for (const walk of walks) {
+    for (const walk of walks.filter(({ workplace }) => !workplace)) {
       assert.equal(new Set(walk.stops).size, 3);
       assert.ok(walk.stops.every((id) => roads.has(id)));
       assert.ok(Number.isFinite(walk.duration) && walk.duration > 0);
@@ -206,7 +241,7 @@ test('larger villages share a countryside with a market, an expanded farm, hamle
       const buildings = props.filter(({ kind }) => kind === 'Structure');
       assert.ok(buildings.every(({ scale }) => scale <= 0.45));
       assert.ok(walks.length >= 5);
-      for (const walk of walks) {
+      for (const walk of walks.filter(({ workplace }) => !workplace)) {
         assert.ok(walk.stops.every((id) => roads.has(id)));
         for (const { from, to } of walk.steps) {
           for (const { x, y } of [from, to]) assert.ok(roads.has(Math.floor(y / cellSize) * columns + Math.floor(x / cellSize)));

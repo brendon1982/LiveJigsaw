@@ -101,9 +101,10 @@ export class MedievalVillageScene extends Phaser.Scene {
     });
     if (footpaths.length) {
       const trails = this.add.graphics().setName('Village footpaths').lineStyle(4, 0xc59e6a);
-      for (const { from, to } of footpaths) {
-        const startX = Phaser.Math.Linear(from.x, to.x, 0.16);
-        const startY = Phaser.Math.Linear(from.y, to.y, 0.16);
+      for (const { from, to, continuous } of footpaths) {
+        const inset = continuous ? 0 : 0.16;
+        const startX = Phaser.Math.Linear(from.x, to.x, inset);
+        const startY = Phaser.Math.Linear(from.y, to.y, inset);
         trails.lineBetween(startX, startY, to.x, to.y);
       }
       village.add(trails);
@@ -125,6 +126,7 @@ export class MedievalVillageScene extends Phaser.Scene {
     });
     const villagers = walks.map((walk) => {
       const image = sprite(0, 0, 'Unit', walk.front, 0.28).setOrigin(0.5, 1);
+      if (walk.workplace) image.setName(`${walk.workplace} worker`);
       scenery.add(image);
       return { walk, image };
     });

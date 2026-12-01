@@ -1,4 +1,5 @@
 export type VillagePoint = { x: number; y: number };
+export type Workplace = 'farm' | 'market';
 
 export type Villager = {
   front: number;
@@ -7,6 +8,7 @@ export type Villager = {
   speed: number;
   lane: number;
   stops: number[];
+  workplace?: Workplace;
 };
 
 type WalkStep = {

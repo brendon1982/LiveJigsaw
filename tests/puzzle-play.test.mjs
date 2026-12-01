@@ -1825,10 +1825,23 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
     assert.equal(await status.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(0, 0, 0)');
     assert.equal(await canvas.count(), 0);
 
-    const spinner = status.locator('[aria-hidden="true"]');
-    assert.equal(await spinner.evaluate((element) => getComputedStyle(element).animationName), 'none');
+    const spinner = status.locator('svg[aria-hidden="true"]');
+    const outline = spinner.locator('#startup-logo-outline');
+    const pulse = spinner.locator('use[href="#startup-logo-outline"]');
+    assert.equal(await outline.evaluate((element) => getComputedStyle(element).fill), 'none');
+    assert.equal(await outline.isVisible(), true);
+    assert.equal(await pulse.isVisible(), false);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    assert.equal(await spinner.evaluate((element) => getComputedStyle(element).animationName), 'startup-spin');
+    assert.equal(await pulse.isVisible(), true);
+    const offsets = await pulse.evaluate((element) => {
+      const [animation] = element.getAnimations();
+      animation.pause();
+      return [0, 700].map((time) => {
+        animation.currentTime = time;
+        return parseFloat(getComputedStyle(element).strokeDashoffset);
+      });
+    });
+    assert.deepEqual(offsets, [0, -50]);
 
     const firstCardRequested = page.waitForRequest(previewAsset, { timeout: 4000 });
     scriptGate.resolve();

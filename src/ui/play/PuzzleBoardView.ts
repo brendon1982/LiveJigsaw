@@ -349,10 +349,9 @@ export class PuzzleBoardView {
     this.completionStage = 'revealing';
     this.onRevealComplete = () => {
       onRevealComplete();
-      const { pieces, board } = this.play.puzzle;
       const particleSizeMultiplier = particleReference ? this.celebrationParticleSize(particleReference) : 1;
       this.placementEffects.playCelebration(
-        this.actions.placementEffect(), pieces, board.size, onCelebrationComplete, particleSizeMultiplier,
+        this.actions.placementEffect(), this.play.puzzle, particleSizeMultiplier, onCelebrationComplete,
       );
     };
     this.updateToolButtons();

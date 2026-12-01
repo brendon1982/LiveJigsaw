@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { Bounds, type Point, type Size } from '../../domain/geometry';
-import type { PuzzlePiece } from '../../domain/Puzzle';
+import { Bounds, type Point } from '../../domain/geometry';
+import type { Puzzle, PuzzlePiece } from '../../domain/Puzzle';
+import { seededRandom } from '../../domain/seededRandom';
 import type { PiecePlacementEffect } from '../../persistence/GameSave';
 import { drawEffectImage, traceEffectPath } from './effectImage';
 
@@ -89,8 +90,15 @@ function drawPlacementHighlight(context: CanvasRenderingContext2D, outlines: rea
   context.stroke();
 }
 
-function celebrationWaves(pieces: readonly PuzzlePiece[], center: Point) {
-  const distances = pieces.map(({ target }) => Math.hypot(target.x - center.x, target.y - center.y));
+function celebrationOrigin(frame: Bounds, seed: number): Point {
+  const { x, y, width, height } = frame;
+  const origins = [frame.center, { x, y }, { x: x + width, y }, { x, y: y + height }, { x: x + width, y: y + height }];
+  const random = seededRandom(seed);
+  return origins[Math.floor(random() * origins.length)];
+}
+
+function celebrationWaves(pieces: readonly PuzzlePiece[], origin: Point) {
+  const distances = pieces.map(({ target }) => Math.hypot(target.x - origin.x, target.y - origin.y));
   const nearest = Math.min(...distances);
   const span = Math.max(...distances) - nearest;
   const waves = Array.from({ length: celebrationWaveCount }, () => [] as PuzzlePiece[]);
@@ -122,13 +130,15 @@ export class PlacementEffects {
   }
 
   playCelebration(
-    effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], size: Size, onComplete: () => void, particleSizeMultiplier: number,
+    effect: PiecePlacementEffect, puzzle: Puzzle, particleSizeMultiplier: number, onComplete: () => void,
   ) {
-    const { width, height } = size;
+    const { board, pieces, seed } = puzzle;
+    const { width, height } = board.size;
     const frame = new Bounds(0, 0, width, height);
-    const cell = pieces[0].cell.bounds;
-    const pieceSize = Math.min(cell.width, cell.height);
-    const waves = celebrationWaves(pieces, frame.center);
+    const { width: cellWidth, height: cellHeight } = board.cellSize;
+    const pieceSize = Math.min(cellWidth, cellHeight);
+    const origin = celebrationOrigin(frame, seed);
+    const waves = celebrationWaves(pieces, origin);
     const particlesPerPiece = Phaser.Math.Clamp(Math.floor(240 / pieces.length), 2, 24);
     const waveParticles = { count: particlesPerPiece, sizeMultiplier: particleSizeMultiplier };
     let remaining = waves.filter((wave) => wave.length > 0).length;

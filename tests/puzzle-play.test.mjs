@@ -5170,6 +5170,55 @@ scenario('the development shortcut completes a rotated challenge and records it 
   assert.deepEqual(errors, []);
 }, 40_000);
 
+scenario('the puzzle seed selects the celebration ripple origin', async (t) => {
+  const { page, waitForText, errors, clickDialog } = await openPuzzle(t,
+    { viewport: { width: 1320, height: 780 } }, '/tests/fixtures/compact-puzzle.html', undefined, true);
+  const ripples = new Map();
+  for (const [seed, first, last] of [
+    [7, [192, 72], [448, 216]], // Center
+    [0, [64, 72], [448, 216]], // Top left
+    [6, [448, 72], [64, 216]], // Top right
+    [1, [64, 216], [448, 72]], // Bottom left
+    [4, [448, 216], [64, 72]], // Bottom right
+    [0, [64, 72], [448, 216]],
+  ]) {
+    await page.evaluate(({ seed, size, version }) => localStorage.setItem('live-jigsaw.save', JSON.stringify({
+      version, progress: { Windmill: {
+        setup: { seed, size, connectorStyle: 'none', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
+        placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [],
+      } },
+    })), { seed, size: compactSize, version: saveVersion });
+    await page.reload();
+    await waitForPicker(page);
+    await clickDialog(-320, -210);
+    await waitForText('Resume');
+    await clickDialog(100, resumeActionY);
+    await waitForText('1 of 8 placed');
+    await playLayout(page);
+    await page.evaluate(() => {
+      const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
+      const camera = scene.cameras.getCamera('Puzzle board');
+      const layer = scene.children.list.find((object) => object.type === 'Layer' && !(object.cameraFilter & camera.id));
+      window.ripplePoints = [];
+      const add = layer.add;
+      layer.add = function (object) {
+        if (object.name === 'Placement settle highlight') window.ripplePoints.push([object.x, object.y]);
+        return add.call(this, object);
+      };
+    });
+    await page.keyboard.press('Control+Shift+F');
+    await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
+    const points = await page.evaluate(() => window.ripplePoints);
+    assert.equal(points.length, 9, 'All eight pieces and the artwork border animate');
+    assert.deepEqual(points[0], first, `First piece for seed ${seed}`);
+    assert.deepEqual(points[7], last, `Last piece for seed ${seed}`);
+    assert.deepEqual(points[8], [256, 144], 'The artwork border still animates last');
+    if (ripples.has(seed)) assert.deepEqual(points, ripples.get(seed), 'The same seed replays the same ripple');
+    ripples.set(seed, points);
+  }
+  assert.deepEqual(errors, []);
+}, 90_000);
+
 scenario('No Guide progress resumes, resets, and records each completion', async (t) => {
   const { page, canvas, waitForText, errors, clickDialog, playSelection } = await openPuzzle(t, {
     viewport: { width: 1320, height: 780 },
@@ -5355,7 +5404,6 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   assert.equal(effects.length, pieceCount + 1);
   const [ripple, outer] = [effects.slice(0, -1), effects.at(-1)];
   assert.deepEqual(ripple.map(({ x, y }) => [x, y]).sort(), [64, 192, 320, 448].flatMap((x) => [[x, 72], [x, 216]]).sort());
-  assert.deepEqual(ripple.map(({ x }) => Math.abs(x - 256)), [64, 64, 64, 64, 192, 192, 192, 192]);
   assert.deepEqual(outer, { x: 256, y: 144, width: 520, height: 296, active: 0 },
     'The artwork border settles only after all piece effects finish');
   const finished = await canvas.screenshot();

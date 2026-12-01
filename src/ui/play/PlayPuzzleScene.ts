@@ -39,7 +39,7 @@ export type PuzzleSelection = {
 // Target base-cell area in screen pixels squared, matching the previous short rectangles.
 const trayPieceArea = 76.8 * 96;
 const celebrationMusicFadeDuration = 350;
-const celebrationSparkReferenceCount = 40;
+const celebrationParticleReferenceCount = 40;
 const puzzleSounds = {
   'piece-pickup': piecePickupAudio,
   'piece-drop': pieceDropAudio,
@@ -202,7 +202,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
         board?.showCompletion(
           startCelebrationCue,
           () => backButton.setData('primary', true),
-          puzzleSizeForSameShape(source, size, celebrationSparkReferenceCount),
+          puzzleSizeForSameShape(source, size, celebrationParticleReferenceCount),
         );
       } else {
         saveProgress();

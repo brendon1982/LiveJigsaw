@@ -13,7 +13,7 @@ export const defaultPickerPreviewSize: PickerPreviewSize = 'Full';
 
 export const defaultAllowLoosePiecesOnBoard = true;
 
-export const piecePlacementEffects = ['Classic', 'Spark Burst', 'Neon Ripple'] as const;
+export const piecePlacementEffects = ['Classic', 'Spark Burst', 'Neon Ripple', 'Stars'] as const;
 export type PiecePlacementEffect = typeof piecePlacementEffects[number];
 export const defaultPiecePlacementEffect: PiecePlacementEffect = 'Classic';
 

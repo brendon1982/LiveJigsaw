@@ -2551,7 +2551,7 @@ scenario('the 420-piece Square tray renders cutouts without opposite-edge bleed'
   assert.deepEqual(errors, []);
 });
 
-scenario('completion sparkles use the fitted 40-piece size on a 420-piece board', async (t) => {
+const testCompletionParticleSizing = (effect, particleName) => async (t) => {
   const { page, waitForText, errors, clickDialog } = await openCompactPuzzle(t, {
     viewport: { width: 1320, height: 780 },
   }, currentSizesPuzzlePath);
@@ -2561,7 +2561,7 @@ scenario('completion sparkles use the fitted 40-piece size on a 420-piece board'
   const placedPieceIds = createPuzzle(size, setup.connectorStyle, setup.seed).pieces
     .map(({ id }) => id).filter((id) => id !== pieceId);
   await page.evaluate((save) => localStorage.setItem('live-jigsaw.save', JSON.stringify(save)), {
-    version: saveVersion, settings: { piecePlacementEffect: 'Spark Burst' },
+    version: saveVersion, settings: { piecePlacementEffect: effect },
     progress: { Windmill: { setup, placedPieceIds, trayOrientations: {}, parkedGroups: [] } },
   });
   await page.reload();
@@ -2571,24 +2571,24 @@ scenario('completion sparkles use the fitted 40-piece size on a 420-piece board'
   await clickDialog(100, resumeActionY);
   await waitForText('419 of 420 placed');
   const layout = await playLayout(page);
-  await page.evaluate(() => {
+  await page.evaluate((name) => {
     const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
     const camera = scene.cameras.getCamera('Puzzle board');
     const graphics = scene.add.graphics;
-    window.screenSparkRadii = [];
+    window.screenParticleRadii = [];
     scene.add.graphics = function (...args) {
       const art = graphics.apply(this, args);
-      const fillCircle = art.fillCircle;
-      art.fillCircle = function (x, y, radius, ...rest) {
-        if (this.name === 'Placement spark burst') {
-          window.screenSparkRadii.push(radius * camera.zoom);
-          this.fillCircle = fillCircle;
+      const moveTo = art.moveTo;
+      art.moveTo = function (x, y) {
+        if (this.name === name) {
+          window.screenParticleRadii.push(Math.hypot(x, y) * camera.zoom);
+          this.moveTo = moveTo;
         }
-        return fillCircle.call(this, x, y, radius, ...rest);
+        return moveTo.call(this, x, y);
       };
       return art;
     };
-  });
+  }, particleName);
 
   const piece = layout.tray.find(({ id }) => id === pieceId);
   const target = pieceTarget(layout, pieceId, size);
@@ -2599,19 +2599,26 @@ scenario('completion sparkles use the fitted 40-piece size on a 420-piece board'
   await waitForText('420 of 420 placed');
   await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
 
-  const radii = await page.evaluate(() => window.screenSparkRadii);
+  const radii = await page.evaluate(() => window.screenParticleRadii);
   const { board } = await playLayout(page);
   const reference = puzzleSizePresets[0]['horizontal-long'];
   const referenceZoom = Math.min(1, board.width / reference.width, board.height / reference.height);
-  const referenceRadius = Math.min(reference.width / reference.columns, reference.height / reference.rows) * 0.065 * referenceZoom;
-  const placementRadius = Math.min(size.width / size.columns, size.height / size.rows) * 0.065 * layout.board.zoom;
+  const radiusAtZoom = ({ width, height, columns, rows }, zoom) =>
+    Math.max(3, Math.min(width / columns, height / rows) * 0.065) * zoom;
+  const referenceRadius = radiusAtZoom(reference, referenceZoom);
+  const placementRadius = radiusAtZoom(size, layout.board.zoom);
   const matchesSize = (samples, radius) => samples.every((sample) => sample >= 0.65 * radius && sample <= 1.15 * radius);
-  assert.equal(radii.length, 24 + 420 * 2 + 72, 'Spark counts stay the same for placement, waves, and border');
-  assert.ok(matchesSize(radii.slice(0, 24), placementRadius), 'The final placement keeps its normal spark size');
-  assert.ok(matchesSize(radii.slice(24, -72), referenceRadius), 'The waves use the fitted 40-piece spark size');
-  assert.ok(matchesSize(radii.slice(-72), referenceRadius), 'The border uses the same spark size as the waves');
+  assert.equal(radii.length, 24 + 420 * 2 + 72, 'Placement, waves, and border emit the expected number of particles');
+  assert.ok(matchesSize(radii.slice(0, 24), placementRadius), 'The final placement keeps its normal particle size');
+  assert.ok(matchesSize(radii.slice(24, -72), referenceRadius), 'The waves use the fitted 40-piece particle size');
+  assert.ok(matchesSize(radii.slice(-72), referenceRadius), 'The border uses the same particle size as the waves');
   assert.deepEqual(errors, []);
-});
+};
+
+scenario('completion sparkles use the fitted 40-piece size on a 420-piece board',
+  testCompletionParticleSizing('Spark Burst', 'Placement spark burst'));
+scenario('completion stars use the fitted 40-piece size on a 420-piece board',
+  testCompletionParticleSizing('Stars', 'Placement star burst'));
 
 scenario('a rectangular 300-piece puzzle opens by touch in portrait and remembers its shape', async (t) => {
   const { page, waitForText, errors, playSelection } = await openPuzzle(t, {
@@ -4379,7 +4386,8 @@ scenario('piece placement effects change during play and persist after reload', 
     const layout = await playLayout(page);
     const [piece] = layout.tray;
     await page.mouse.click(piece.x, piece.y, { button: 'right' });
-    const randomValues = effectName === 'Placement spark burst' ? Array.from({ length: 256 }, seededRandom(42)) : [];
+    const isParticleBurst = effectName === 'Placement spark burst' || effectName === 'Placement star burst';
+    const randomValues = isParticleBurst ? Array.from({ length: 256 }, seededRandom(42)) : [];
     await page.evaluate(({ name, randomValues }) => {
       const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
       const camera = scene.cameras.getCamera('Puzzle board');
@@ -4422,24 +4430,24 @@ scenario('piece placement effects change during play and persist after reload', 
     const outline = puzzle.pieceById(piece.id).outline.points;
     if (effectName === 'Placement settle highlight') {
       assert.equal(starts[0].scaleX, (1 / 3) * 1.12, 'Classic keeps its original settle pulse');
-    } else if (effectName === 'Placement spark burst') {
-      for (const [sparkIndex, { x, y }] of starts.entries()) {
+    } else if (isParticleBurst) {
+      for (const [particleIndex, { x, y }] of starts.entries()) {
         const segment = outline.findIndex((point, index) => {
           const next = outline[(index + 1) % outline.length];
           return Math.abs(Math.hypot(x - point.x, y - point.y) + Math.hypot(x - next.x, y - next.y)
             - Math.hypot(next.x - point.x, next.y - point.y)) < 1e-8;
         });
-        assert.notEqual(segment, -1, 'Each spark starts on the cut');
+        assert.notEqual(segment, -1, 'Each particle starts on the cut');
         const start = outline[segment];
         const end = outline[(segment + 1) % outline.length];
-        const moved = midpoints[sparkIndex];
+        const moved = midpoints[particleIndex];
         assert.ok((moved.x - x) * (end.y - start.y) - (moved.y - y) * (end.x - start.x) > 0,
-          `Spark ${sparkIndex} travels outward from ${x},${y} to ${moved.x},${moved.y} on ${JSON.stringify([start, end])}`);
+          `Particle ${particleIndex} travels outward from ${x},${y} to ${moved.x},${moved.y}`);
       }
       assert.ok(new Set(starts.map(({ rotation }) => rotation)).size > 1, 'Shines start at different angles');
       const distances = midpoints.map((point, index) => Math.hypot(point.x - starts[index].x, point.y - starts[index].y));
       assert.ok(distances.every((distance) => distance > 0) && Math.max(...distances) - Math.min(...distances) > 1,
-        'Sparks travel independently');
+        'Particles travel independently');
       assert.ok(midpoints.every(({ rotation }, index) => rotation !== starts[index].rotation), 'The shines spin');
     } else {
       for (const [index, { lastStroke }] of starts.entries()) {
@@ -4467,6 +4475,7 @@ scenario('piece placement effects change during play and persist after reload', 
   assert.deepEqual(await readSave(page), beforeMenu);
   for (const [index, [choice, name, quantity]] of [
     ['Spark Burst', 'Placement spark burst', 24], ['Neon Ripple', 'Placement neon ripple', 2],
+    ['Stars', 'Placement star burst', 24],
   ].entries()) {
     await openGameSettings(page, true);
     await pressSetting(page, choice, true);
@@ -4479,7 +4488,7 @@ scenario('piece placement effects change during play and persist after reload', 
   await waitForPicker(page);
   await page.mouse.click(340, 180);
   await pressAction(page, 'Resume');
-  await placeNextPiece(4, 'Placement neon ripple', 2);
+  await placeNextPiece(5, 'Placement star burst', 24);
   assert.deepEqual(errors, []);
 });
 

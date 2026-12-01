@@ -10,7 +10,7 @@ import { drawEffectImage, effectImageResolution, traceEffectPath } from './effec
 import { makeHoverTooltip } from '../components/hoverTooltip';
 import { PannableBoard } from './PannableBoard';
 import { PieceTray } from './PieceTray';
-import { PlacementEffects, sparkSizeMultiplierFor } from './PlacementEffects';
+import { PlacementEffects, particleSizeMultiplierFor } from './PlacementEffects';
 import { resolveTraySide, trayScrollAxis, type TraySide } from './playLayout';
 import { headerControlGap } from '../components/puzzleHeader';
 import { PuzzlePanels } from './PuzzlePanels';
@@ -345,15 +345,15 @@ export class PuzzleBoardView {
     this.actions.onPlacement();
   }
 
-  showCompletion(onRevealComplete: () => void, onCelebrationComplete: () => void, sparkReference?: PuzzleSize) {
+  showCompletion(onRevealComplete: () => void, onCelebrationComplete: () => void, particleReference?: PuzzleSize) {
     this.completionStage = 'revealing';
     this.onRevealComplete = () => {
       onRevealComplete();
       const { pieces, board } = this.play.puzzle;
-      const effect = this.actions.placementEffect();
-      const sparkSizeMultiplier = effect === 'Spark Burst' && sparkReference
-        ? this.celebrationSparkSize(sparkReference) : 1;
-      this.placementEffects.playCelebration(effect, pieces, board.size, onCelebrationComplete, sparkSizeMultiplier);
+      const particleSizeMultiplier = particleReference ? this.celebrationParticleSize(particleReference) : 1;
+      this.placementEffects.playCelebration(
+        this.actions.placementEffect(), pieces, board.size, onCelebrationComplete, particleSizeMultiplier,
+      );
     };
     this.updateToolButtons();
     this.updateZoomButtons();
@@ -381,11 +381,11 @@ export class PuzzleBoardView {
     });
   }
 
-  private celebrationSparkSize(reference: PuzzleSize) {
+  private celebrationParticleSize(reference: PuzzleSize) {
     const { width, height } = this.play.puzzle.board.cellSize;
     const pieceSize = Math.min(width, height);
     const referencePieceSize = Math.min(reference.width / reference.columns, reference.height / reference.rows);
-    return sparkSizeMultiplierFor(pieceSize, this.board.zoom, referencePieceSize, this.board.fitZoomFor(reference));
+    return particleSizeMultiplierFor(pieceSize, this.board.zoom, referencePieceSize, this.board.fitZoomFor(reference));
   }
 
   private finishReveal() {

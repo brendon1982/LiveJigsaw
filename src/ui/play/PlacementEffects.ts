@@ -5,19 +5,29 @@ import type { PiecePlacementEffect } from '../../persistence/GameSave';
 import { drawEffectImage, traceEffectPath } from './effectImage';
 
 const highlightPadding = 4;
-const sparkColors = [0xffc052, 0xff6898, 0x72f8ff, 0xfff4ac];
 const celebrationWaveCount = 8;
 const celebrationWaveInterval = 100;
 
-type SparkBurstOptions = { count?: number; sizeMultiplier?: number; onComplete?: () => void };
+type ParticleBurstOptions = { count?: number; sizeMultiplier?: number; onComplete?: () => void };
+type OutlineEffect = Exclude<PiecePlacementEffect, 'Classic'>;
+type ParticleStyle = {
+  name: string;
+  colors: readonly number[];
+  draw: (art: Phaser.GameObjects.Graphics, radius: number, color: number) => void;
+};
 
-function baseSparkRadius(pieceSize: number) {
+const particleBursts: Partial<Record<OutlineEffect, ParticleStyle>> = {
+  'Spark Burst': { name: 'Placement spark burst', colors: [0xffc052, 0xff6898, 0x72f8ff, 0xfff4ac], draw: drawSpark },
+  Stars: { name: 'Placement star burst', colors: [0xffeb65, 0xffbf48, 0xfff5a6], draw: drawStar },
+};
+
+function baseParticleRadius(pieceSize: number) {
   return Math.max(3, pieceSize * 0.065);
 }
 
-export function sparkSizeMultiplierFor(pieceSize: number, zoom: number, referencePieceSize: number, referenceZoom: number) {
-  const screenRadius = baseSparkRadius(pieceSize) * zoom;
-  const referenceScreenRadius = baseSparkRadius(referencePieceSize) * referenceZoom;
+export function particleSizeMultiplierFor(pieceSize: number, zoom: number, referencePieceSize: number, referenceZoom: number) {
+  const screenRadius = baseParticleRadius(pieceSize) * zoom;
+  const referenceScreenRadius = baseParticleRadius(referencePieceSize) * referenceZoom;
   return referenceScreenRadius / screenRadius;
 }
 
@@ -27,6 +37,17 @@ function drawSpark(art: Phaser.GameObjects.Graphics, size: number, color: number
   art.moveTo(0, -size).lineTo(size * 0.34, 0).lineTo(0, size)
     .lineTo(-size * 0.34, 0).closePath().fillPath();
   art.fillStyle(0xffffff, 0.95).fillCircle(0, 0, size * 0.23);
+}
+
+function drawStar(art: Phaser.GameObjects.Graphics, radius: number, color: number) {
+  art.fillStyle(color).lineStyle(radius * 0.14, 0x7a3b16).beginPath();
+  art.moveTo(0, -radius);
+  for (let vertex = 1; vertex < 10; vertex += 1) {
+    const angle = vertex * Math.PI / 5;
+    const distance = vertex % 2 === 0 ? radius : radius * 0.47;
+    art.lineTo(Math.sin(angle) * distance, -Math.cos(angle) * distance);
+  }
+  art.closePath().fillPath().strokePath();
 }
 
 function cutSegments(points: readonly Point[]) {
@@ -97,30 +118,29 @@ export class PlacementEffects {
 
     const { width, height } = pieces[0].cell.bounds;
     const pieceSize = Math.min(width, height);
-    if (effect === 'Spark Burst') this.playSparkBurst(outlines, pieceSize);
-    else this.playNeonRipple(outlines, pieceSize);
+    this.playOutlineEffect(effect, outlines, pieceSize);
   }
 
   playCelebration(
-    effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], size: Size, onComplete: () => void, sparkSizeMultiplier: number,
+    effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], size: Size, onComplete: () => void, particleSizeMultiplier: number,
   ) {
     const { width, height } = size;
     const frame = new Bounds(0, 0, width, height);
     const cell = pieces[0].cell.bounds;
     const pieceSize = Math.min(cell.width, cell.height);
     const waves = celebrationWaves(pieces, frame.center);
-    const sparksPerPiece = Phaser.Math.Clamp(Math.floor(240 / pieces.length), 2, 24);
-    const waveSparks = { count: sparksPerPiece, sizeMultiplier: sparkSizeMultiplier };
+    const particlesPerPiece = Phaser.Math.Clamp(Math.floor(240 / pieces.length), 2, 24);
+    const waveParticles = { count: particlesPerPiece, sizeMultiplier: particleSizeMultiplier };
     let remaining = waves.filter((wave) => wave.length > 0).length;
     const finishWave = () => {
       remaining -= 1;
-      if (remaining === 0) this.playArtworkBorder(effect, frame, pieceSize, sparkSizeMultiplier, onComplete);
+      if (remaining === 0) this.playArtworkBorder(effect, frame, pieceSize, particleSizeMultiplier, onComplete);
     };
     for (const [index, wave] of waves.entries()) {
       if (wave.length === 0) continue;
       const timer = this.scene.time.delayedCall(index * celebrationWaveInterval, () => {
         this.waveTimers.delete(timer);
-        this.playCelebrationWave(effect, wave, pieceSize, waveSparks, finishWave);
+        this.playCelebrationWave(effect, wave, pieceSize, waveParticles, finishWave);
       });
       this.waveTimers.add(timer);
     }
@@ -138,7 +158,7 @@ export class PlacementEffects {
 
   private playCelebrationWave(
     effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], pieceSize: number,
-    sparks: Omit<SparkBurstOptions, 'onComplete'>, onComplete: () => void,
+    particles: Omit<ParticleBurstOptions, 'onComplete'>, onComplete: () => void,
   ) {
     if (effect === 'Neon Ripple') {
       this.playNeonRipple(pieces.map(({ outline }) => outline.points), pieceSize, onComplete);
@@ -150,25 +170,23 @@ export class PlacementEffects {
       remaining -= 1;
       if (remaining === 0) onComplete();
     };
-    const pieceSparks = { ...sparks, onComplete: finishPiece };
+    const pieceParticles = { ...particles, onComplete: finishPiece };
     for (const { target, outline } of pieces) {
       if (effect === 'Classic') this.playSettle(outline, target, finishPiece);
-      else this.playSparkBurst([outline.points], pieceSize, pieceSparks);
+      else this.playOutlineEffect(effect, [outline.points], pieceSize, pieceParticles);
     }
   }
 
   private playArtworkBorder(
-    effect: PiecePlacementEffect, frame: Bounds, pieceSize: number, sparkSizeMultiplier: number, onComplete: () => void,
+    effect: PiecePlacementEffect, frame: Bounds, pieceSize: number, particleSizeMultiplier: number, onComplete: () => void,
   ) {
     const { width, height } = frame;
     const points = [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
     if (effect === 'Classic') {
       const expansion = 1 + 0.12 * pieceSize / Math.max(width, height);
       this.playSettle({ frame, points }, frame.center, onComplete, expansion, 1);
-    } else if (effect === 'Spark Burst') {
-      this.playSparkBurst([points], pieceSize, { count: 72, sizeMultiplier: sparkSizeMultiplier, onComplete });
     } else {
-      this.playNeonRipple([points], pieceSize, onComplete);
+      this.playOutlineEffect(effect, [points], pieceSize, { count: 72, sizeMultiplier: particleSizeMultiplier, onComplete });
     }
   }
 
@@ -196,9 +214,17 @@ export class PlacementEffects {
     this.animate({ targets: highlight, alpha: 0, duration: 380, ease: 'Sine.In' });
   }
 
-  private playSparkBurst(
-    outlines: readonly (readonly Point[])[], pieceSize: number,
-    { count = Math.min(72, 24 * outlines.length), sizeMultiplier = 1, onComplete }: SparkBurstOptions = {},
+  private playOutlineEffect(
+    effect: OutlineEffect, outlines: readonly (readonly Point[])[], pieceSize: number, options: ParticleBurstOptions = {},
+  ) {
+    const particles = particleBursts[effect];
+    if (particles) this.playParticleBurst(particles, outlines, pieceSize, options);
+    else this.playNeonRipple(outlines, pieceSize, options.onComplete);
+  }
+
+  private playParticleBurst(
+    style: ParticleStyle, outlines: readonly (readonly Point[])[], pieceSize: number,
+    { count = Math.min(72, 24 * outlines.length), sizeMultiplier = 1, onComplete }: ParticleBurstOptions,
   ) {
     const segments = outlines.flatMap(cutSegments).filter(({ length }) => length > 0);
     if (segments.length === 0) {
@@ -206,12 +232,12 @@ export class PlacementEffects {
       return;
     }
     const perimeter = segments.reduce((sum, { length }) => sum + length, 0);
-    const sparkRadius = baseSparkRadius(pieceSize) * sizeMultiplier;
-    const sparkReach = Math.max(12, pieceSize * 0.28);
+    const radius = baseParticleRadius(pieceSize) * sizeMultiplier;
+    const reach = Math.max(12, pieceSize * 0.28);
     let segmentIndex = 0;
     let segmentStart = 0;
     for (let index = 0; index < count; index += 1) {
-      // Jitter the position within each slice of the perimeter so the sparks don't all cluster.
+      // Jitter the position within each slice of the perimeter so particles don't cluster.
       const distance = perimeter * (index + Math.random()) / count;
       while (segmentIndex < segments.length - 1 && distance >= segmentStart + segments[segmentIndex].length) {
         segmentStart += segments[segmentIndex].length;
@@ -219,20 +245,23 @@ export class PlacementEffects {
       }
       const { start, dx, dy, length, outward } = segments[segmentIndex];
       const along = (distance - segmentStart) / length;
-      this.playSpark({ x: start.x + dx * along, y: start.y + dy * along }, outward, sparkRadius, sparkReach,
-        sparkColors[index % sparkColors.length], index === count - 1 ? onComplete : undefined);
+      const origin = { x: start.x + dx * along, y: start.y + dy * along };
+      const color = style.colors[index % style.colors.length];
+      this.playParticle(style, origin, outward, radius, reach, color, index === count - 1 ? onComplete : undefined);
     }
   }
 
-  private playSpark(origin: Point, outward: Point, sparkRadius: number, sparkReach: number, color: number, onComplete?: () => void) {
-    const size = sparkRadius * (0.65 + Math.random() * 0.5);
-    const reach = sparkReach * (0.5 + Math.random());
+  private playParticle(
+    style: ParticleStyle, origin: Point, outward: Point, baseRadius: number, baseReach: number, color: number, onComplete?: () => void,
+  ) {
+    const radius = baseRadius * (0.65 + Math.random() * 0.5);
+    const reach = baseReach * (0.5 + Math.random());
     const rotation = Math.random() * 2 * Math.PI;
     const spin = (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 2);
-    const spark = this.scene.add.graphics(origin).setName('Placement spark burst').setRotation(rotation);
-    drawSpark(spark, size, color);
+    const particle = this.scene.add.graphics(origin).setName(style.name).setRotation(rotation);
+    style.draw(particle, radius, color);
     this.animate({
-      targets: spark, x: origin.x + outward.x * reach, y: origin.y + outward.y * reach,
+      targets: particle, x: origin.x + outward.x * reach, y: origin.y + outward.y * reach,
       rotation: { value: rotation + spin, ease: 'Linear' },
       alpha: { value: 0, ease: 'Cubic.In' }, duration: 470, ease: 'Cubic.Out',
     }, onComplete);

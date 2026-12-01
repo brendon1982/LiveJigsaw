@@ -344,12 +344,12 @@ export class PuzzleBoardView {
     this.actions.onPlacement();
   }
 
-  showCompletion(startCelebrationCue: () => number | undefined, onCelebrationComplete: () => void) {
+  showCompletion(onRevealComplete: () => void, onCelebrationComplete: () => void) {
     this.completionStage = 'revealing';
     this.onRevealComplete = () => {
+      onRevealComplete();
       const { pieces, board } = this.play.puzzle;
-      const cueDuration = startCelebrationCue();
-      this.placementEffects.playCelebration(this.actions.placementEffect(), pieces, board.size, cueDuration, onCelebrationComplete);
+      this.placementEffects.playCelebration(this.actions.placementEffect(), pieces, board.size, onCelebrationComplete);
     };
     this.updateToolButtons();
     this.updateZoomButtons();

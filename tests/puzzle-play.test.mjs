@@ -5149,8 +5149,6 @@ scenario('No Guide progress resumes, resets, and records each completion', async
       if (key === 'puzzle-completed') {
         sound.once('play', () => {
           watch.cues.push({ alpha: layer.getByName('Finished artwork').alpha, volume: volume() });
-          watch.startedAt = performance.now();
-          watch.duration = sound.totalDuration * 1000;
         });
         sound.once('complete', () => {
           watch.audioFinishedAt = performance.now();
@@ -5167,7 +5165,6 @@ scenario('No Guide progress resumes, resets, and records each completion', async
           active: watch.objects.filter((previous) => previous.scene).length });
         watch.objects.push(object);
         if (object.texture) watch.textures.push(object.texture.key);
-        watch.firstEffectAt ??= performance.now();
         object.once('destroy', () => { watch.lastEffectEndedAt = performance.now(); });
       }
       return add.call(this, object);
@@ -5273,15 +5270,14 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   assert.deepEqual((await getHistory()).map(({ setup }) => setup), [firstSave.setup]);
   await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
   await page.waitForFunction(() => window.completionWatch.audioFinishedAt);
-  const { cues, effects, originalVolume, volumeAtAudioEnd, startedAt, duration, firstEffectAt, lastEffectEndedAt } = await page.evaluate(() => {
+  const { cues, effects, originalVolume, volumeAtAudioEnd, audioFinishedAt, lastEffectEndedAt } = await page.evaluate(() => {
     const { objects, ...watch } = window.completionWatch;
     return watch;
   });
   assert.ok(originalVolume > 0, 'Music is playing before the completion reveal');
   assert.deepEqual(cues, [{ alpha: 1, volume: originalVolume / 2 }], 'The cue starts after the reveal and music fade');
   assert.equal(volumeAtAudioEnd, originalVolume / 2, 'Music stays ducked until the sound ends');
-  assert.ok(firstEffectAt - startedAt < 100, 'The ripple starts with the cue');
-  assert.ok(Math.abs(lastEffectEndedAt - startedAt - duration) < 450, 'The border finishes with the cue');
+  assert.ok(audioFinishedAt - lastEffectEndedAt > 500, 'The ripple and border finish well before the longer cue ends');
   await page.waitForFunction((volume) => window.puzzleArtworkScene.sys.game.scene.getScene('MusicPlayer').trackSound?.volume === volume,
     originalVolume);
   assert.equal((await readSave(page)).settings.music.volume, 0.4, 'The fade does not change the saved mix');

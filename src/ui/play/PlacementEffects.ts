@@ -8,11 +8,6 @@ const highlightPadding = 4;
 const sparkColors = [0xffc052, 0xff6898, 0x72f8ff, 0xfff4ac];
 const celebrationWaveCount = 8;
 const celebrationWaveInterval = 100;
-const celebrationEffectDuration: Record<PiecePlacementEffect, number> = {
-  Classic: 340,
-  'Spark Burst': 470,
-  'Neon Ripple': 560,
-};
 
 function drawSpark(art: Phaser.GameObjects.Graphics, size: number, color: number) {
   art.fillStyle(color, 0.28).fillCircle(0, 0, size);
@@ -94,31 +89,25 @@ export class PlacementEffects {
     else this.playNeonRipple(outlines, pieceSize);
   }
 
-  playCelebration(
-    effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], size: Size,
-    cueDuration: number | undefined, onComplete: () => void,
-  ) {
+  playCelebration(effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], size: Size, onComplete: () => void) {
     const { width, height } = size;
     const frame = new Bounds(0, 0, width, height);
     const cell = pieces[0].cell.bounds;
     const pieceSize = Math.min(cell.width, cell.height);
     const waves = celebrationWaves(pieces, frame.center);
-    const effectDuration = celebrationEffectDuration[effect];
-    const waveSpan = cueDuration === undefined ? (waves.length - 1) * celebrationWaveInterval
-      : Math.max(0, cueDuration - 2 * effectDuration);
     const sparksPerPiece = Phaser.Math.Clamp(Math.floor(240 / pieces.length), 2, 24);
     let remaining = waves.filter((wave) => wave.length > 0).length;
-    const borderDelay = remaining === 1 && cueDuration !== undefined ? waveSpan : 0;
     const finishWave = () => {
       remaining -= 1;
-      if (remaining === 0) {
-        this.scheduleCelebrationEffect(borderDelay, () => this.playArtworkBorder(effect, frame, pieceSize, onComplete));
-      }
+      if (remaining === 0) this.playArtworkBorder(effect, frame, pieceSize, onComplete);
     };
     for (const [index, wave] of waves.entries()) {
       if (wave.length === 0) continue;
-      const delay = waveSpan * index / (waves.length - 1);
-      this.scheduleCelebrationEffect(delay, () => this.playCelebrationWave(effect, wave, pieceSize, sparksPerPiece, finishWave));
+      const timer = this.scene.time.delayedCall(index * celebrationWaveInterval, () => {
+        this.waveTimers.delete(timer);
+        this.playCelebrationWave(effect, wave, pieceSize, sparksPerPiece, finishWave);
+      });
+      this.waveTimers.add(timer);
     }
   }
 
@@ -132,17 +121,6 @@ export class PlacementEffects {
     this.active.clear();
   }
 
-  private scheduleCelebrationEffect(delay: number, start: () => void) {
-    if (delay === 0) {
-      start();
-      return;
-    }
-    const timer = this.scene.time.delayedCall(delay, () => {
-      this.waveTimers.delete(timer);
-      start();
-    });
-    this.waveTimers.add(timer);
-  }
 
   private playCelebrationWave(
     effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], pieceSize: number, sparksPerPiece: number,
@@ -189,7 +167,7 @@ export class PlacementEffects {
     this.animate({
       targets: pulse,
       scale: { value: settledScale, duration: 190, ease: 'Back.Out' },
-      alpha: { value: 0, duration: celebrationEffectDuration.Classic, ease: 'Sine.In' },
+      alpha: { value: 0, duration: 340, ease: 'Sine.In' },
     }, onComplete);
   }
 
@@ -237,7 +215,7 @@ export class PlacementEffects {
     this.animate({
       targets: spark, x: origin.x + outward.x * reach, y: origin.y + outward.y * reach,
       rotation: { value: rotation + spin, ease: 'Linear' },
-      alpha: { value: 0, ease: 'Cubic.In' }, duration: celebrationEffectDuration['Spark Burst'], ease: 'Cubic.Out',
+      alpha: { value: 0, ease: 'Cubic.In' }, duration: 470, ease: 'Cubic.Out',
     }, onComplete);
   }
 
@@ -248,7 +226,7 @@ export class PlacementEffects {
     const reach = Math.min(20, pieceSize * 0.16);
     const rings = [
       { color: 0x54f9ff, core: 0xe2ffff, distance: reach, duration: 450 },
-      { color: 0xe56aff, core: 0xffe2fc, distance: reach * 0.55, duration: celebrationEffectDuration['Neon Ripple'] },
+      { color: 0xe56aff, core: 0xffe2fc, distance: reach * 0.55, duration: 560 },
     ];
     for (const [index, { color, core, distance, duration }] of rings.entries()) {
       const ring = this.scene.add.graphics().setName('Placement neon ripple');

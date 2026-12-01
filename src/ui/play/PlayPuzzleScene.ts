@@ -188,7 +188,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
     };
     const startCelebrationCue = () => {
       const { enabled, volume } = gameSave.settings.gameSounds;
-      if (enabled && volume > 0 && celebrationCue?.play({ volume })) return celebrationCue.totalDuration * 1000;
+      if (enabled && volume > 0 && celebrationCue?.play({ volume })) return;
       releaseCelebrationCue();
     };
     const onPlacement = () => {

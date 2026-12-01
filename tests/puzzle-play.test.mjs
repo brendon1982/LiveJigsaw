@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -225,7 +226,7 @@ scenario('browsing the catalog bounds thumbnail memory and evicted previews relo
   assert.deepEqual(errors, []);
 }, 60_000);
 
-function uiControl(page, { sceneKey, name, text, action, filterCount, primary }) {
+function uiControl(page, { sceneKey, name, text, action, filterCount, primary }, timeout = 4000) {
   return page.waitForFunction(({ sceneKey, name, text, action, filterCount, primary }) => {
     const game = (window.puzzlePickerScene ?? window.puzzleLandingScene)?.sys.game;
     if (!game) return;
@@ -260,7 +261,7 @@ function uiControl(page, { sceneKey, name, text, action, filterCount, primary })
         bottom: top + clip.bottom * camera.zoom * scaleY,
       },
     };
-  }, { sceneKey, name, text, action, filterCount, primary }, { timeout: 4000 }).then((handle) => handle.jsonValue());
+  }, { sceneKey, name, text, action, filterCount, primary }, { timeout }).then((handle) => handle.jsonValue());
 }
 
 async function clickControl(page, selector, touch = false) {
@@ -315,10 +316,8 @@ async function waitForFilterCount(page, filterCount) {
     `The Filters badge should render ${filterCount}`);
 }
 
-async function openGamePage(t, options, browserArgs = []) {
-  const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
-  t.after(() => server.close());
-  const { port } = server.httpServer.address();
+async function openGamePage(t, options, browserArgs = [], dev = false) {
+  const origin = dev ? await openDevServer(t) : await openPreview(t);
   const browser = await chromium.launch({
     channel: process.env.JIGSAWS_4_MY_WIFE_BROWSER ?? 'chrome',
     args: ['--enable-gpu', '--enable-unsafe-swiftshader', ...browserArgs],
@@ -353,7 +352,30 @@ async function openGamePage(t, options, browserArgs = []) {
       throw error;
     }
   };
-  return { page, canvas, waitForText, errors, origin: `http://127.0.0.1:${port}` };
+  return { page, canvas, waitForText, errors, origin };
+}
+
+async function openPreview(t) {
+  const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+  t.after(() => server.close());
+  return `http://127.0.0.1:${server.httpServer.address().port}`;
+}
+
+function openDevServer(t) {
+  // Isolate Vite's NODE_ENV from the production fixture builds in parallel scenarios.
+  const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '0'], {
+    env: { ...process.env, NODE_ENV: 'development', FORCE_COLOR: '0' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  t.after(() => { server.kill(); });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.once('exit', (code) => reject(new Error(`Vite dev server exited with code ${code}`)));
+    server.stdout.on('data', (chunk) => {
+      const origin = /http:\/\/127\.0\.0\.1:\d+/.exec(chunk.toString())?.[0];
+      if (origin) resolve(origin);
+    });
+  });
 }
 
 function buildCompactFixture() {
@@ -367,9 +389,9 @@ function buildCompactFixture() {
   });
 }
 
-async function openPuzzle(t, options, path = currentSizesPuzzlePath, initPage) {
+async function openPuzzle(t, options, path = currentSizesPuzzlePath, initPage, dev = false) {
   if (path.startsWith(compactPuzzlePath)) await buildCompactFixture();
-  const { page, canvas, waitForText, errors, origin } = await openGamePage(t, options);
+  const { page, canvas, waitForText, errors, origin } = await openGamePage(t, options, [], dev);
   await initPage?.(page);
   await page.goto(`${origin}${path}`);
   await waitForPicker(page);
@@ -5058,10 +5080,33 @@ scenario('Seed previews an on-target disconnected drop without saving it', async
   assert.deepEqual(errors, []);
 });
 
+scenario('the development shortcut completes a rotated challenge and records it only once', async (t) => {
+  const { page, waitForText, errors, clickDialog, playSelection } = await openPuzzle(t,
+    { viewport: { width: 1320, height: 780 } }, '/tests/fixtures/compact-puzzle.html', undefined, true);
+  await clickDialog(-320, -210);
+  await playSelection({ challengeMode: 'sequential', pieceRotation: true });
+  await playLayout(page);
+  await page.keyboard.press('Control+F');
+  assert.equal((await readSave(page)).history.Windmill, undefined);
+  await page.keyboard.press('Control+Shift+F');
+  await waitForText('8 of 8 placed');
+  await page.keyboard.press('Control+Shift+F');
+  const { progress, history } = await readSave(page);
+  assert.equal(progress.Windmill, undefined);
+  assert.equal(history.Windmill.length, 1);
+  assert.equal(history.Windmill[0].setup.challengeMode, 'sequential');
+  assert.equal(history.Windmill[0].setup.pieceRotation, true);
+  assert.deepEqual(errors, []);
+}, 40_000);
+
 scenario('No Guide progress resumes, resets, and records each completion', async (t) => {
-  const { page, canvas, waitForText, errors, clickDialog, playSelection } = await openCompactPuzzle(t, {
+  const { page, canvas, waitForText, errors, clickDialog, playSelection } = await openPuzzle(t, {
     viewport: { width: 1320, height: 780 },
-  });
+  }, compactPuzzlePath, (page) => page.addInitScript((version) => {
+    if (!localStorage.getItem('live-jigsaw.save')) localStorage.setItem('live-jigsaw.save', JSON.stringify({
+      version, settings: { music: { autoplay: true, volume: 0.4 } },
+    }));
+  }, saveVersion));
   const pickWindmill = () => clickDialog(-320, -210);
   const backToPicker = async () => {
     await page.evaluate(() => { window.paintedText = []; });
@@ -5095,15 +5140,26 @@ scenario('No Guide progress resumes, resets, and records each completion', async
     const camera = scene.cameras.getCamera('Puzzle board');
     const layer = scene.children.list.find((object) => object.type === 'Layer' && !(object.cameraFilter & camera.id));
     const watch = window.completionWatch = { cues: [], effects: [], objects: [], textures: [] };
-    const play = scene.sound.play;
-    scene.sound.play = function (key, config) {
-      const started = play.call(this, key, config);
+    const music = scene.scene.get('MusicPlayer');
+    const volume = () => music.trackSound?.volume;
+    watch.originalVolume = volume();
+    const addSound = scene.sound.add;
+    scene.sound.add = function (key, ...args) {
+      const sound = addSound.call(this, key, ...args);
       if (key === 'puzzle-completed') {
-        watch.cues.push({ started, alpha: layer.getByName('Finished artwork').alpha });
+        sound.once('play', () => {
+          watch.cues.push({ alpha: layer.getByName('Finished artwork').alpha, volume: volume() });
+          watch.startedAt = performance.now();
+          watch.duration = sound.totalDuration * 1000;
+        });
+        sound.once('complete', () => {
+          watch.audioFinishedAt = performance.now();
+          watch.volumeAtAudioEnd = volume();
+        });
       }
-      return started;
+      return sound;
     };
-    scene.events.once('shutdown', () => { scene.sound.play = play; });
+    scene.events.once('shutdown', () => { scene.sound.add = addSound; });
     const add = layer.add;
     layer.add = function (object) {
       if (watch.cues.length && object.name === effectName) {
@@ -5111,6 +5167,8 @@ scenario('No Guide progress resumes, resets, and records each completion', async
           active: watch.objects.filter((previous) => previous.scene).length });
         watch.objects.push(object);
         if (object.texture) watch.textures.push(object.texture.key);
+        watch.firstEffectAt ??= performance.now();
+        object.once('destroy', () => { watch.lastEffectEndedAt = performance.now(); });
       }
       return add.call(this, object);
     };
@@ -5132,6 +5190,8 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await pickWindmill();
   await playSelection();
   await waitForText('0 of 8 placed');
+  await page.keyboard.press('Control+Shift+F');
+  assert.equal((await getHistory()).length, 0, 'The shortcut is unavailable in the production build');
   assert.equal(await page.evaluate(() => window.paintedText.includes('Resume')), false);
   await widenTray();
   const layout = await playLayout(page);
@@ -5191,6 +5251,7 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await uiControl(page, { name: 'Challenge rules' });
   await widenTray();
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), firstTarget.x, firstTarget.y), placedColor);
+  await page.waitForFunction(() => window.puzzleArtworkScene.sys.game.scene.getScene('MusicPlayer').playbackStatus === 'playing');
   await watchCelebration();
   for (let count = 1; count < pieceCount; count += 1) await placeNextPiece();
   await waitForText('8 of 8 placed');
@@ -5210,12 +5271,20 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await uiControl(page, { name: 'All puzzles', primary: false });
   assert.equal(await getAttempt(), undefined);
   assert.deepEqual((await getHistory()).map(({ setup }) => setup), [firstSave.setup]);
-  await uiControl(page, { name: 'All puzzles', primary: true });
-  const { cues, effects } = await page.evaluate(() => {
-    const { cues, effects } = window.completionWatch;
-    return { cues, effects };
+  await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
+  await page.waitForFunction(() => window.completionWatch.audioFinishedAt);
+  const { cues, effects, originalVolume, volumeAtAudioEnd, startedAt, duration, firstEffectAt, lastEffectEndedAt } = await page.evaluate(() => {
+    const { objects, ...watch } = window.completionWatch;
+    return watch;
   });
-  assert.deepEqual(cues, [{ started: true, alpha: 1 }], 'The completion cue starts once after the reveal');
+  assert.ok(originalVolume > 0, 'Music is playing before the completion reveal');
+  assert.deepEqual(cues, [{ alpha: 1, volume: originalVolume / 2 }], 'The cue starts after the reveal and music fade');
+  assert.equal(volumeAtAudioEnd, originalVolume / 2, 'Music stays ducked until the sound ends');
+  assert.ok(firstEffectAt - startedAt < 100, 'The ripple starts with the cue');
+  assert.ok(Math.abs(lastEffectEndedAt - startedAt - duration) < 450, 'The border finishes with the cue');
+  await page.waitForFunction((volume) => window.puzzleArtworkScene.sys.game.scene.getScene('MusicPlayer').trackSound?.volume === volume,
+    originalVolume);
+  assert.equal((await readSave(page)).settings.music.volume, 0.4, 'The fade does not change the saved mix');
   assert.equal(effects.length, pieceCount + 1);
   const [ripple, outer] = [effects.slice(0, -1), effects.at(-1)];
   assert.deepEqual(ripple.map(({ x, y }) => [x, y]).sort(), [64, 192, 320, 448].flatMap((x) => [[x, 72], [x, 216]]).sort());
@@ -5263,6 +5332,10 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await page.waitForFunction(() => window.completionWatch.effects.length > 0);
   await backToPicker();
   assert.ok(await assertCelebrationReleased(), 'Leaving mid-celebration releases active effects and stops the cue');
+  await page.waitForFunction(() => {
+    const music = window.puzzlePickerScene.sys.game.scene.getScene('MusicPlayer');
+    return music.trackSound?.volume === window.completionWatch.originalVolume;
+  });
   await page.setViewportSize({ width: 1320, height: 780 });
   await page.reload();
   await waitForText('Completed');
@@ -5282,7 +5355,7 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await waitForText('Piece count');
   assert.equal(await page.evaluate(() => window.paintedText.includes('Resume')), false);
   assert.deepEqual(errors, []);
-});
+}, 40_000);
 
 scenario('picker tag and completion filters combine and refresh after play', async (t) => {
   const { page, canvas, waitForText, errors, clickDialog } = await openCompactPuzzle(t, {
@@ -5407,7 +5480,7 @@ scenario('picker tag and completion filters combine and refresh after play', asy
   await drag(piece.x, piece.y, target.x, target.y);
   await waitForText('8 of 8 placed');
   assert.equal((await readSave(page)).history.Windmill.length, 1);
-  await uiControl(page, { name: 'All puzzles', primary: true });
+  await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
   await page.evaluate(() => { window.paintedText = []; });
   await pressHeader(page, 'All puzzles');
   await waitForFilterCount(page, 5);
@@ -5426,7 +5499,7 @@ scenario('picker tag and completion filters combine and refresh after play', asy
   await waitForFilterCount(page, 1);
   assert.deepEqual(await pickerResultTitles(page), ['Lighthouse']);
   assert.deepEqual(errors, []);
-});
+}, 35_000);
 
 scenario('returning from play keeps the filters applied after entering the picker from Landing', async (t) => {
   await buildCompactFixture();

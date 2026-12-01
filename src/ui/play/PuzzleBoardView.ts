@@ -333,12 +333,23 @@ export class PuzzleBoardView {
     this.updateToolButtons();
   }
 
-  showCompletion(onRevealComplete: () => void, onCelebrationComplete: () => void) {
+  completeForPlaytest() {
+    const { puzzle } = this.play;
+    if (!import.meta.env.DEV || puzzle.isComplete) return;
+    this.cancelInteraction();
+    const unplaced = puzzle.pieces.filter(({ id }) => !puzzle.isPlaced(id));
+    const placedPieceIds = puzzle.pieces.map(({ id }) => id);
+    if (!this.play.restore({ placedPieceIds, trayOrientations: {}, parkedGroups: [] })) return;
+    this.showPlacedPieces(unplaced.map(({ id }) => this.pieces.get(id)!));
+    this.actions.onPlacement();
+  }
+
+  showCompletion(startCelebrationCue: () => number | undefined, onCelebrationComplete: () => void) {
     this.completionStage = 'revealing';
     this.onRevealComplete = () => {
-      onRevealComplete();
       const { pieces, board } = this.play.puzzle;
-      this.placementEffects.playCelebration(this.actions.placementEffect(), pieces, board.size, onCelebrationComplete);
+      const cueDuration = startCelebrationCue();
+      this.placementEffects.playCelebration(this.actions.placementEffect(), pieces, board.size, cueDuration, onCelebrationComplete);
     };
     this.updateToolButtons();
     this.updateZoomButtons();
@@ -856,12 +867,7 @@ export class PuzzleBoardView {
     if (result.kind === 'placed') {
       const locked = result.lockedPieceIds.map((id) => this.pieces.get(id)!);
       const pieces = locked.map((view) => view.piece);
-      for (const view of locked) {
-        view.setParked(false);
-        view.setVisible(false);
-      }
-      this.board.addPieces(pieces);
-      this.reconcileWorkspace();
+      this.showPlacedPieces(locked);
       this.actions.onPlacement();
       const effect = this.actions.placementEffect();
       this.placementEffects.play(effect, pieces, this.play.puzzle.joinedSeams(entry.piece).length > 0);
@@ -879,6 +885,15 @@ export class PuzzleBoardView {
     } else this.restoreLift(gesture);
 
     if (result.guideResult === 'disconnected-from-seed') this.previewSeedRejection(entry, false);
+  }
+
+  private showPlacedPieces(views: readonly PuzzlePieceView[]) {
+    for (const view of views) {
+      view.setParked(false);
+      view.setVisible(false);
+    }
+    this.board.addPieces(views.map(({ piece }) => piece));
+    this.reconcileWorkspace();
   }
 
   private previewSeedRejection(entry: PuzzlePieceView, previewReturningPiece: boolean) {

@@ -37,6 +37,7 @@ export class MusicPlayerScene extends Phaser.Scene {
   private trackIndex = 0;
   private intent: 'autoplay' | 'play' | undefined;
   private volume = defaultMusic.volume;
+  private readonly volumeFactor = { value: 1 };
   private trackSound?: MusicSound;
   private loading?: TrackLoad;
   private readonly cachedTracks = new Set<string>();
@@ -55,6 +56,7 @@ export class MusicPlayerScene extends Phaser.Scene {
     this.trackIndex = 0;
     this.intent = autoplay ? 'autoplay' : undefined;
     this.volume = volume;
+    this.volumeFactor.value = 1;
     this.unavailable = false;
     this.scene.setVisible(false);
     this.input.enabled = false;
@@ -147,7 +149,20 @@ export class MusicPlayerScene extends Phaser.Scene {
 
   setMusicVolume(volume: number) {
     this.volume = volume;
-    this.trackSound?.setVolume(volume);
+    this.applyMusicVolume();
+  }
+
+  fadeMusicVolumeFactor(factor: number, duration: number) {
+    this.tweens.killTweensOf(this.volumeFactor);
+    if (this.volumeFactor.value === factor) return;
+    this.tweens.add({
+      targets: this.volumeFactor, value: factor, duration, ease: 'Sine.InOut',
+      onUpdate: () => this.applyMusicVolume(),
+    });
+  }
+
+  private applyMusicVolume() {
+    this.trackSound?.setVolume(this.volume * this.volumeFactor.value);
   }
 
   private trackAtOffset(offset: number) {
@@ -198,7 +213,7 @@ export class MusicPlayerScene extends Phaser.Scene {
   }
 
   private makeTrackSound(key: string) {
-    const sound = this.sound.add(key, { volume: this.volume }) as MusicSound;
+    const sound = this.sound.add(key, { volume: this.volume * this.volumeFactor.value }) as MusicSound;
     sound.once(Phaser.Sound.Events.COMPLETE, () => {
       if (this.trackSound === sound && this.intent) this.next();
     });

@@ -37,6 +37,7 @@ export type PuzzleSelection = {
 
 // Target base-cell area in screen pixels squared, matching the previous short rectangles.
 const trayPieceArea = 76.8 * 96;
+const celebrationMusicFadeDuration = 350;
 const puzzleSounds = {
   'piece-pickup': piecePickupAudio,
   'piece-drop': pieceDropAudio,
@@ -170,13 +171,34 @@ export class PlayPuzzleScene extends Phaser.Scene {
       layoutHeader();
     };
     const saveProgress = () => gameSave.saveProgress(source.scene.key, { setup, ...play.snapshot() });
+    let celebrationCue: Phaser.Sound.BaseSound | undefined;
+    const releaseCelebrationCue = () => {
+      if (!celebrationCue) return;
+      this.sound.remove(celebrationCue);
+      celebrationCue = undefined;
+      music.fadeMusicVolumeFactor(1, celebrationMusicFadeDuration);
+    };
+    const prepareCelebrationCue = () => {
+      const { enabled, volume } = gameSave.settings.gameSounds;
+      const key = 'puzzle-completed';
+      if (!enabled || volume <= 0 || this.sound.locked || !this.cache.audio.exists(key)) return;
+      celebrationCue = this.sound.add(key, { volume });
+      celebrationCue.once(Phaser.Sound.Events.COMPLETE, releaseCelebrationCue);
+      music.fadeMusicVolumeFactor(0.5, celebrationMusicFadeDuration);
+    };
+    const startCelebrationCue = () => {
+      const { enabled, volume } = gameSave.settings.gameSounds;
+      if (enabled && volume > 0 && celebrationCue?.play({ volume })) return celebrationCue.totalDuration * 1000;
+      releaseCelebrationCue();
+    };
     const onPlacement = () => {
       this.playGameSound('piece-placed');
       updateProgress();
       if (puzzle.isComplete) {
         gameSave.completeAttempt(source.scene.key, { setup, completedAt: new Date().toISOString() });
+        prepareCelebrationCue();
         board?.showCompletion(
-          () => this.playGameSound('puzzle-completed'),
+          startCelebrationCue,
           () => backButton.setData('primary', true),
         );
       } else {
@@ -216,10 +238,21 @@ export class PlayPuzzleScene extends Phaser.Scene {
       }, allowLoosePiecesOnBoard, workspace);
     }, () => loading?.fail());
 
+    if (import.meta.env.DEV) {
+      const keyboard = this.input.keyboard;
+      const completePuzzle = (event: KeyboardEvent) => {
+        if (!this.input.enabled || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat) return;
+        event.preventDefault();
+        board?.completeForPlaytest();
+      };
+      keyboard?.on('keydown-F', completePuzzle);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => keyboard?.off('keydown-F', completePuzzle));
+    }
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, layoutHeader);
       music.events.off(musicTrackChanged, layoutHeader);
-      this.sound.removeByKey('puzzle-completed');
+      releaseCelebrationCue();
       loading?.destroy();
       board?.destroy();
       capture.destroy();

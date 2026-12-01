@@ -19,6 +19,8 @@ pnpm dev
 
 Run `pnpm check` for type checking, `pnpm build` for the production build, and `pnpm preview` to serve that build locally.
 
+In `pnpm dev`, press `Ctrl+Shift+F` while playing to finish the current puzzle and preview the completion celebration. This records a normal completion in your local save.
+
 Run `pnpm test` for fast puzzle-rule and geometry tests. Run `pnpm test:browser` with Google Chrome installed to verify scrolling, resizing, panning, and dragging. Set `JIGSAWS_4_MY_WIFE_BROWSER=msedge` to use Microsoft Edge.
 The browser suite runs up to four scenarios at once. Set `JIGSAWS_4_MY_WIFE_BROWSER_CONCURRENCY=1` for a serial run.
 

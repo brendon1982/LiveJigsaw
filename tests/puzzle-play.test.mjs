@@ -4259,6 +4259,7 @@ scenario('game sounds can be muted and their volume persists without changing ma
   assert.deepEqual(await soundSettings(), { enabled: true, volume: 0.5 });
   await placeNext(2);
   assert.deepEqual(await page.evaluate(() => window.gameSoundCalls), [
+    { key: 'piece-pickup', config: { volume: 0.5 }, started: true },
     { key: 'piece-placed', config: { volume: 0.5 }, started: true },
   ]);
   assert.deepEqual(await page.evaluate(() => {
@@ -4561,10 +4562,25 @@ scenario('parking joins right-click drops, restores cancelled touch drags and re
   const { x, y } = pieceOnScreen(recovered, right);
   await setAllowLoosePiecesOnBoard(false);
   assert.deepEqual((await readSave(page)).progress.Windmill, joinedSave.progress.Windmill);
+  await page.evaluate(() => {
+    const { sound } = window.puzzleArtworkScene.sys.game;
+    const play = sound.play;
+    window.groupSoundCalls = [];
+    sound.play = function (key, config) {
+      const started = play.call(this, key, config);
+      window.groupSoundCalls.push({ key, started });
+      return started;
+    };
+  });
+  const takeGroupSounds = () => page.evaluate(() => window.groupSoundCalls.splice(0));
+  const pickup = { key: 'piece-pickup', started: true };
+  const drop = { key: 'piece-drop', started: true };
   await moveFinger(x, y, x + 40, y + 100);
   assert.deepEqual((await playLayout(page)).parked, recovered.parked, 'An unmatched drop restores the group pose when loose pieces are disabled');
+  assert.deepEqual(await takeGroupSounds(), [pickup, drop]);
   await moveFinger(x, y, x + 40, y + 100, 'touchCancel');
   assert.deepEqual((await playLayout(page)).parked, recovered.parked, 'Touch cancellation restores both members');
+  assert.deepEqual(await takeGroupSounds(), [pickup], 'A cancelled lift does not play the drop cue');
   await dispatch('touchStart', [x, y]);
   await dispatch('touchMove', [x + 20, y + 24]);
   await dispatch('touchStart', [x + 20, y + 24], [x + 160, y + 24]);
@@ -4573,6 +4589,7 @@ scenario('parking joins right-click drops, restores cancelled touch drags and re
   const pinched = await playLayout(page);
   assert.ok(pinched.board.zoom < recovered.board.zoom, 'A second touch takes over the active piece drag to pinch');
   assert.deepEqual(pinched.parked, recovered.parked, 'Pinch does not commit the preview');
+  assert.deepEqual(await takeGroupSounds(), [pickup]);
 
   await setAllowLoosePiecesOnBoard(true);
   const pivot = pieceOnScreen(pinched, right);
@@ -4591,6 +4608,7 @@ scenario('parking joins right-click drops, restores cancelled touch drags and re
   await page.mouse.up();
   const moved = await playLayout(page);
   assert.deepEqual(moved.liftShadows, [], 'Shadows disappear when the group is parked again');
+  assert.deepEqual(await takeGroupSounds(), [pickup, drop], 'Parking a group plays one drop cue');
   const movedPivot = pieceOnScreen(moved, right);
   assert.ok(Math.abs(movedPivot.x - (destination.x - 20)) < 2 && Math.abs(movedPivot.y - destination.y) < 2,
     'The zoomed drop preserves the grab point on the group');
@@ -4611,6 +4629,7 @@ scenario('parking joins right-click drops, restores cancelled touch drags and re
   await moveFinger(grab.x, grab.y, slot.x, slot.y);
   const returned = await playLayout(page);
   assert.deepEqual(returned.parked, []);
+  assert.deepEqual(await takeGroupSounds(), [pickup, drop], 'Manually returning a group plays one drop cue');
   assert.deepEqual(returned.parkedBorders, []);
   assert.equal(returned.liftedBorders, 0, 'Returning the group removes its parked borders');
   assert.deepEqual(returned.tray.map(({ id }) => id), seededOrder);
@@ -4648,7 +4667,10 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   const puzzle = createPuzzle(compactSize, 'none', 233, 'none', true);
   const chain = ['piece-0-0', 'piece-0-1', 'piece-0-2', 'piece-0-3'];
   const [left, bridge, inner, end] = chain;
-  const joinSounds = chain.slice(1).map(() => ({ key: 'piece-joined', started: true }));
+  const pickup = { key: 'piece-pickup', started: true };
+  const drop = { key: 'piece-drop', started: true };
+  const join = { key: 'piece-joined', started: true };
+  const expectedSounds = [];
   const cover = 'piece-1-3';
   const clickAt = ({ x, y }, button = 'left') => page.mouse.click(x, y, { button });
   const tapAt = ({ x, y }) => page.touchscreen.tap(x, y);
@@ -4674,8 +4696,8 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
     for (let turns = puzzle.orientationOf(id); turns % 4; turns++) await tapAt(entry);
     await clickAt(entry, 'right');
     await clickAt(initial.boardPoint(38 + 128 * column, 144));
-    assert.deepEqual(await puzzleSoundCalls(), joinSounds.slice(0, column),
-      'Parking is silent; each join to a parked piece or group plays one cue');
+    expectedSounds.push(pickup, column === 0 ? drop : join);
+    assert.deepEqual(await puzzleSoundCalls(), expectedSounds, 'Parking and joining play different drop cues');
   }
   const joined = await layout();
   assert.deepEqual(joined.parked.map(({ id }) => id), chain);
@@ -4747,7 +4769,8 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   assert.ok(pinched.board.zoom > joined.board.zoom);
   assert.equal(pinched.breakButton.armed, true, 'Pinching while pressing a member keeps break mode armed');
   assert.deepEqual(pinched.parked, joined.parked, 'Pinch handoff does not detach or move a piece');
-  assert.deepEqual(await puzzleSoundCalls(), joinSounds, 'Parking and unsuccessful breaks play no extra cues');
+  expectedSounds.push(pickup, drop, pickup, drop);
+  assert.deepEqual(await puzzleSoundCalls(), expectedSounds, 'Only parking and returning the covering piece play cues');
 
   const pinchedBridge = screenPiece(pinched, bridge);
   await tapAt(pinchedBridge);
@@ -4829,11 +4852,12 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
   assert.equal(placed.breakButton.visible, false);
   assert.deepEqual((await readSave(page)).progress.Windmill.placedPieceIds, [inner, end]);
   assert.deepEqual(await puzzleSoundCalls(), [
-    ...joinSounds,
+    ...expectedSounds,
     { key: 'piece-detached', started: true },
+    pickup, drop,
     { key: 'piece-detached', started: true },
-    { key: 'piece-joined', started: true },
-    { key: 'piece-placed', started: true },
+    pickup, join,
+    pickup, { key: 'piece-placed', started: true },
   ], 'Each successful action plays its cue once');
   assert.deepEqual(errors, []);
 });

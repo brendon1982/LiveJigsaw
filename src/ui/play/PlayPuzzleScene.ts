@@ -20,6 +20,8 @@ import { musicTrackChanged, MusicPlayerScene, openMusicPlayer } from '../music/M
 import { openSettings } from '../settings/SettingsScene';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
 import { makeUnderlinedText } from '../components/underlinedText';
+import piecePickupAudio from './assets/piece-pickup.mp3?no-inline';
+import pieceDropAudio from './assets/piece-drop.mp3?no-inline';
 import piecePlacedAudio from './assets/piece-placed.mp3?no-inline';
 import pieceDetachedAudio from './assets/piece-detached.mp3?no-inline';
 import pieceJoinedAudio from './assets/piece-joined.mp3?no-inline';
@@ -35,6 +37,8 @@ export type PuzzleSelection = {
 const trayPieceArea = 76.8 * 96;
 const completionPreviewDuration = 1400;
 const puzzleSounds = {
+  'piece-pickup': piecePickupAudio,
+  'piece-drop': pieceDropAudio,
   'piece-placed': piecePlacedAudio,
   'piece-detached': pieceDetachedAudio,
   'piece-joined': pieceJoinedAudio,
@@ -195,6 +199,8 @@ export class PlayPuzzleScene extends Phaser.Scene {
         fractions: trayFractions,
         onResize: (fractions) => gameSave.updateSettings({ trayFractions: fractions }),
       }, {
+        onPickup: () => this.playGameSound('piece-pickup'),
+        onDropWithoutSnap: () => this.playGameSound('piece-drop'),
         onPlacement, onBreakOff, onJoin, onWorkspaceChange: saveProgress,
         onBoardToolApplied: () => {
           this.playGameSound('coin-pickup');

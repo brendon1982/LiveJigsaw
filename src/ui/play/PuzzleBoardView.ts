@@ -45,6 +45,8 @@ type TraySettings = {
 };
 
 type PuzzleActions = {
+  onPickup: () => void;
+  onDropWithoutSnap: () => void;
   onPlacement: () => void;
   onBreakOff: () => void;
   onJoin: () => void;
@@ -569,6 +571,7 @@ export class PuzzleBoardView {
     for (const member of members) this.addLiftShadow(member.entry);
     for (const member of members) member.entry.addTo(this.floatingPieces);
     this.moveDraggedPiece(pointer, lifted);
+    this.actions.onPickup();
   }
 
   private addLiftShadow(entry: PuzzlePieceView) {
@@ -821,11 +824,13 @@ export class PuzzleBoardView {
         this.reconcileWorkspace();
         this.actions.onWorkspaceChange();
       } else this.restoreLift(gesture);
+      this.actions.onDropWithoutSnap();
       return;
     }
 
     const center = this.dropCenter(pointer, offset);
     const result = this.play.dropOnBoard(entry.piece.id, center, this.allowLoosePiecesOnBoard);
+    if (result.kind !== 'placed' && result.kind !== 'joined') this.actions.onDropWithoutSnap();
     if (result.kind === 'placed') {
       const locked = result.lockedPieceIds.map((id) => this.pieces.get(id)!);
       const pieces = locked.map((view) => view.piece);

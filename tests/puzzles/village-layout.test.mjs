@@ -172,10 +172,10 @@ test('terrain-first villages vary while keeping their farms, roads and walks usa
   assert.ok(farmLocations.size > 20);
 });
 
-test('larger villages add developed areas and walks along one continuous native-size grid', () => {
+test('larger villages share a countryside with a market, an expanded farm, hamlets and undeveloped woods', () => {
   const sizes = [{ width: 1024, height: 576 }, { width: 1920, height: 1080 }, { width: 2561, height: 1441 }];
+  const woodlandType = ({ frame }) => frame >= 41 && frame <= 48 ? (frame < 45 ? 'broadleaf' : 'pine') : undefined;
   for (const seed of [0, 17, 233, 1_011_889, 0xffffffff]) {
-    let previous = [0, 0, 0, 0];
     for (const viewport of sizes) {
       const { columns, origin, ground, props, mills, walks } = layout(seed, viewport);
       const rows = Math.ceil(viewport.height / cellSize);
@@ -184,22 +184,36 @@ test('larger villages add developed areas and walks along one continuous native-
       assert.equal(ground.filter(Boolean).length, columns * rows);
       const roads = new Map(ground.map((tile, id) => [id, roadMask(tile)]).filter(([, mask]) => mask > 0));
       checkRoadNetwork(roads, columns, rows);
-      const fields = ground.filter(({ frame }) => frame === 55 || frame === 56).length;
-      assert.equal(fields, mills.length * 4);
-      const woods = ground.filter(({ frame }) => frame >= 41 && frame <= 48).length;
+      const fields = ground.flatMap(({ frame }, id) => frame === 55 || frame === 56 ? [id] : []);
+      assert.equal(mills.length, 1);
+      assert.deepEqual(fields, [0, 1, 2, 3, columns, columns + 1, columns + 2, columns + 3].map((offset) => fields[0] + offset));
+      const plazas = ground.flatMap(({ frame }, id) => frame === 15 || frame === 16 ? [id] : []);
+      assert.equal(plazas.length, 1);
       const buildings = props.filter(({ kind }) => kind === 'Structure');
-      assert.ok(buildings.length >= mills.length * 6);
       assert.ok(buildings.every(({ scale }) => scale <= 0.45));
-      assert.ok(walks.length >= mills.length * 5);
+      assert.ok(walks.length >= 5);
       for (const walk of walks) {
         assert.ok(walk.stops.every((id) => roads.has(id)));
         for (const { from, to } of walk.steps) {
           for (const { x, y } of [from, to]) assert.ok(roads.has(Math.floor(y / cellSize) * columns + Math.floor(x / cellSize)));
         }
       }
-      const counts = [fields, woods, buildings.length, walks.length];
-      assert.ok(counts.every((count, index) => count > previous[index]));
-      previous = counts;
+      const columnBands = Math.floor(columns / 16);
+      const rowBands = Math.floor(rows / 9);
+      const edges = (length, bands) => Array.from({ length: bands }, (_, index) => Math.round((index + 1) * length / bands));
+      const columnEdges = edges(columns, columnBands);
+      const rowEdges = edges(rows, rowBands);
+      const districtOf = (column, row) => `${columnEdges.findIndex((edge) => column < edge)},${rowEdges.findIndex((edge) => row < edge)}`;
+      const districtOfCell = (id) => districtOf(id % columns, Math.floor(id / columns));
+      assert.notEqual(districtOfCell(fields[0]), districtOfCell(plazas[0]));
+      const developedDistricts = new Set(buildings.map(({ x, y }) => districtOf(Math.floor(x / cellSize), Math.floor(y / cellSize))));
+      assert.ok(developedDistricts.size >= 3, 'Includes a separate hamlet');
+      assert.ok(developedDistricts.size < columnBands * rowBands, 'Leaves districts undeveloped');
+      assert.ok(ground.some((tile, id) => {
+        const type = woodlandType(tile);
+        return type && ((columnEdges.slice(0, -1).includes(id % columns + 1) && woodlandType(ground[id + 1]) === type)
+          || (rowEdges.slice(0, -1).includes(Math.floor(id / columns) + 1) && woodlandType(ground[id + columns]) === type));
+      }), `Seed ${seed} should grow woods across district boundaries`);
     }
   }
 });

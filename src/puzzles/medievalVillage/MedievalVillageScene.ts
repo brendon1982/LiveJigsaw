@@ -78,10 +78,13 @@ export class MedievalVillageScene extends Phaser.Scene {
   private drawVillage({ width, height, seed, animationSpeed }: PuzzleSourceSceneData) {
     const village = this.add.container();
     const atlas = this.textures.get(atlasKey);
-    const { columns, origin, ground, props, mills, walks } = generateVillage({ width, height }, seed, (id) => {
-      const frame = atlas.get(frameName('Structure', id));
+    const sizeOf = (kind: string) => (id: number) => {
+      const frame = atlas.get(frameName(kind, id));
       return { width: frame.realWidth, height: frame.realHeight };
-    });
+    };
+    const { columns, origin, ground, props, mills, walks } = generateVillage(
+      { width, height }, seed, sizeOf('Structure'), sizeOf('Environment'),
+    );
     const sprite = (x: number, y: number, kind: string, frame: number, scale: number) =>
       this.add.image(x, y, atlasKey, frameName(kind, frame)).setScale(scale);
     const tileScale = cellSize / 128;

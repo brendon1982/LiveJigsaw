@@ -13,7 +13,10 @@ const columns = villageSize.width / cellSize;
 const rows = villageSize.height / cellSize;
 const roadFrames = [0, 34, 33, 31, 35, 3, 17, 21, 19, 32, 4, 7, 18, 20, 6, 5];
 const directions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const layout = (seed, viewport = villageSize) => generateVillage(viewport, seed, (frame) => structures.get(frame));
+const environment = new Map([...atlas.matchAll(/medievalEnvironment_(\d+)\.png"[^>]*width="(\d+)" height="(\d+)"/g)]
+  .map(([, frame, width, height]) => [Number(frame), { width: Number(width), height: Number(height) }]));
+const layout = (seed, viewport = villageSize) => generateVillage(viewport, seed,
+  (frame) => structures.get(frame), (frame) => environment.get(frame));
 
 test('a village seed reproduces the developed terrain and walks', () => {
   const fullHD = { width: 1920, height: 1080 };
@@ -23,6 +26,39 @@ test('a village seed reproduces the developed terrain and walks', () => {
 function roadMask({ frame, road }) {
   return roadFrames.indexOf(road ? road.frame - 5 : frame);
 }
+
+test('woodland edges and meadows scatter varied artwork without crossing reserved ground', () => {
+  for (const viewport of [villageSize, { width: 1920, height: 1080 }]) {
+    const { columns, ground, props, mills } = layout(233, viewport);
+    const scenery = props.filter(({ kind }) => kind === 'Environment');
+    assert.ok(scenery.some(({ frames: [frame] }) => [1, 2, 3, 21].includes(frame)));
+    assert.ok(scenery.some(({ frames: [frame] }) => [12, 19].includes(frame)));
+    assert.ok(new Set(scenery.map(({ x }) => x % cellSize)).size > 10);
+    const boundsOf = ({ x, y, frames, scale, kind }) => {
+      const sizes = frames.map((frame) => (kind === 'Structure' ? structures : environment).get(frame));
+      const halfWidth = Math.max(...sizes.map(({ width }) => width)) * scale / 2;
+      return [x - halfWidth, y - sizes.reduce((sum, { height }) => sum + height, 0) * scale, x + halfWidth, y];
+    };
+    const obstacles = props.filter(({ kind }) => kind === 'Structure').map(boundsOf);
+    for (const { x, y, hub, blades, bladeScale } of mills) {
+      const { width, height } = structures.get(blades);
+      const radius = Math.hypot(width + 2 * bladePadding, height + 2 * bladePadding) * bladeScale / 2;
+      obstacles.push([x - radius, y - hub - radius, x + radius, y - hub + radius]);
+    }
+    for (const prop of scenery) {
+      const [left, top, right, bottom] = boundsOf(prop);
+      assert.ok(left >= 0 && top >= 0 && right <= columns * cellSize && bottom <= ground.length / columns * cellSize);
+      for (let row = Math.floor(top / cellSize); row < Math.ceil(bottom / cellSize); row += 1) {
+        for (let col = Math.floor(left / cellSize); col < Math.ceil(right / cellSize); col += 1) {
+          const tile = ground[row * columns + col];
+          assert.ok(roadMask(tile) < 1 && (tile.frame < 41 || tile.frame > 56));
+        }
+      }
+      assert.ok(obstacles.every(([l, t, r, b]) => right <= l || left >= r || bottom <= t || top >= b));
+      obstacles.push([left, top, right, bottom]);
+    }
+  }
+});
 
 function checkRoadNetwork(roads, columns, rows) {
   const pending = [roads.keys().next().value];

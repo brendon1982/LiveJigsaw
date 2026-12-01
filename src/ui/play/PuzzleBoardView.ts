@@ -169,6 +169,8 @@ export class PuzzleBoardView {
   private gesture?: Gesture;
   private pinch?: Pinch;
   private completionStage: 'playing' | 'revealing' | 'finished' = 'playing';
+  private artworkRevealed = false;
+  private onRevealComplete?: () => void;
   private traySlide?: Phaser.Tweens.Tween;
 
   constructor(
@@ -259,10 +261,12 @@ export class PuzzleBoardView {
         if (finishSlide) {
           this.traySlide?.remove();
           this.traySlide = undefined;
-          this.completionStage = 'finished';
         }
         this.layoutBoard(this.panels!.layoutBoardOnly(workspace));
-        if (finishSlide) this.fitBoard();
+        if (finishSlide) {
+          this.fitBoard();
+          this.finishReveal();
+        }
         return;
       }
       const side = resolveTraySide(this.trayPosition, gameSize);
@@ -328,11 +332,19 @@ export class PuzzleBoardView {
     this.updateToolButtons();
   }
 
-  showCompletion() {
+  showCompletion(onRevealComplete: () => void, onCelebrationComplete: () => void) {
     this.completionStage = 'revealing';
+    this.onRevealComplete = () => {
+      onRevealComplete();
+      const { pieces, board } = this.play.puzzle;
+      this.placementEffects.playCelebration(this.actions.placementEffect(), pieces, board.size, onCelebrationComplete);
+    };
     this.updateToolButtons();
     this.updateZoomButtons();
-    this.board.revealFinishedArtwork();
+    this.board.revealFinishedArtwork(() => {
+      this.artworkRevealed = true;
+      this.finishReveal();
+    });
     this.tray.hide();
     this.trayBounds.setTo(0, 0, 0, 0);
 
@@ -351,6 +363,15 @@ export class PuzzleBoardView {
         this.resize();
       },
     });
+  }
+
+  private finishReveal() {
+    if (!this.artworkRevealed || this.traySlide) return;
+    this.completionStage = 'finished';
+    this.updateZoomButtons();
+    const celebrate = this.onRevealComplete;
+    this.onRevealComplete = undefined;
+    celebrate?.();
   }
 
   cancelInteraction() {

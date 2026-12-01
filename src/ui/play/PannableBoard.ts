@@ -119,11 +119,11 @@ export class PannableBoard {
     this.placedImage.setVisible(true);
   }
 
-  revealFinishedArtwork() {
+  revealFinishedArtwork(onRevealed: () => void) {
     this.showingFinishedArtwork = true;
     this.border?.setVisible(false);
     const artwork = this.scene.add.image(0, 0, this.placedImage.texture, '__BASE').setOrigin(0)
-      .setDisplaySize(this.size.width, this.size.height).setAlpha(0);
+      .setDisplaySize(this.size.width, this.size.height).setAlpha(0).setName('Finished artwork');
     this.layer.add(artwork);
     const fade = { duration: 420, ease: 'Sine.Out' };
     this.scene.tweens.add({ ...fade, targets: this.guide, alpha: 0 });
@@ -132,6 +132,7 @@ export class PannableBoard {
       onComplete: () => {
         this.placedImage.setVisible(false);
         this.guideBacking?.setVisible(false);
+        onRevealed();
       },
     });
   }

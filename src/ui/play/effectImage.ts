@@ -11,10 +11,10 @@ export function drawEffectImage(
   padding: number,
   anchor: Point,
   draw: (context: CanvasRenderingContext2D) => void,
+  resolution = effectImageResolution,
 ) {
   const left = bounds.x - padding;
   const top = bounds.y - padding;
-  const resolution = effectImageResolution;
   const pixelWidth = Math.ceil((bounds.width + 2 * padding) * resolution);
   const pixelHeight = Math.ceil((bounds.height + 2 * padding) * resolution);
   const key = `placement-effect-${Phaser.Utils.String.UUID()}`;

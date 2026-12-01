@@ -26,6 +26,7 @@ import piecePlacedAudio from './assets/piece-placed.mp3?no-inline';
 import pieceDetachedAudio from './assets/piece-detached.mp3?no-inline';
 import pieceJoinedAudio from './assets/piece-joined.mp3?no-inline';
 import coinPickupAudio from './assets/coin-pickup.mp3?no-inline';
+import puzzleCompletedAudio from './assets/puzzle-completed.mp3?no-inline';
 
 export type PuzzleSelection = {
   source: PuzzleSource;
@@ -35,7 +36,6 @@ export type PuzzleSelection = {
 
 // Target base-cell area in screen pixels squared, matching the previous short rectangles.
 const trayPieceArea = 76.8 * 96;
-const completionPreviewDuration = 1400;
 const puzzleSounds = {
   'piece-pickup': piecePickupAudio,
   'piece-drop': pieceDropAudio,
@@ -43,6 +43,7 @@ const puzzleSounds = {
   'piece-detached': pieceDetachedAudio,
   'piece-joined': pieceJoinedAudio,
   'coin-pickup': coinPickupAudio,
+  'puzzle-completed': puzzleCompletedAudio,
 };
 
 export class PlayPuzzleScene extends Phaser.Scene {
@@ -166,17 +167,16 @@ export class PlayPuzzleScene extends Phaser.Scene {
       progress.setText(`${puzzle.placedCount} of ${pieceCount} placed`);
       layoutHeader();
     };
-    let completionAction: Phaser.Time.TimerEvent | undefined;
     const saveProgress = () => gameSave.saveProgress(source.scene.key, { setup, ...play.snapshot() });
     const onPlacement = () => {
       this.playGameSound('piece-placed');
       updateProgress();
       if (puzzle.isComplete) {
         gameSave.completeAttempt(source.scene.key, { setup, completedAt: new Date().toISOString() });
-        board?.showCompletion();
-        completionAction = this.time.delayedCall(completionPreviewDuration, () => {
-          backButton.setData('primary', true);
-        });
+        board?.showCompletion(
+          () => this.playGameSound('puzzle-completed'),
+          () => backButton.setData('primary', true),
+        );
       } else {
         saveProgress();
       }
@@ -213,7 +213,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, layoutHeader);
       music.events.off(musicTrackChanged, layoutHeader);
-      completionAction?.remove(false);
+      this.sound.removeByKey('puzzle-completed');
       loading?.destroy();
       board?.destroy();
       capture.destroy();

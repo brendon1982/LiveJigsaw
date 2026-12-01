@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
-import { Bounds, type Point } from '../../domain/geometry';
+import { Bounds, type Point, type Size } from '../../domain/geometry';
 import type { PuzzlePiece } from '../../domain/Puzzle';
 import type { PiecePlacementEffect } from '../../persistence/GameSave';
 import { drawEffectImage, traceEffectPath } from './effectImage';
 
 const highlightPadding = 4;
 const sparkColors = [0xffc052, 0xff6898, 0x72f8ff, 0xfff4ac];
+const celebrationWaveCount = 8;
+const celebrationWaveInterval = 100;
 
 function drawSpark(art: Phaser.GameObjects.Graphics, size: number, color: number) {
   art.fillStyle(color, 0.28).fillCircle(0, 0, size);
@@ -54,6 +56,19 @@ function drawPlacementHighlight(context: CanvasRenderingContext2D, outlines: rea
   context.stroke();
 }
 
+function celebrationWaves(pieces: readonly PuzzlePiece[], center: Point) {
+  const distances = pieces.map(({ target }) => Math.hypot(target.x - center.x, target.y - center.y));
+  const nearest = Math.min(...distances);
+  const span = Math.max(...distances) - nearest;
+  const waves = Array.from({ length: celebrationWaveCount }, () => [] as PuzzlePiece[]);
+  pieces.forEach((piece, index) => {
+    const progress = span > 0 ? (distances[index] - nearest) / span : 0;
+    const wave = Math.round(progress * (waves.length - 1));
+    waves[wave].push(piece);
+  });
+  return waves;
+}
+
 export class PlacementEffects {
   private readonly active = new Map<Phaser.GameObjects.GameObject, Phaser.Tweens.Tween>();
 
@@ -63,7 +78,7 @@ export class PlacementEffects {
     const outlines = pieces.map(({ outline }) => outline.points);
     if (effect === 'Classic') {
       if (pieces.length > 1 || hasJoinedSeams) this.playEdgeFade(outlines);
-      else this.playSettle(pieces[0]);
+      else this.playSettle(pieces[0].outline, pieces[0].target);
       return;
     }
 
@@ -71,6 +86,26 @@ export class PlacementEffects {
     const pieceSize = Math.min(width, height);
     if (effect === 'Spark Burst') this.playSparkBurst(outlines, pieceSize);
     else this.playNeonRipple(outlines, pieceSize);
+  }
+
+  playCelebration(effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], size: Size, onComplete: () => void) {
+    const { width, height } = size;
+    const frame = new Bounds(0, 0, width, height);
+    const cell = pieces[0].cell.bounds;
+    const pieceSize = Math.min(cell.width, cell.height);
+    const waves = celebrationWaves(pieces, frame.center);
+    const sparksPerPiece = Phaser.Math.Clamp(Math.floor(240 / pieces.length), 2, 24);
+    let remaining = waves.filter((wave) => wave.length > 0).length;
+    const finishWave = () => {
+      remaining -= 1;
+      if (remaining === 0) this.playArtworkBorder(effect, frame, pieceSize, onComplete);
+    };
+    for (const [index, wave] of waves.entries()) {
+      if (wave.length === 0) continue;
+      this.scene.time.delayedCall(index * celebrationWaveInterval, () => {
+        this.playCelebrationWave(effect, wave, pieceSize, sparksPerPiece, finishWave);
+      });
+    }
   }
 
   destroy() {
@@ -81,18 +116,53 @@ export class PlacementEffects {
     this.active.clear();
   }
 
-  private playSettle(piece: PuzzlePiece) {
-    const { outline, target } = piece;
-    const pulse = drawEffectImage(this.scene, outline.frame, highlightPadding, target, (context) => {
-      drawPlacementHighlight(context, [outline.points]);
-    }).setName('Placement settle highlight');
+  private playCelebrationWave(
+    effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], pieceSize: number, sparksPerPiece: number,
+    onComplete: () => void,
+  ) {
+    if (effect === 'Neon Ripple') {
+      this.playNeonRipple(pieces.map(({ outline }) => outline.points), pieceSize, onComplete);
+      return;
+    }
+
+    let remaining = pieces.length;
+    const finishPiece = () => {
+      remaining -= 1;
+      if (remaining === 0) onComplete();
+    };
+    for (const { target, outline } of pieces) {
+      if (effect === 'Classic') this.playSettle(outline, target, finishPiece);
+      else this.playSparkBurst([outline.points], pieceSize, sparksPerPiece, finishPiece);
+    }
+  }
+
+  private playArtworkBorder(effect: PiecePlacementEffect, frame: Bounds, pieceSize: number, onComplete: () => void) {
+    const { width, height } = frame;
+    const points = [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
+    if (effect === 'Classic') {
+      const expansion = 1 + 0.12 * pieceSize / Math.max(width, height);
+      this.playSettle({ frame, points }, frame.center, onComplete, expansion, 1);
+    } else if (effect === 'Spark Burst') {
+      this.playSparkBurst([points], pieceSize, 72, onComplete);
+    } else {
+      this.playNeonRipple([points], pieceSize, onComplete);
+    }
+  }
+
+  private playSettle(
+    { frame, points }: Pick<PuzzlePiece['outline'], 'frame' | 'points'>,
+    target: Point, onComplete?: () => void, expansion = 1.12, resolution?: number,
+  ) {
+    const pulse = drawEffectImage(this.scene, frame, highlightPadding, target, (context) => {
+      drawPlacementHighlight(context, [points]);
+    }, resolution).setName('Placement settle highlight');
     const settledScale = pulse.scale;
-    pulse.setScale(settledScale * 1.12);
+    pulse.setScale(settledScale * expansion);
     this.animate({
       targets: pulse,
       scale: { value: settledScale, duration: 190, ease: 'Back.Out' },
       alpha: { value: 0, duration: 340, ease: 'Sine.In' },
-    });
+    }, onComplete);
   }
 
   private playEdgeFade(outlines: readonly (readonly Point[])[]) {
@@ -103,11 +173,16 @@ export class PlacementEffects {
     this.animate({ targets: highlight, alpha: 0, duration: 380, ease: 'Sine.In' });
   }
 
-  private playSparkBurst(outlines: readonly (readonly Point[])[], pieceSize: number) {
+  private playSparkBurst(
+    outlines: readonly (readonly Point[])[], pieceSize: number,
+    sparkCount = Math.min(72, 24 * outlines.length), onComplete?: () => void,
+  ) {
     const segments = outlines.flatMap(cutSegments).filter(({ length }) => length > 0);
-    if (segments.length === 0) return;
+    if (segments.length === 0) {
+      onComplete?.();
+      return;
+    }
     const perimeter = segments.reduce((sum, { length }) => sum + length, 0);
-    const sparkCount = Math.min(72, 24 * outlines.length);
     let segmentIndex = 0;
     let segmentStart = 0;
     for (let index = 0; index < sparkCount; index += 1) {
@@ -120,11 +195,11 @@ export class PlacementEffects {
       const { start, dx, dy, length, outward } = segments[segmentIndex];
       const along = (distance - segmentStart) / length;
       this.playSpark({ x: start.x + dx * along, y: start.y + dy * along }, outward, pieceSize,
-        sparkColors[index % sparkColors.length]);
+        sparkColors[index % sparkColors.length], index === sparkCount - 1 ? onComplete : undefined);
     }
   }
 
-  private playSpark(origin: Point, outward: Point, pieceSize: number, color: number) {
+  private playSpark(origin: Point, outward: Point, pieceSize: number, color: number, onComplete?: () => void) {
     const size = Math.max(3, pieceSize * 0.065) * (0.65 + Math.random() * 0.5);
     const reach = Math.max(12, pieceSize * 0.28) * (0.5 + Math.random());
     const rotation = Math.random() * 2 * Math.PI;
@@ -135,10 +210,10 @@ export class PlacementEffects {
       targets: spark, x: origin.x + outward.x * reach, y: origin.y + outward.y * reach,
       rotation: { value: rotation + spin, ease: 'Linear' },
       alpha: { value: 0, ease: 'Cubic.In' }, duration: 470, ease: 'Cubic.Out',
-    });
+    }, onComplete);
   }
 
-  private playNeonRipple(outlines: readonly (readonly Point[])[], pieceSize: number) {
+  private playNeonRipple(outlines: readonly (readonly Point[])[], pieceSize: number, onComplete?: () => void) {
     const contours = outlines.map((points) => ({
       points, offsets: rippleOffsets(points), path: points.map((point) => new Phaser.Math.Vector2(point)),
     }));
@@ -147,7 +222,7 @@ export class PlacementEffects {
       { color: 0x54f9ff, core: 0xe2ffff, distance: reach, duration: 450 },
       { color: 0xe56aff, core: 0xffe2fc, distance: reach * 0.55, duration: 560 },
     ];
-    for (const { color, core, distance, duration } of rings) {
+    for (const [index, { color, core, distance, duration }] of rings.entries()) {
       const ring = this.scene.add.graphics().setName('Placement neon ripple');
       const drawRing = (offset: number) => {
         ring.clear();
@@ -166,11 +241,13 @@ export class PlacementEffects {
       this.animate({
         targets: ring, duration, alpha: 0, ease: 'Sine.In',
         onUpdate: (tween) => drawRing(distance * Phaser.Math.Easing.Cubic.Out(tween.progress)),
-      });
+      }, index === rings.length - 1 ? onComplete : undefined);
     }
   }
 
-  private animate(animation: Phaser.Types.Tweens.TweenBuilderConfig & { targets: Phaser.GameObjects.GameObject }) {
+  private animate(
+    animation: Phaser.Types.Tweens.TweenBuilderConfig & { targets: Phaser.GameObjects.GameObject }, onComplete?: () => void,
+  ) {
     const object = animation.targets;
     this.boardLayer.add(object);
     const tween = this.scene.tweens.add({
@@ -178,6 +255,7 @@ export class PlacementEffects {
       onComplete: () => {
         this.active.delete(object);
         object.destroy();
+        onComplete?.();
       },
     });
     this.active.set(object, tween);

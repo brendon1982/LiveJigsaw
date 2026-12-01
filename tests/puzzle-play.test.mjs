@@ -5073,6 +5073,37 @@ scenario('No Guide progress resumes, resets, and records each completion', async
       'The first tray piece should snap at its target');
     return { ...target, id };
   };
+  const watchCelebration = (effectName = 'Placement settle highlight') => page.evaluate((effectName) => {
+    const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
+    const camera = scene.cameras.getCamera('Puzzle board');
+    const layer = scene.children.list.find((object) => object.type === 'Layer' && !(object.cameraFilter & camera.id));
+    const watch = window.completionWatch = { cues: [], effects: [], objects: [], textures: [] };
+    const play = scene.sound.play;
+    scene.sound.play = function (key, config) {
+      const started = play.call(this, key, config);
+      if (key === 'puzzle-completed') {
+        watch.cues.push({ started, alpha: layer.getByName('Finished artwork').alpha });
+      }
+      return started;
+    };
+    scene.events.once('shutdown', () => { scene.sound.play = play; });
+    const add = layer.add;
+    layer.add = function (object) {
+      if (watch.cues.length && object.name === effectName) {
+        watch.effects.push({ x: object.x, y: object.y, width: object.width, height: object.height,
+          active: watch.objects.filter((previous) => previous.scene).length });
+        watch.objects.push(object);
+        if (object.texture) watch.textures.push(object.texture.key);
+      }
+      return add.call(this, object);
+    };
+  }, effectName);
+  const assertCelebrationReleased = () => page.evaluate(() => {
+    const { objects, textures } = window.completionWatch;
+    const game = window.puzzlePickerScene.sys.game;
+    return objects.every((object) => !object.scene) && textures.every((key) => !game.textures.exists(key))
+      && game.sound.getAll('puzzle-completed').length === 0;
+  });
 
   assert.equal(await page.evaluate(() => window.paintedText.some((text) =>
     text === 'Completed' || /^\d+ of \d+ placed$/.test(text))), false, 'Untouched puzzles should have no status');
@@ -5143,6 +5174,7 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await uiControl(page, { name: 'Challenge rules' });
   await widenTray();
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), firstTarget.x, firstTarget.y), placedColor);
+  await watchCelebration();
   for (let count = 1; count < pieceCount; count += 1) await placeNextPiece();
   await waitForText('8 of 8 placed');
   const findBoardEdge = (screenshot) => {
@@ -5162,6 +5194,17 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   assert.equal(await getAttempt(), undefined);
   assert.deepEqual((await getHistory()).map(({ setup }) => setup), [firstSave.setup]);
   await uiControl(page, { name: 'All puzzles', primary: true });
+  const { cues, effects } = await page.evaluate(() => {
+    const { cues, effects } = window.completionWatch;
+    return { cues, effects };
+  });
+  assert.deepEqual(cues, [{ started: true, alpha: 1 }], 'The completion cue starts once after the reveal');
+  assert.equal(effects.length, pieceCount + 1);
+  const [ripple, outer] = [effects.slice(0, -1), effects.at(-1)];
+  assert.deepEqual(ripple.map(({ x, y }) => [x, y]).sort(), [64, 192, 320, 448].flatMap((x) => [[x, 72], [x, 216]]).sort());
+  assert.deepEqual(ripple.map(({ x }) => Math.abs(x - 256)), [64, 64, 64, 64, 192, 192, 192, 192]);
+  assert.deepEqual(outer, { x: 256, y: 144, width: 520, height: 296, active: 0 },
+    'The artwork border settles only after all piece effects finish');
   const finished = await canvas.screenshot();
   assert.deepEqual(await pixelAt(page, finished, 75, 136), [32, 46, 42, 255], 'The board should reclaim the empty tray');
   assert.deepEqual(await pixelAt(page, finished, 470, 305), [192, 221, 219, 255], 'The finished artwork should be centered in the reclaimed space');
@@ -5171,6 +5214,7 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   assert.ok(!sails.equals(await windmill()), 'The finished puzzle should continue animating');
 
   await backToPicker();
+  assert.ok(await assertCelebrationReleased(), 'Leaving the completed board stops the cue and releases effect textures');
   await waitForText('Completed');
   await pickWindmill();
   await playSelection();
@@ -5191,8 +5235,18 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await widenTray();
   await placeNextPiece();
   const freshSetup = (await getAttempt()).setup;
+  await openGameSettings(page);
+  await pressSetting(page, 'Neon Ripple');
+  await pressSetting(page, 'Done');
+  await waitForDialogClosed(page, 'Settings');
+  await watchCelebration('Placement neon ripple');
   for (let count = 1; count < pieceCount; count += 1) await placeNextPiece();
   await waitForText('8 of 8 placed');
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await page.waitForFunction(() => window.completionWatch.effects.length > 0);
+  await backToPicker();
+  assert.ok(await assertCelebrationReleased(), 'Leaving mid-celebration releases active effects and stops the cue');
+  await page.setViewportSize({ width: 1320, height: 780 });
   await page.reload();
   await waitForText('Completed');
   assert.deepEqual((await getHistory()).map(({ setup }) => setup), [firstSave.setup, freshSetup]);

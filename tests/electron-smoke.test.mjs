@@ -267,7 +267,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
 
     // Simulate Steam delivering a previous-version file between sessions.
     const completion = { setup: firstSave.progress[artworkKey].setup, completedAt: '2025-01-01T12:00:00.000Z' };
-    const { music: _music, ...previousSettings } = firstSave.settings;
+    const { music: _music, frameRateLimit: _frameRateLimit, ...previousSettings } = firstSave.settings;
     const settings = { ...previousSettings, theme: 'Slate', filter: 'grayscale', gameSounds: { enabled: false, volume: 0.6 } };
     await writeFile(savePath, JSON.stringify({ ...firstSave, version: 14, settings,
       history: { [artworkKey]: [completion] },
@@ -276,7 +276,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     page = await launch();
     const migrated = await readSave();
     assert.equal(migrated.version, saveVersion);
-    assert.deepEqual(migrated.settings, { ...settings, music: { autoplay: false, volume: 0.35 } });
+    assert.deepEqual(migrated.settings, { ...settings, music: { autoplay: false, volume: 0.35 }, frameRateLimit: 0 });
     assert.deepEqual(migrated.progress, firstSave.progress);
     assert.deepEqual(migrated.history[artworkKey], [completion]);
     await openArtwork(page);

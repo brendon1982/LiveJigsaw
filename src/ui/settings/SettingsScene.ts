@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { gameSave } from '../../persistence';
-import { piecePlacementEffects, trayPositions, type TrayPosition } from '../../persistence/GameSave';
+import { frameRateLimits, piecePlacementEffects, trayPositions, type TrayPosition } from '../../persistence/GameSave';
 import { makeButton, makeButtonLabel, makeOptionTile, type UIScene } from '../components/button';
 import { activePuzzleFilter, puzzleFilters, selectPuzzleFilter } from './puzzleFilter';
 import { makeDialogSubheading } from '../dialogs/dialogSubheading';
@@ -167,7 +167,15 @@ export class SettingsScene extends Phaser.Scene {
       for (const theme of themeNames) {
         themeChoices.add(choice(theme, 70, () => selectTheme(theme), () => activeTheme === theme));
       }
-      return [['Color theme', themeChoices]];
+      const frameRateChoices = wrappingChoices();
+      for (const limit of frameRateLimits) {
+        frameRateChoices.add(choice(limit === 0 ? 'Max' : String(limit), 70, () => {
+          if (gameSave.settings.frameRateLimit === limit) return;
+          this.game.loop.setFPSLimit(limit);
+          gameSave.updateSettings({ frameRateLimit: limit });
+        }, () => gameSave.settings.frameRateLimit === limit));
+      }
+      return [['Color theme', themeChoices], ['Frame rate', frameRateChoices]];
     });
   }
 

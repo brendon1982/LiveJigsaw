@@ -17,7 +17,7 @@
     "test:browser": "pnpm build && node tests/run-browser.mjs"
   },
   "dependencies": {
-    "phaser": "^4.1.0",
+    "phaser": "^4.2.0",
     "phaser4-rex-plugins": "^4.2.0"
   },
   "devDependencies": {

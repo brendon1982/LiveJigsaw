@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import RexUIPlugin from 'phaser4-rex-plugins/templates/ui/ui-plugin.js';
+import { gameSave } from './persistence';
 import { puzzleSources } from './puzzles/catalog';
 import { LandingScene } from './ui/browse/LandingScene';
 import { MusicPlayerScene } from './ui/music/MusicPlayerScene';
@@ -26,6 +27,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.RESIZE },
   input: { activePointers: 2 },
   disableContextMenu: true,
+  callbacks: { postBoot: (game) => { game.loop.setFPSLimit(gameSave.settings.frameRateLimit); } },
   plugins: { scene: [{ key: 'rexUI', plugin: RexUIPlugin, mapping: 'rexUI' }] },
   scene: [LandingScene, SelectPuzzleScene, PlayPuzzleScene, SettingsScene, PlayInfoScene, MusicPlayerScene,
     ...puzzleSources.map(({ scene }) => scene)],

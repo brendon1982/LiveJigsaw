@@ -11,6 +11,10 @@ export const pickerPreviewSizes = ['Compact', 'Full'] as const;
 export type PickerPreviewSize = typeof pickerPreviewSizes[number];
 export const defaultPickerPreviewSize: PickerPreviewSize = 'Full';
 
+export const frameRateLimits = [20, 30, 60, 0] as const;
+export type FrameRateLimit = typeof frameRateLimits[number];
+export const defaultFrameRateLimit: FrameRateLimit = 0;
+
 export const defaultAllowLoosePiecesOnBoard = true;
 
 export const piecePlacementEffects = ['Classic', 'Spark Burst', 'Neon Ripple', 'Stars'] as const;
@@ -28,6 +32,7 @@ export const defaultTrayFractions: TrayFractions = { vertical: 0, horizontal: 0 
 
 export type SavedSettings = Readonly<{
   theme?: string;
+  frameRateLimit: FrameRateLimit;
   filter?: string;
   pickerPreviewSize: PickerPreviewSize;
   trayPosition?: TrayPosition;

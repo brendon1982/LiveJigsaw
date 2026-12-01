@@ -3376,6 +3376,52 @@ scenario('Hex Coast captures continuous roads and animated water', async (t) => 
   assert.deepEqual(errors, []);
 });
 
+scenario('Graphics settings applies and remembers the frame rate limit', async (t) => {
+  const { page, errors } = await openPuzzle(t, { viewport: { width: 375, height: 640 }, hasTouch: true, isMobile: true });
+  const expectLimit = async (limit) => {
+    const actual = await page.evaluate(() => {
+      const { fpsLimit, hasFpsLimit } = window.puzzlePickerScene.sys.game.loop;
+      return { fpsLimit, hasFpsLimit };
+    });
+    assert.deepEqual(actual, { fpsLimit: limit, hasFpsLimit: limit > 0 });
+  };
+  const expectSelected = async (label) => {
+    const selected = await page.evaluate(() => {
+      const scene = window.puzzlePickerScene.sys.game.scene.getScene('Settings');
+      const dialog = scene.children.list.find(({ type }) => type === 'rexDialog');
+      return dialog.getAllChildren().filter((control) => ['20', '30', '60', 'Max'].includes(control.text)
+        && control.getElement?.('background')?.lineWidth === 2).map(({ text }) => text);
+    });
+    assert.deepEqual(selected, [label]);
+  };
+
+  await waitForPicker(page);
+  await expectLimit(0);
+  await openGraphicsSettings(page, true);
+  await uiControl(page, { sceneKey: 'Settings', text: 'Max' });
+  await expectSelected('Max');
+  for (const [label, limit] of [['30', 30], ['60', 60], ['20', 20]]) {
+    await pressSetting(page, label, true);
+    await expectLimit(limit);
+    await expectSelected(label);
+    assert.equal((await readSave(page)).settings.frameRateLimit, limit);
+  }
+
+  await page.reload();
+  await waitForPicker(page);
+  await expectLimit(20);
+  await openGraphicsSettings(page, true);
+  await uiControl(page, { sceneKey: 'Settings', text: 'Max' });
+  await expectSelected('20');
+  await pressSetting(page, 'Max', true);
+  await expectLimit(0);
+  await expectSelected('Max');
+  assert.equal((await readSave(page)).settings.frameRateLimit, 0);
+  await pressSetting(page, 'Done', true);
+  await waitForDialogClosed(page, 'Settings');
+  assert.deepEqual(errors, []);
+});
+
 scenario('picker Settings remembers the theme and filter on a narrow touch screen', async (t) => {
   const { page, canvas, waitForText, errors, clickSetting } = await openPuzzle(t, {
     viewport: { width: 375, height: 640 }, hasTouch: true, isMobile: true,
@@ -3451,7 +3497,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   assert.deepEqual((await readSave(page)).settings, {
     theme: 'Slate', filter: 'sepia', trayFractions: { vertical: 0, horizontal: 0 }, allowLoosePiecesOnBoard: false,
     pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds: { enabled: true, volume: 1 },
-    music: { autoplay: false, volume: 0.35 },
+    music: { autoplay: false, volume: 0.35 }, frameRateLimit: 0,
   });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [39, 51, 68, 255]);
   assert.deepEqual(errors, []);
@@ -3476,7 +3522,8 @@ scenario('older saves migrate with settings, options, progress, and history inta
   const settings = { ...original.settings, trayFractions };
   const gameSounds = { enabled: true, volume: 1 };
   const music = { autoplay: false, volume: 0.35 };
-  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music };
+  const frameRateLimit = 0;
+  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit };
   const sequentialCompletion = {
     setup: { ...setup, challengeMode: 'sequential' }, completedAt: '2025-01-02T12:00:00.000Z',
   };
@@ -3626,13 +3673,15 @@ scenario('older saves migrate with settings, options, progress, and history inta
   const version12 = { ...version10, version: 12, settings: { ...version10.settings, pickerPreviewSize: 'Full' } };
   const version13 = { ...version12, version: 13, settings: { ...version12.settings, piecePlacementEffect: 'Classic' } };
   const version14 = { ...version13, version: 14, settings: { ...version13.settings, gameSounds: { enabled: false, volume: 0.6 } } };
-  for (const previous of [version9, version10, version12, version13, version14]) {
+  const version15 = { ...version14, version: 15, settings: { ...version14.settings, music: { autoplay: false, volume: 0.7 } } };
+  for (const previous of [version9, version10, version12, version13, version14, version15]) {
     await storeSave(previous);
     await page.reload();
     await waitForText('Completed');
     await waitForText('1 of 8 placed');
     assert.deepEqual(await readSave(page), {
-      ...version13, version: saveVersion, settings: { ...version13.settings, gameSounds: previous.settings.gameSounds ?? gameSounds, music },
+      ...version13, version: saveVersion,
+      settings: { ...version13.settings, gameSounds: previous.settings.gameSounds ?? gameSounds, music: previous.settings.music ?? music, frameRateLimit },
     });
   }
 

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GameSave } from '../../src/persistence/GameSave.ts';
 import { decodeSave, emptySave, encodeSave, parseSaveJson } from '../../src/persistence/saveDocument.ts';
-import { migrateSave } from '../../src/persistence/saveMigrations.ts';
+import { migrateSave, saveVersion } from '../../src/persistence/saveMigrations.ts';
 
 const gameSounds = { enabled: true, volume: 1 };
 const music = { autoplay: false, volume: 0.35 };
+const frameRateLimit = 0;
 
 test('version 8 keeps loose pieces disabled without changing a saved layout, progress or history', () => {
   const setup = {
@@ -23,8 +24,8 @@ test('version 8 keeps loose pieces disabled without changing a saved layout, pro
 
   assert.deepEqual(migrateSave(original), {
     ...original,
-    version: 15,
-    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music },
+    version: saveVersion,
+    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
     progress: { Windmill: { ...progress, parkedGroups: [] } },
   });
 });
@@ -44,8 +45,8 @@ test('version 9 keeps either loose-piece preference, parked groups and completio
   };
   for (const [missedDropMode, allowLoosePiecesOnBoard] of [['return-to-tray', false], ['park-on-board', true]]) {
     assert.deepEqual(migrateSave({ ...original, settings: { theme: 'Slate', missedDropMode } }), {
-      ...original, version: 15,
-      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music },
+      ...original, version: saveVersion,
+      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
     });
   }
 });
@@ -62,7 +63,8 @@ test('version 10 defaults the picker layout without changing settings, progress 
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
   assert.deepEqual(migrateSave(original), {
-    ...original, version: 15, settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music },
+    ...original, version: saveVersion,
+    settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
   });
 });
 
@@ -79,7 +81,8 @@ test('version 11 renames either picker layout without changing settings, progres
       history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
     };
     assert.deepEqual(migrateSave(original), {
-      ...original, version: 15, settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic', gameSounds, music },
+      ...original, version: saveVersion,
+      settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
     });
   }
 });
@@ -96,7 +99,7 @@ test('version 12 defaults to Classic and preserves the rest of the save', () => 
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
   assert.deepEqual(migrateSave(original), {
-    ...original, version: 15, settings: { ...original.settings, piecePlacementEffect: 'Classic', gameSounds, music },
+    ...original, version: saveVersion, settings: { ...original.settings, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
   });
 });
 
@@ -117,10 +120,14 @@ test('version 14 adds music defaults without changing existing settings, progres
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
 
-  const { version, ...expected } = { ...original, version: 15, settings: { ...original.settings, music } };
+  const { version, ...expected } = { ...original, version: saveVersion, settings: { ...original.settings, music, frameRateLimit } };
   assert.deepEqual(decodeSave(original, { requireSections: true }), { data: expected, migrated: { version, ...expected } });
   assert.equal(original.version, 14);
   assert.equal(Object.hasOwn(original.settings, 'music'), false);
+
+  const version15 = { ...original, version: 15, settings: { ...original.settings, music: { autoplay: true, volume: 0.7 } } };
+  const migrated = { ...expected, settings: { ...version15.settings, frameRateLimit } };
+  assert.deepEqual(decodeSave(version15, { requireSections: true }), { data: migrated, migrated: { version: 16, ...migrated } });
 });
 
 test('missing or invalid current music preferences default independently of other saved settings', () => {
@@ -134,10 +141,19 @@ test('missing or invalid current music preferences default independently of othe
     [{ autoplay: 'false', volume: 0.6 }, { ...music, volume: 0.6 }],
     ...[-0.01, 1.01, '0.5', NaN, Infinity].map((volume) => [{ autoplay: true, volume }, { ...music, autoplay: true }]),
   ]) {
-    const { data, migrated } = decodeSave({ version: 15, settings: { music: storedMusic, gameSounds }, progress: {}, history: {} });
+    const { data, migrated } = decodeSave({ version: saveVersion, settings: { music: storedMusic, gameSounds }, progress: {}, history: {} });
     assert.equal(migrated, undefined);
     assert.deepEqual(data.settings.music, expected);
     assert.deepEqual(data.settings.gameSounds, gameSounds);
+  }
+});
+
+test('the frame rate defaults to uncapped and only accepts supported caps', () => {
+  assert.equal(emptySave.settings.frameRateLimit, 0);
+  for (const [value, expected] of [[0, 0], [20, 20], [30, 30], [60, 60], [undefined, 0], ['30', 0], [120, 0], [-1, 0]]) {
+    const { data } = decodeSave({ version: saveVersion, settings: { theme: 'Slate', frameRateLimit: value } });
+    assert.equal(data.settings.frameRateLimit, expected);
+    assert.equal(data.settings.theme, 'Slate');
   }
 });
 

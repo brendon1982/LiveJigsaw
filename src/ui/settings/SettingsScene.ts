@@ -15,6 +15,16 @@ type SettingsCallbacks = {
   onAllowLoosePiecesOnBoardChange?: (allow: boolean) => void;
 };
 
+type SettingsAction = readonly [label: string, run: () => void];
+type SettingsSizer = ReturnType<UIScene['rexUI']['add']['sizer' | 'fixWidthSizer']>;
+type SettingsSection = readonly [heading: string, controls: SettingsSizer];
+type SettingsControls = {
+  wrappingChoices: () => ReturnType<UIScene['rexUI']['add']['fixWidthSizer']>;
+  choice: (label: string, width: number, select: () => void, selected: () => boolean) => ReturnType<typeof makeOptionTile>['button'];
+  containsTap: (pointer: Phaser.Input.Pointer) => boolean;
+  refreshSelections: () => void;
+};
+
 export function openSettings(owner: UIScene, callbacks: SettingsCallbacks = {}) {
   owner.input.enabled = false;
   owner.scene.launch(SettingsScene.key, { owner, ...callbacks });
@@ -41,13 +51,19 @@ export class SettingsScene extends Phaser.Scene {
       if (owner.sys.isActive()) callbacks.onClose?.();
     });
 
-    this.showMenu(() => this.showGameSettings(callbacks, close), () => {
+    const openPlayer = () => {
       openPlayerOnShutdown = true;
       close();
-    }, close);
+    };
+    this.showMenu([
+      ['Game settings', () => this.showGameSettings(callbacks, close)],
+      ['Graphics settings', () => this.showGraphicsSettings(close)],
+      ['Sound settings', () => this.showSoundSettings(close)],
+      ['Music player', openPlayer],
+    ], close);
   }
 
-  private showMenu(openGameSettings: () => void, openPlayer: () => void, close: () => void) {
+  private showMenu(actions: readonly SettingsAction[], close: () => void) {
     let next = close;
     const content = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
     const addAction = (label: string, action: () => void) => {
@@ -58,8 +74,7 @@ export class SettingsScene extends Phaser.Scene {
       }, 0, 10).setDepth(pickerControlDepth, true);
       content.add(button, { expand: true });
     };
-    addAction('Game settings', openGameSettings);
-    addAction('Music player', openPlayer);
+    for (const [label, action] of actions) addAction(label, action);
     addAction('Return to game', close);
     const desktopGame = window.desktopGame;
     if (desktopGame) addAction('Exit game', () => desktopGame.requestQuit());
@@ -69,14 +84,15 @@ export class SettingsScene extends Phaser.Scene {
     });
   }
 
-  private showGameSettings({ onTrayPositionChange, onAllowLoosePiecesOnBoardChange }: SettingsCallbacks, close: () => void) {
+  private showSettingsDialog(title: string, close: () => void, buildSections: (controls: SettingsControls) => SettingsSection[]) {
     const selectionUpdates: (() => void)[] = [];
     const refreshSelections = () => { for (const update of selectionUpdates) update(); };
-    const choice = (label: string, width: number, select: () => void, selected: () => boolean) => {
+    const containsTap = (pointer: Phaser.Input.Pointer) => scroll.containsTap(pointer);
+    const choice: SettingsControls['choice'] = (label, width, select, selected) => {
       const tile = makeOptionTile(this, {
         label, width, height: 54, depth: pickerControlDepth, dragThreshold: 10,
         onClick: (pointer) => {
-          if (!scroll.containsTap(pointer)) return;
+          if (!containsTap(pointer)) return;
           select();
           refreshSelections();
         },
@@ -87,70 +103,86 @@ export class SettingsScene extends Phaser.Scene {
       return tile.button;
     };
     const wrappingChoices = () => this.rexUI.add.fixWidthSizer({ space: { item: 8, line: 8 } });
-    const themeChoices = wrappingChoices();
-    const themeNames = Object.keys(themes) as (keyof typeof themes)[];
-    for (const theme of themeNames) {
-      themeChoices.add(choice(theme, 70, () => selectTheme(theme), () => activeTheme === theme));
-    }
-    const filterChoice = (filter: keyof typeof puzzleFilters, width: number) =>
-      choice(puzzleFilters[filter], width, () => selectPuzzleFilter(filter), () => activePuzzleFilter === filter);
-    const clearFilter = makeButtonLabel(this, 'Clear filter', 122, 54, false, 10).setDepth(pickerControlDepth);
-    this.rexUI.add.click(clearFilter, { threshold: 10 }).on('click', (_button: unknown, _object: unknown, pointer: Phaser.Input.Pointer) => {
-      if (pointer.wasCanceled || !scroll.containsTap(pointer)) return;
-      selectPuzzleFilter(undefined);
-      refreshSelections();
-    });
-    clearFilter.input!.cursor = 'pointer';
-    const filterChoices = wrappingChoices().add(filterChoice('grayscale', 168)).add(filterChoice('sepia', 122))
-      .add(filterChoice('faded', 168)).add(clearFilter);
-    const trayChoices = wrappingChoices();
-    for (const position of trayPositions) {
-      trayChoices.add(choice(position, 94, () => {
-        gameSave.updateSettings({ trayPosition: position });
-        onTrayPositionChange?.(position);
-      }, () => (gameSave.settings.trayPosition ?? 'Auto') === position));
-    }
-    const loosePiecesChoices = wrappingChoices();
-    for (const allow of [true, false]) {
-      loosePiecesChoices.add(choice(allow ? 'Yes' : 'No', 145, () => {
-        gameSave.updateSettings({ allowLoosePiecesOnBoard: allow });
-        onAllowLoosePiecesOnBoardChange?.(allow);
-      }, () => gameSave.settings.allowLoosePiecesOnBoard === allow));
-    }
-    const placementEffectChoices = wrappingChoices();
-    for (const effect of piecePlacementEffects) {
-      placementEffectChoices.add(choice(effect, 145, () => gameSave.updateSettings({ piecePlacementEffect: effect }),
-        () => gameSave.settings.piecePlacementEffect === effect));
-    }
-    const soundChoices = wrappingChoices();
-    for (const enabled of [true, false]) {
-      soundChoices.add(choice(enabled ? 'On' : 'Off', 94, () => {
-        gameSave.updateSettings({ gameSounds: { ...gameSave.settings.gameSounds, enabled } });
-      }, () => gameSave.settings.gameSounds.enabled === enabled));
-    }
-    const soundControls = this.rexUI.add.sizer({ orientation: 'y', space: { item: 6 } })
-      .add(soundChoices, { expand: true })
-      .add(this.makeGameSoundVolume((pointer) => scroll.containsTap(pointer)), { expand: true });
     const content = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
-    const sectionChoices = [
-      ['Color theme', themeChoices], ['Puzzle filter', filterChoices],
-      ['Puzzle tray', trayChoices], ['Allow loose pieces on board', loosePiecesChoices],
-      ['Piece placement effect', placementEffectChoices], ['Game sounds', soundControls],
-    ] as const;
-    const sections = sectionChoices.map(([title, choices]) =>
-      [makeDialogSubheading(this, title).setDepth(pickerControlDepth), choices] as const);
-    for (const [heading, choices] of sections) {
+    const sections = buildSections({ wrappingChoices, choice, containsTap, refreshSelections }).map(([heading, controls]) =>
+      [makeDialogSubheading(this, heading).setDepth(pickerControlDepth), controls] as const);
+    for (const [index, [heading, controls]] of sections.entries()) {
       content.add(heading, { align: 'left' })
-        .add(choices, { align: 'left', padding: { bottom: choices === soundControls ? 0 : 6 } });
+        .add(controls, { align: 'left', padding: { bottom: index === sections.length - 1 ? 0 : 6 } });
     }
     const scroll = makeScrollableDialogBody(this, content, pickerControlDepth);
-    showPickerDialog(this, 'Game settings', scroll.body, [makeButtonLabel(this, 'Done', 96, 54, true)], close, {
+    showPickerDialog(this, title, scroll.body, [makeButtonLabel(this, 'Done', 96, 54, true)], close, {
       responsive: scroll.responsiveLayout(314, (width) => {
-        for (const [heading, choices] of sections) {
+        for (const [heading, controls] of sections) {
           wrapDialogText(heading, width);
-          choices.setMinWidth(width);
+          controls.setMinWidth(width);
         }
       }),
+    });
+  }
+
+  private showGameSettings({ onTrayPositionChange, onAllowLoosePiecesOnBoardChange }: SettingsCallbacks, close: () => void) {
+    this.showSettingsDialog('Game settings', close, ({ wrappingChoices, choice, containsTap, refreshSelections }) => {
+      const filterChoice = (filter: keyof typeof puzzleFilters, width: number) =>
+        choice(puzzleFilters[filter], width, () => selectPuzzleFilter(filter), () => activePuzzleFilter === filter);
+      const clearFilter = makeButtonLabel(this, 'Clear filter', 122, 54, false, 10).setDepth(pickerControlDepth);
+      this.rexUI.add.click(clearFilter, { threshold: 10 }).on('click', (_button: unknown, _object: unknown, pointer: Phaser.Input.Pointer) => {
+        if (pointer.wasCanceled || !containsTap(pointer)) return;
+        selectPuzzleFilter(undefined);
+        refreshSelections();
+      });
+      clearFilter.input!.cursor = 'pointer';
+      const filterChoices = wrappingChoices().add(filterChoice('grayscale', 168)).add(filterChoice('sepia', 122))
+        .add(filterChoice('faded', 168)).add(clearFilter);
+      const trayChoices = wrappingChoices();
+      for (const position of trayPositions) {
+        trayChoices.add(choice(position, 94, () => {
+          gameSave.updateSettings({ trayPosition: position });
+          onTrayPositionChange?.(position);
+        }, () => (gameSave.settings.trayPosition ?? 'Auto') === position));
+      }
+      const loosePiecesChoices = wrappingChoices();
+      for (const allow of [true, false]) {
+        loosePiecesChoices.add(choice(allow ? 'Yes' : 'No', 145, () => {
+          gameSave.updateSettings({ allowLoosePiecesOnBoard: allow });
+          onAllowLoosePiecesOnBoardChange?.(allow);
+        }, () => gameSave.settings.allowLoosePiecesOnBoard === allow));
+      }
+      const placementEffectChoices = wrappingChoices();
+      for (const effect of piecePlacementEffects) {
+        placementEffectChoices.add(choice(effect, 145, () => gameSave.updateSettings({ piecePlacementEffect: effect }),
+          () => gameSave.settings.piecePlacementEffect === effect));
+      }
+      return [
+        ['Puzzle filter', filterChoices], ['Puzzle tray', trayChoices],
+        ['Allow loose pieces on board', loosePiecesChoices], ['Piece placement effect', placementEffectChoices],
+      ];
+    });
+  }
+
+  private showGraphicsSettings(close: () => void) {
+    this.showSettingsDialog('Graphics settings', close, ({ wrappingChoices, choice }) => {
+      const themeChoices = wrappingChoices();
+      const themeNames = Object.keys(themes) as (keyof typeof themes)[];
+      for (const theme of themeNames) {
+        themeChoices.add(choice(theme, 70, () => selectTheme(theme), () => activeTheme === theme));
+      }
+      return [['Color theme', themeChoices]];
+    });
+  }
+
+  private showSoundSettings(close: () => void) {
+    this.showSettingsDialog('Sound settings', close, ({ wrappingChoices, choice, containsTap }) => {
+      const soundChoices = wrappingChoices();
+      for (const enabled of [true, false]) {
+        soundChoices.add(choice(enabled ? 'On' : 'Off', 94, () => {
+          gameSave.updateSettings({ gameSounds: { ...gameSave.settings.gameSounds, enabled } });
+        }, () => gameSave.settings.gameSounds.enabled === enabled));
+      }
+      const soundControls = this.rexUI.add.sizer({ orientation: 'y', space: { item: 6 } })
+        .add(soundChoices, { expand: true })
+        .add(this.makeGameSoundVolume(containsTap), { expand: true });
+      return [['Game sounds', soundControls]];
     });
   }
 

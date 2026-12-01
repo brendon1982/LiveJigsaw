@@ -295,7 +295,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     try {
       await placeTrayPiece(page, secondTarget);
       await clickAndWait(page, 1275, 37, 'Exit game');
-      await page.mouse.click(660, 480); // Bottom menu action, below Music player and Return to game.
+      await page.mouse.click(660, 530); // Exit game, the bottom menu action.
       const status = page.getByRole('status');
       await status.filter({ hasText: 'Saving progress…' }).waitFor();
       assert.equal(await status.locator('.desktop-closing-spinner').isVisible(), true);

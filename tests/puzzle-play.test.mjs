@@ -52,10 +52,10 @@ async function saveFullHDPuzzle(page, title, seed) {
 function paceRepeatClicks(click) {
   // RexUI ignores another click on the same button within 100 ms.
   let nextClick = 0;
-  return async () => {
+  return async (...args) => {
     const remaining = Math.ceil(nextClick - performance.now());
     if (remaining > 0) await delay(remaining);
-    await click();
+    await click(...args);
     nextClick = performance.now() + 101;
   };
 }
@@ -284,10 +284,13 @@ async function clickControl(page, selector, touch = false) {
 
 const pressHeader = (page, name, touch = false) => clickControl(page, { name }, touch);
 const pressSetting = (page, text, touch = false) => clickControl(page, { sceneKey: 'Settings', text, action: text === 'Done' }, touch);
-async function openGameSettings(page, touch = false) {
+async function openSettingsDialog(page, dialog, touch = false) {
   await pressHeader(page, 'Settings', touch);
-  await pressSetting(page, 'Game settings', touch);
+  await pressSetting(page, dialog, touch);
 }
+const openGameSettings = (page, touch) => openSettingsDialog(page, 'Game settings', touch);
+const openGraphicsSettings = (page, touch) => openSettingsDialog(page, 'Graphics settings', touch);
+const openSoundSettings = (page, touch) => openSettingsDialog(page, 'Sound settings', touch);
 const pressAction = (page, text, touch = false) => clickControl(page, { text, action: true }, touch);
 
 function waitForDialogClosed(page, sceneKey) {
@@ -1077,7 +1080,7 @@ scenario('landing filter categories scroll, open Settings and filter the picker 
   const landingControl = (name) => ({ sceneKey: 'Landing', name });
   await clickControl(page, landingControl('Settings'), true);
   await waitForText('Menu');
-  await pressSetting(page, 'Game settings', true);
+  await pressSetting(page, 'Graphics settings', true);
   await waitForText('Color theme');
   await pressSetting(page, 'Done', true);
   await waitForDialogClosed(page, 'Settings');
@@ -2695,7 +2698,7 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   assert.equal(bounds.height, 780);
   const move = (x, y, steps) => page.mouse.move(bounds.x + x, bounds.y + y, { steps });
   const click = (x, y) => page.mouse.click(bounds.x + x, bounds.y + y);
-  const clickSettings = paceRepeatClicks(() => openGameSettings(page));
+  const clickSettings = paceRepeatClicks((openDialog = openGameSettings) => openDialog(page));
   const drag = async (x, y, endX, endY) => {
     await move(x, y);
     await page.mouse.down();
@@ -2767,7 +2770,7 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
     assert.ok(actual.every((channel, i) => Math.abs(channel - expected[i]) <= 1),
       `${message}. Expected ${expected}, got ${actual}`);
   };
-  await clickSettings();
+  await clickSettings(openGraphicsSettings);
   await waitForText('Color theme');
   await pressSetting(page, 'Slate');
   await pressSetting(page, 'Done');
@@ -2775,7 +2778,7 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   assert.deepEqual(await pixelAt(page, slate, 1317, 100), [33, 44, 59, 255], 'Settings should restyle the active board');
   assert.deepEqual(await pixelAt(page, slate, dropX, dropY), sky, 'The placed piece should stay at its zoomed position');
   await page.evaluate(() => { window.paintedText = []; });
-  await clickSettings();
+  await clickSettings(openGraphicsSettings);
   await waitForText('Color theme');
   await pressSetting(page, 'Dark');
   await pressSetting(page, 'Done');
@@ -2783,7 +2786,7 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   assert.deepEqual(await pixelAt(page, dark, 1317, 100), [27, 28, 30, 255], 'Dark should use its own board colour');
   assertGuideColor(await guidePixel(dark), [67, 74, 74, 255], 'The guide backing should darken when switching themes');
   await page.evaluate(() => { window.paintedText = []; });
-  await clickSettings();
+  await clickSettings(openGraphicsSettings);
   await waitForText('Color theme');
   await pressSetting(page, 'Forest');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('live-jigsaw.save')).settings.theme === 'Forest');
@@ -2816,12 +2819,12 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   assertGuideColor(await selectFilter('Black and White', 'grayscale'), [114, 114, 114, 255], 'Black and White should stay neutral at 42% opacity');
   assertGuideColor(await selectFilter('Sepia', 'sepia'), [97, 90, 77, 255], 'Sepia should blend with neutral gray at 22% opacity');
 
-  await clickSettings();
+  await clickSettings(openGraphicsSettings);
   await pressSetting(page, 'Rose');
   await pressSetting(page, 'Done');
   const [sepiaRed, , sepiaBlue] = await guidePixel(await canvas.screenshot());
   assert.ok(sepiaRed - sepiaBlue >= 30, 'Sepia should retain its warm tones against the light backing');
-  await clickSettings();
+  await clickSettings(openGraphicsSettings);
   await pressSetting(page, 'Forest');
   await pressSetting(page, 'Done');
   assertGuideColor(await guidePixel(await canvas.screenshot()), [97, 90, 77, 255], 'Switching back should restore Forest’s Sepia strength');
@@ -3385,9 +3388,12 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   });
   const forest = await canvas.screenshot();
   assert.deepEqual(await pixelAt(page, forest, 5, 105), [38, 58, 54, 255]);
-  await openGameSettings(page, true);
+  await openGraphicsSettings(page, true);
   await waitForText('Color theme');
   await clickSetting('Slate');
+  await clickSetting('Done');
+  await waitForDialogClosed(page, 'Settings');
+  await openGameSettings(page, true);
   await clickSetting('Faded');
   await clickSetting('Done');
   const slate = await canvas.screenshot();
@@ -3402,6 +3408,9 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   const faded = await uiControl(page, { sceneKey: 'Settings', text: 'Faded' });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), faded.x - faded.width / 4, faded.y + faded.height / 4),
     [76, 102, 135, 255], 'The saved filter should use the Slate selected tile fill after reload');
+  await clickSetting('Done');
+  await waitForDialogClosed(page, 'Settings');
+  await openGraphicsSettings(page, true);
   await clickSetting('Dark');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('live-jigsaw.save')).settings.theme === 'Dark');
   await clickSetting('Done');
@@ -3411,7 +3420,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   await page.reload();
   await waitForPicker(page);
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [33, 33, 33, 255]);
-  await openGameSettings(page, true);
+  await openGraphicsSettings(page, true);
   await waitForText('Rose');
   await clickSetting('Rose');
   assert.equal((await readSave(page)).settings.theme, 'Rose');
@@ -3422,7 +3431,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   await page.reload();
   await waitForPicker(page);
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [250, 233, 238, 255]);
-  await openGameSettings(page, true);
+  await openGraphicsSettings(page, true);
   await clickSetting('Light');
   assert.equal((await readSave(page)).settings.theme, 'Light');
   await clickSetting('Done');
@@ -3631,7 +3640,7 @@ scenario('older saves migrate with settings, options, progress, and history inta
   await storeSave(future);
   await page.reload();
   await waitForText('Windmill');
-  await openGameSettings(page);
+  await openGraphicsSettings(page);
   await waitForText('Color theme');
   await pressSetting(page, 'Dark');
   await pressSetting(page, 'Done');
@@ -3904,7 +3913,7 @@ scenario('music player exposes transport and preferences without interrupting pl
   await waitForMusic('playing', firstMusicTrack);
   await headerTrack('Scepter of the Celestial Guardian');
   await closeMusicPanel(page, 'PlayPuzzle');
-  await openGameSettings(page);
+  await openSoundSettings(page);
   const settingsText = await page.evaluate(() => window.puzzleLandingScene.sys.game.scene.getScene('Settings')
     .children.list.find(({ type }) => type === 'rexDialog').getAllChildren().map(({ text }) => text));
   assert.ok(settingsText.includes('Game sounds'));
@@ -4318,7 +4327,7 @@ scenario('game sounds can be muted and their volume persists without changing ma
   const volumeControl = () => uiControl(page, { sceneKey: 'Settings', name: 'Game sounds volume' });
   const { dispatch, moveFinger } = await touchController(page);
 
-  await openGameSettings(page, true);
+  await openSoundSettings(page, true);
   const soundChoice = (text) => uiControl(page, { sceneKey: 'Settings', text });
   const [on, off] = await Promise.all(['On', 'Off'].map(soundChoice));
   assert.equal(on.y, off.y, 'Game sound choices share a row when they fit');
@@ -4327,11 +4336,10 @@ scenario('game sounds can be muted and their volume persists without changing ma
     const settings = window.puzzlePickerScene.sys.game.scene.getScene('Settings');
     const dialog = settings.children.list.find(({ type }) => type === 'rexDialog');
     return dialog.getAllChildren().filter(({ type }) => type === 'Text')
-      .filter(({ text }) => ['Color theme', 'Puzzle filter', 'Puzzle tray', 'Allow loose pieces on board',
-        'Piece placement effect', 'Game sounds'].includes(text))
-      .map(({ style }) => style.fontStyle);
+      .filter(({ style }) => style.fontSize === '17px' && style.fontStyle === 'bold')
+      .map(({ text }) => text);
   });
-  assert.deepEqual(headings, Array(6).fill('bold'));
+  assert.deepEqual(headings, ['Game sounds']);
   await pressSetting(page, 'Off', true);
   const { x, y, width } = await volumeControl();
   await moveFinger(x + width / 2 - 13, y, x, y);
@@ -4344,7 +4352,7 @@ scenario('game sounds can be muted and their volume persists without changing ma
   await placeNext(1);
   assert.deepEqual(await page.evaluate(() => window.gameSoundCalls), []);
 
-  await openGameSettings(page);
+  await openSoundSettings(page);
   await pressSetting(page, 'On');
   await closeSettings();
   assert.deepEqual(await soundSettings(), { enabled: true, volume: 0.5 });
@@ -4361,7 +4369,7 @@ scenario('game sounds can be muted and their volume persists without changing ma
 
   await page.reload();
   await waitForPicker(page);
-  await openGameSettings(page);
+  await openSoundSettings(page);
   assert.deepEqual(await soundSettings(), { enabled: true, volume: 0.5 });
   await page.waitForFunction(() => {
     const settings = window.puzzlePickerScene.sys.game.scene.getScene('Settings');
@@ -4461,13 +4469,13 @@ scenario('piece placement effects change during play and persist after reload', 
   await placeNextPiece(1, 'Placement settle highlight', 1);
   const beforeMenu = await readSave(page);
   await pressHeader(page, 'Settings', true);
-  const gameSettings = await uiControl(page, { sceneKey: 'Settings', text: 'Game settings' });
-  const returnToGame = await uiControl(page, { sceneKey: 'Settings', text: 'Return to game' });
+  const menuActions = await Promise.all(['Game settings', 'Graphics settings', 'Sound settings', 'Music player', 'Return to game']
+    .map((text) => uiControl(page, { sceneKey: 'Settings', text })));
   assert.equal(await page.evaluate(() => typeof window.desktopGame), 'undefined');
   assert.equal(await page.evaluate(() => window.puzzlePickerScene.sys.game.scene.getScene('Settings')
     .children.list.some((child) => child.text === 'Exit game')), false);
-  assert.equal(gameSettings.x, returnToGame.x);
-  assert.ok(gameSettings.y < returnToGame.y);
+  assert.ok(menuActions.every(({ x }) => x === menuActions[0].x));
+  assert.ok(menuActions.every(({ y }, index) => index === 0 || y > menuActions[index - 1].y));
   assert.equal(await page.evaluate(() => window.puzzlePickerScene.sys.game.scene.getScene('PlayPuzzle').input.enabled), false);
   await pressSetting(page, 'Return to game', true);
   await waitForDialogClosed(page, 'Settings');
@@ -5317,14 +5325,16 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   const boardBackground = [32, 46, 42, 255];
   assert.deepEqual(await pixelAt(page, guide, emptyCell.x, emptyCell.y), boardBackground);
   assert.deepEqual(await pixelAt(page, guide, Math.floor(layout.artwork.x), 400), [113, 137, 126, 255], 'A border should mark the puzzle bounds');
-  await openGameSettings(page);
-  await waitForText('Black and White');
+  await openGraphicsSettings(page);
   await pressSetting(page, 'Slate');
+  await pressSetting(page, 'Done');
+  await waitForDialogClosed(page, 'Settings');
+  await openGameSettings(page);
   await pressSetting(page, 'Black and White');
   await pressSetting(page, 'Done');
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), emptyCell.x, emptyCell.y), [33, 44, 59, 255],
     'Theme and filter changes should keep the guide hidden');
-  await openGameSettings(page);
+  await openGraphicsSettings(page);
   await waitForText('Color theme');
   await pressSetting(page, 'Forest');
   await pressSetting(page, 'Done');
@@ -5668,7 +5678,7 @@ scenario('the picker preserves an active filter and its scroll offset until relo
   assert.deepEqual(errors, []);
 });
 
-scenario('dialog subheadings match Game settings in the active theme', async (t) => {
+scenario('dialog subheadings match Graphics settings in the active theme', async (t) => {
   const { page, clickDialog, errors } = await openCompactPuzzle(t, { viewport: { width: 1320, height: 780 } });
   const headingStyle = (sceneKey, heading) => page.waitForFunction(({ sceneKey, heading }) => {
     const scene = window.puzzlePickerScene.sys.game.scene.getScene(sceneKey);
@@ -5680,7 +5690,7 @@ scenario('dialog subheadings match Game settings in the active theme', async (t)
     return { color, fontSize, fontStyle };
   }, { sceneKey, heading }, { timeout: 4000 }).then((handle) => handle.jsonValue());
 
-  await openGameSettings(page);
+  await openGraphicsSettings(page);
   await pressSetting(page, 'Light');
   const settingsStyle = await headingStyle('Settings', 'Color theme');
   assert.deepEqual(settingsStyle, { color: '#505c6b', fontSize: '17px', fontStyle: 'bold' });
@@ -5778,8 +5788,10 @@ scenario('touch can reach lower Settings and setup options on a short screen', a
   await swipeToOption(page, moveFinger, { sceneKey: 'Settings', text: 'Neon Ripple' },
     { sceneKey: 'Settings', text: 'Done', action: true });
   assert.equal((await readSave(page)).settings.piecePlacementEffect, 'Neon Ripple');
-  await swipeToOption(page, moveFinger, { sceneKey: 'Settings', name: 'Game sounds volume' },
-    { sceneKey: 'Settings', text: 'Done', action: true });
+  await pressSetting(page, 'Done', true);
+  await waitForDialogClosed(page, 'Settings');
+  await openSoundSettings(page, true);
+  await clickControl(page, { sceneKey: 'Settings', name: 'Game sounds volume' }, true);
   assert.deepEqual((await readSave(page)).settings.gameSounds, { enabled: true, volume: 0.5 });
   await pressSetting(page, 'Done', true);
   await waitForDialogClosed(page, 'Settings');

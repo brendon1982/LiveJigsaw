@@ -30,7 +30,8 @@ function roadMask({ frame, road }) {
 test('woodland edges and meadows scatter varied artwork without crossing reserved ground', () => {
   for (const viewport of [villageSize, { width: 1920, height: 1080 }]) {
     const { columns, ground, props, mills } = layout(233, viewport);
-    const scenery = props.filter(({ kind }) => kind === 'Environment');
+    const scenery = props.filter(({ kind, x, y }) => kind === 'Environment'
+      && ![15, 16].includes(ground[Math.floor(y / cellSize) * columns + Math.floor(x / cellSize)].frame));
     assert.ok(scenery.some(({ frames: [frame] }) => [1, 2, 3, 21].includes(frame)));
     assert.ok(scenery.some(({ frames: [frame] }) => [12, 19].includes(frame)));
     assert.ok(new Set(scenery.map(({ x }) => x % cellSize)).size > 10);
@@ -57,6 +58,27 @@ test('woodland edges and meadows scatter varied artwork without crossing reserve
       assert.ok(obstacles.every(([l, t, r, b]) => right <= l || left >= r || bottom <= t || top >= b));
       obstacles.push([left, top, right, bottom]);
     }
+  }
+});
+
+test('the furnished market anchors foot traffic and leaves the farm on the outskirts', () => {
+  const cellId = ({ x, y }) => Math.floor(y / cellSize) * columns + Math.floor(x / cellSize);
+  const distance = (a, b) => Math.abs(a % columns - b % columns) + Math.abs(Math.floor(a / columns) - Math.floor(b / columns));
+  for (const seed of [0, 17, 233, 1_011_889, 0xffffffff]) {
+    const { ground, props, footpaths, mills: [mill] } = layout(seed);
+    const plaza = ground.findIndex(({ frame }) => frame === 15 || frame === 16);
+    assert.ok(plaza >= 0);
+    assert.equal(props.filter((prop) => prop.kind === 'Environment' && cellId(prop) === plaza).length, 2);
+    assert.ok(footpaths.some(({ to }) => cellId(to) === plaza));
+    for (const { from, to } of footpaths) {
+      assert.ok(roadMask(ground[cellId(from)]) > 0);
+      assert.equal(distance(cellId(from), cellId(to)), 1);
+      assert.ok(![55, 56].includes(ground[cellId(to)].frame));
+    }
+    const homes = props.filter(({ kind, frames, x, y }) => kind === 'Structure'
+      && (x !== mill.x || y !== mill.y) && [9, 16, 17, 18, 19, 20, 21].includes(frames[0]));
+    const averageHomeDistance = homes.reduce((sum, home) => sum + distance(cellId(home), plaza), 0) / homes.length;
+    assert.ok(averageHomeDistance < distance(cellId(mill), plaza), `Seed ${seed} should cluster homes inside the farm's distance`);
   }
 });
 

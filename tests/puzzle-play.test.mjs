@@ -4411,6 +4411,17 @@ scenario('piece rotation distinguishes clicks and taps from drag, scroll, and ca
   await playSelection({ connectorStyle: 'None', pieceRotation: true });
   await waitForText('0 of 8 placed');
   assert.equal((await readSave(page)).recentOptions.pieceRotation, true);
+  await page.evaluate(() => {
+    const { sound } = window.puzzleArtworkScene.sys.game;
+    const play = sound.play;
+    window.rotationSoundStarts = [];
+    sound.play = function (key, config) {
+      const started = play.call(this, key, config);
+      if (key === 'piece-rotated') window.rotationSoundStarts.push(started);
+      return started;
+    };
+  });
+  const takeRotationSounds = () => page.evaluate(() => window.rotationSoundStarts.splice(0));
 
   const puzzle = createPuzzle(compactSize, 'none', 233, 'none', true);
   const { id, target } = puzzle.trayPieces[0];
@@ -4433,14 +4444,17 @@ scenario('piece rotation distinguishes clicks and taps from drag, scroll, and ca
   assert.notDeepEqual(await sample(x, y), firstPieceColor, 'A swipe starting on a piece should move the tray');
   await moveFinger(x, y, x, y + 103);
   assert.equal(await getAttempt(), undefined, 'Scrolling from a piece should not turn it');
+  assert.deepEqual(await takeRotationSounds(), [], 'Scrolling and cancelled presses do not play the rotation cue');
 
   let turns = (puzzle.orientationOf(id) + 1) % 4;
   await page.mouse.click(x, y);
+  assert.deepEqual(await takeRotationSounds(), [true], 'A tray rotation plays one cue');
   const firstSave = await getAttempt();
   assert.deepEqual(firstSave.placedPieceIds, []);
   assert.equal(firstSave.trayOrientations[id], turns);
   while (turns % 2 === 0) {
     await page.touchscreen.tap(x, y);
+    assert.deepEqual(await takeRotationSounds(), [true], 'A tray tap plays one rotation cue');
     turns = (turns + 1) % 4;
     assert.equal((await getAttempt()).trayOrientations[id], turns);
   }
@@ -4454,6 +4468,7 @@ scenario('piece rotation distinguishes clicks and taps from drag, scroll, and ca
   await page.mouse.up();
   assert.deepEqual(await getAttempt(), sideways, 'Cancellation and a sideways drop leave the saved turn intact');
   assert.notDeepEqual(await sample(x, y), trayColor, 'The rejected piece is back in its slot');
+  assert.deepEqual(await takeRotationSounds(), [], 'Dragging does not play the rotation cue');
 
   await page.reload();
   await waitForText('Windmill');
@@ -4614,6 +4629,8 @@ scenario('parking joins right-click drops, restores cancelled touch drags and re
     'The zoomed drop preserves the grab point on the group');
   assert.equal(parked(moved, right).x - parked(moved, left).x, 128);
   await tapAt(movedPivot);
+  assert.deepEqual(await takeGroupSounds(), [{ key: 'piece-rotated', started: true }],
+    'Turning a parked group plays one cue, not one per member');
   const turned = await playLayout(page);
   assert.deepEqual(parked(turned, right), { ...parked(moved, right), angle: 90 });
   assert.deepEqual(parked(turned, left), {
@@ -4658,7 +4675,7 @@ scenario('break piece off targets the topmost member and splits a bridge on touc
     window.puzzleSoundCalls = [];
     sound.play = function (key, ...args) {
       const started = play.call(this, key, ...args);
-      window.puzzleSoundCalls.push({ key, started });
+      if (key !== 'piece-rotated') window.puzzleSoundCalls.push({ key, started });
       return started;
     };
   });

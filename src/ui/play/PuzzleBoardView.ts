@@ -47,6 +47,7 @@ type TraySettings = {
 type PuzzleActions = {
   onPickup: () => void;
   onDropWithoutSnap: () => void;
+  onRotation: () => void;
   onPlacement: () => void;
   onBreakOff: () => void;
   onJoin: () => void;
@@ -834,7 +835,7 @@ export class PuzzleBoardView {
       this.tray.refreshVisibility(entry);
     }
     this.updateZoomButtons();
-    this.actions.onWorkspaceChange();
+    this.actions.onRotation();
   }
 
   private dropPiece(pointer: Point, gesture: Extract<Gesture, { kind: 'piece' }>) {

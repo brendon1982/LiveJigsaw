@@ -17,5 +17,9 @@ function showSaveWarning(message?: string) {
   warning.textContent = message;
 }
 
-window.desktopGame?.onClosing(showDesktopClosing);
+if (window.desktopGame) {
+  const startupSpinner = document.querySelector<SVGSVGElement>('#startup-loading .logo-spinner')!;
+  const closingSpinner = startupSpinner.cloneNode(true) as SVGSVGElement;
+  window.desktopGame.onClosing(() => showDesktopClosing(closingSpinner));
+}
 void initializeGameSave(showSaveWarning).then(() => import('./startGame'));

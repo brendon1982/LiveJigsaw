@@ -20,7 +20,7 @@
         font: 1rem system-ui, sans-serif;
       }
 
-      .startup-spinner {
+      .logo-spinner {
         width: 4rem;
         height: 4rem;
         fill: none;
@@ -30,25 +30,25 @@
         stroke-linejoin: round;
       }
 
-      .startup-spinner-pulse {
+      .logo-spinner-pulse {
         stroke: #ffe0a3;
         stroke-dasharray: 16 84;
-        animation: startup-trace 1.4s linear infinite;
+        animation: logo-trace 1.4s linear infinite;
       }
 
-      @keyframes startup-trace {
+      @keyframes logo-trace {
         to { stroke-dashoffset: -100; }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .startup-spinner-pulse { display: none; }
+        .logo-spinner-pulse { display: none; }
       }
     </style>
   </head>
   <body>
-    <div id="startup-loading" role="status">
-      <svg class="startup-spinner" viewBox="-13 -3 128 128" aria-hidden="true">
-        <path id="startup-logo-outline" pathLength="100" d="
+    <svg id="logo-spinner-geometry" width="0" height="0" viewBox="-13 -3 128 128" style="position: absolute" aria-hidden="true">
+      <defs>
+        <path id="logo-spinner-outline" pathLength="100" d="
           M 4.828 100 A 2 2 0 0 1 3.414 96.586
           L 96.586 3.414 A 2 2 0 0 1 100 4.828
           V 98 A 2 2 0 0 1 98 100 H 75
@@ -56,11 +56,17 @@
           C 82 112 76 120 65 120
           C 54 120 48 112 55 105
           C 58 102 58 100 55 100 Z"/>
-        <path d="
+        <path id="logo-spinner-cutout" d="
           M 53.828 76 A 2 2 0 0 1 52.414 72.586
           L 69.586 55.414 A 2 2 0 0 1 73 56.828
           V 74 A 2 2 0 0 1 71 76 Z"/>
-        <use class="startup-spinner-pulse" href="#startup-logo-outline"/>
+      </defs>
+    </svg>
+    <div id="startup-loading" role="status">
+      <svg class="logo-spinner" viewBox="-13 -3 128 128" aria-hidden="true">
+        <use href="#logo-spinner-outline"/>
+        <use href="#logo-spinner-cutout"/>
+        <use class="logo-spinner-pulse" href="#logo-spinner-outline"/>
       </svg>
       <span>Loading Jigsaws 4 My Wife…</span>
     </div>

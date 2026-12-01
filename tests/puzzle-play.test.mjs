@@ -1826,8 +1826,8 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
     assert.equal(await canvas.count(), 0);
 
     const spinner = status.locator('svg[aria-hidden="true"]');
-    const outline = spinner.locator('#startup-logo-outline');
-    const pulse = spinner.locator('use[href="#startup-logo-outline"]');
+    const outline = spinner.locator('use[href="#logo-spinner-outline"]:not(.logo-spinner-pulse)');
+    const pulse = spinner.locator('.logo-spinner-pulse[href="#logo-spinner-outline"]');
     assert.equal(await outline.evaluate((element) => getComputedStyle(element).fill), 'none');
     assert.equal(await outline.isVisible(), true);
     assert.equal(await pulse.isVisible(), false);
@@ -1883,6 +1883,27 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
     scriptGate.resolve();
     previewGate.resolve();
   }
+});
+
+scenario('the desktop saving overlay reuses the startup logo pulse', async (t) => {
+  const { page, origin, errors } = await openGamePage(t, { reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    window.desktopGame = { onClosing(callback) { window.triggerDesktopClosing = callback; } };
+  });
+  await page.goto(origin);
+  await page.locator('#startup-loading').waitFor({ state: 'detached' });
+  await page.evaluate(() => window.triggerDesktopClosing());
+  const status = page.locator('#desktop-closing').getByRole('status');
+  await status.filter({ hasText: 'Saving progress…' }).waitFor();
+  const spinner = status.locator('svg.desktop-closing-spinner[aria-hidden="true"]');
+  const outline = spinner.locator('use[href="#logo-spinner-outline"]:not(.logo-spinner-pulse)');
+  const pulse = spinner.locator('.logo-spinner-pulse[href="#logo-spinner-outline"]');
+  assert.equal(await outline.isVisible(), true);
+  assert.equal(await pulse.isVisible(), false);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  assert.equal(await pulse.isVisible(), true);
+  assert.equal(await pulse.evaluate((element) => getComputedStyle(element).animationName), 'logo-trace');
+  assert.deepEqual(errors, []);
 });
 
 async function openCatalogueCapture(t) {
@@ -3265,7 +3286,7 @@ scenario('destroying a dynamic texture releases all its WebGL texture wrappers',
 
 scenario('the full-HD medieval village shows shared loading and animates after reopening', async (t) => {
   const { page, waitForText, errors, clickDialog } = await openPuzzle(t, {
-    viewport: { width: 1320, height: 780 },
+    viewport: { width: 1320, height: 780 }, reducedMotion: 'reduce',
   });
   await saveFullHDPuzzle(page, 'MedievalVillage', 233);
   await waitForText('Windmill');
@@ -3288,9 +3309,17 @@ scenario('the full-HD medieval village shows shared loading and animates after r
   await page.route(atlas, failAtlas);
   await openVillage();
   await waitForPuzzleLoading(page, 'Could not load the puzzle.');
+  const spinner = () => page.evaluateHandle(() => window.puzzlePickerScene.sys.game.scene.getScene('PlayPuzzle')
+    .children.getByName('Puzzle loading spinner'));
+  const staticSpinner = await spinner();
+  const drawCommands = (graphic) => graphic.evaluate(({ commandBuffer }) => commandBuffer);
+  const staticCommands = await drawCommands(staticSpinner);
+  assert.ok(staticCommands.includes(0x71897e), 'Draws the Forest outline');
+  assert.ok(!staticCommands.includes(0xc7e1d1), 'Reduced motion disables the pulse');
   await pressHeader(page, 'All puzzles');
   await waitForPicker(page);
   await page.unroute(atlas, failAtlas);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   await page.route(atlas, async (route) => {
     loading.resolve();
@@ -3300,9 +3329,22 @@ scenario('the full-HD medieval village shows shared loading and animates after r
   await openVillage();
   await loading.promise;
   await waitForPuzzleLoading(page);
+  const animatedSpinner = await spinner();
+  const firstFrame = await drawCommands(animatedSpinner);
+  assert.ok(firstFrame.includes(0xc7e1d1), 'Draws the Forest pulse');
+  await page.waitForFunction(({ graphic, firstFrame }) => graphic.commandBuffer.some((value, index) => value !== firstFrame[index]),
+    { graphic: animatedSpinner, firstFrame });
+  assert.equal(await animatedSpinner.evaluate(({ rotation }) => rotation), 0, 'Only the pulse moves');
+  await openGraphicsSettings(page);
+  await pressSetting(page, 'Slate');
+  const slateFrame = await drawCommands(animatedSpinner);
+  assert.ok(slateFrame.includes(0x829ab6) && slateFrame.includes(0xc8def8), 'The spinner updates to the Slate theme');
+  await pressSetting(page, 'Done');
+  await waitForDialogClosed(page, 'Settings');
 
   await pressHeader(page, 'All puzzles');
   await waitForPicker(page);
+  assert.equal(await animatedSpinner.evaluate(({ scene }) => scene), undefined, 'Leaving destroys the spinner');
   // Returning to the picker can cancel the browser request before the held route resumes.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   release.resolve();

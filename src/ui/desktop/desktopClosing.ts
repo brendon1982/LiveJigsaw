@@ -19,7 +19,7 @@ export function setDesktopClosingTheme({ modalBackdrop, surface, border, text }:
   style.setProperty('--desktop-closing-text', text);
 }
 
-export function showDesktopClosing() {
+export function showDesktopClosing(spinner: SVGSVGElement) {
   const game = document.getElementById('game');
   if (game) game.inert = true;
 
@@ -30,9 +30,7 @@ export function showDesktopClosing() {
     overlay.id = 'desktop-closing';
     const status = document.createElement('div');
     status.setAttribute('role', 'status');
-    const spinner = document.createElement('span');
-    spinner.className = 'desktop-closing-spinner';
-    spinner.setAttribute('aria-hidden', 'true');
+    spinner.classList.add('desktop-closing-spinner');
     const message = document.createElement('span');
     message.textContent = 'Saving progress…';
     status.append(spinner, message);

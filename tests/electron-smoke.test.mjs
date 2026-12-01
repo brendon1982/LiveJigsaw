@@ -298,18 +298,19 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
       await page.mouse.click(660, 530); // Exit game, the bottom menu action.
       const status = page.getByRole('status');
       await status.filter({ hasText: 'Saving progress…' }).waitFor();
-      assert.equal(await status.locator('.desktop-closing-spinner').isVisible(), true);
+      const spinner = status.locator('svg.desktop-closing-spinner');
+      assert.equal(await spinner.isVisible(), true);
+      assert.equal(await spinner.locator('.logo-spinner-pulse').getAttribute('href'), '#logo-spinner-outline');
       const colors = await status.evaluate((element) => {
         const style = getComputedStyle(element);
         return {
           backdrop: getComputedStyle(element.parentElement).backgroundColor,
           surface: style.backgroundColor, border: style.borderTopColor, text: style.color,
-          spinner: getComputedStyle(element.querySelector('.desktop-closing-spinner')).borderTopColor,
         };
       });
       assert.deepEqual(colors, {
         backdrop: 'rgba(20, 28, 41, 0.65)', surface: 'rgb(52, 69, 91)', border: 'rgb(130, 154, 182)',
-        text: 'rgb(239, 244, 251)', spinner: 'rgb(239, 244, 251)',
+        text: 'rgb(239, 244, 251)',
       }, 'The saving overlay should use the active Slate theme');
       assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isEnabled()), false);
       assert.equal(await page.locator('#game').evaluate((element) => element.inert), true);

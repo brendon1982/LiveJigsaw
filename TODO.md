@@ -9,24 +9,21 @@
 - [ ] Value proposition and pricing policy.
 - [ ] installers for Windows, Linux and Mac.
 - [ ] Settings Wizard
-- [ ] Custom loading spinner
-- [ ] Save in progress overlay not themed.
-- [ ] Consistent subheading text, color and dialogues.
-- [ ] Music should continue to play when tab is not focused.
 - [ ] Fix the brief mid-song stutter when returning to the game tab. Check whether Phaser's Web Audio recovery interrupts an already-running audio context, and verify the fix with a real tab switch while preserving recovery when needed.
 
+
 # Artists permission.
-  https://unsplash.com/@allisonsaeng
+  https://unsplash.com/@allisonsaeng (permission given)
   https://unsplash.com/@anniespratt
-  https://unsplash.com/@barsrsind
+  https://unsplash.com/@barsrsind (permission given)
   https://unsplash.com/@beatriz_camaleao
   https://unsplash.com/@floptimista (permission given)
-  
-  https://unsplash.com/@chrisxcosta
+  https://unsplash.com/@chrisxcosta (permission given)
   https://unsplash.com/@dankudraw
-  https://unsplash.com/@ekram68
+  https://unsplash.com/@ekram68 (permission given)
   https://unsplash.com/@emiliacroce
   https://unsplash.com/@gettyimages
+
   https://unsplash.com/@helloimnik
   https://unsplash.com/@inipagi
   https://unsplash.com/@isaedesk

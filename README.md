@@ -1,12 +1,18 @@
 # Jigsaws 4 My Wife
 
-A browser jigsaw prototype built around live, self-running Phaser 4 scenes. Choose 40, 72, 144, 300, or 420 pieces, then choose square pieces or short or long rectangles in either orientation. Each puzzle draws the source into one shared texture.
+Jigsaws 4 My Wife is a jigsaw game for the web and Windows, with still artwork and animated scenes that keep moving as you put the pieces together.
+
+I started making it for my wife and finally found a use for the game assets I’d bought over the years but never used. She loves jigsaws, and I love making games that never get released. It was a match made in heaven. When she asked for art styles I couldn’t find in my asset packs, I went out and bought more art. Somewhere along the way, I realized I had a game I could actually release.
+
+## How to play
+
+Choose 40, 72, 144, 300, or 420 pieces, then choose square pieces or short or long rectangles in either orientation.
 
 The play area fills the window. Scroll the piece tray with the mouse wheel, scrollbar, or by dragging empty space. Drag the divider to make room for more columns. Drag the board to bring any puzzle corner to the center of the board viewport. The faint live image guides placement.
 
 On a tablet, swipe vertically anywhere in the tray to scroll. Drag a piece to the right to pick it up. Drag the board with one finger to pan and pinch with two fingers to zoom.
 
-Each source declares its maximum viewport for new puzzles. The shared texture matches the board dimensions, subject to the GPU texture limit. Existing 8-piece puzzles can still be resumed.
+Each puzzle renders its Phaser 4 source scene into a shared texture that matches the board dimensions, subject to the GPU texture limit. Each source declares its maximum viewport for new puzzles. Existing 8-piece puzzles can still be resumed.
 
 ## Local development
 

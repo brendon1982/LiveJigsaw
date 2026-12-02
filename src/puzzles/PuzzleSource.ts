@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { Size } from '../domain/geometry';
+import type { AssetLicense } from '../licenses/licenseCatalog';
 import type { PuzzleTags } from './PuzzleTags';
 
 export type PuzzleMotion = 'Static' | 'Animated';
@@ -18,6 +19,7 @@ export type PuzzleAttribution = Readonly<{
   description?: string;
   sourceUrl?: string;
   artistUrl?: string;
+  license?: AssetLicense;
 }>;
 
 export function creditedArtistName(attribution?: PuzzleAttribution) {

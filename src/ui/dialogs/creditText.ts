@@ -1,6 +1,11 @@
 import type Phaser from 'phaser';
+import type { AssetLicense } from '../../licenses/licenseCatalog';
 import type { UIScene } from '../components/button';
 import { makeUnderlinedText } from '../components/underlinedText';
+
+export function licenseCreditLines(license?: AssetLicense) {
+  return license ? [`License: ${license.name}`, ...license.urls] : [];
+}
 
 export function makeCreditText(
   scene: UIScene, text: string, style: Phaser.Types.GameObjects.Text.TextStyle,

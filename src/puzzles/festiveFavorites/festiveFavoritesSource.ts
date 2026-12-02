@@ -1,3 +1,4 @@
+import { assetLicenses } from '../../licenses/licenseCatalog';
 import { staticImageSource } from '../staticImageSource';
 import artworkUrl from './artwork.png';
 import previewUrl from './preview.jpg';
@@ -7,6 +8,7 @@ export const festiveFavoritesSource = staticImageSource({
   title: 'Festive Favorites',
   tags: { theme: 'Christmas', type: 'Flat Illustration' },
   attribution: {
+    license: assetLicenses.unsplashPlus,
     name: 'Anu Priya',
     sourceUrl: 'https://unsplash.com/illustrations/santa-claus-and-festive-holiday-icons-F2Wd6sIZOF4',
     artistUrl: 'https://unsplash.com/@nibkromos/illustrations',

@@ -3,12 +3,15 @@ import type { LandingArtwork } from '../../landingArtwork/catalog';
 import type { UIScene } from '../components/button';
 import { captureImageArtwork, makePreviewCornerCutout } from './PuzzlePickerCard';
 import { previewImagesFor } from './previewImages';
+import { licenseCreditLines } from '../dialogs/creditText';
 import { setArtworkBannerTexture, showArtworkDetails } from '../dialogs/puzzleDetailsDialog';
 
 export function showLandingArtworkDetails(scene: UIScene, title: string, entry: LandingArtwork, onClose: () => void) {
   const artwork = makeLandingArtworkBanner(scene, entry);
-  const { name, artistUrl, sourceUrl } = entry.attribution;
-  return showArtworkDetails(scene, artwork, onClose, { title, credits: [name, artistUrl, sourceUrl] });
+  const { name, artistUrl, sourceUrl, license } = entry.attribution;
+  return showArtworkDetails(scene, artwork, onClose, {
+    title, credits: [name, artistUrl, sourceUrl, ...licenseCreditLines(license)],
+  });
 }
 
 function makeLandingArtworkBanner(scene: UIScene, { image, banner, focus }: LandingArtwork) {

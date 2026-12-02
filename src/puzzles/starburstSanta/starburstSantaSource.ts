@@ -1,3 +1,4 @@
+import { assetLicenses } from '../../licenses/licenseCatalog';
 import { staticImageSource } from '../staticImageSource';
 import artworkUrl from './artwork.png';
 import previewUrl from './preview.jpg';
@@ -7,6 +8,7 @@ export const starburstSantaSource = staticImageSource({
   title: 'Starburst Santa',
   tags: { theme: 'Christmas', type: 'Flat Illustration' },
   attribution: {
+    license: assetLicenses.unsplashPlus,
     name: 'barsrsind',
     sourceUrl: 'https://unsplash.com/illustrations/santa-claus-illustration-with-starbursts-ecYiNOo3DTk',
     artistUrl: 'https://unsplash.com/@barsrsind/illustrations',

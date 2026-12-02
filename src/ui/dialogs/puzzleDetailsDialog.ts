@@ -3,15 +3,16 @@ import type { PuzzleAttribution, PuzzleSource } from '../../puzzles/PuzzleSource
 import { makeButtonLabel, type UIScene } from '../components/button';
 import { makePreview, makePreviewCornerCutout, maxPickerCardWidth, pickerCardCornerRadius, puzzleCardTags } from '../browse/PuzzlePickerCard';
 import { previewImagesFor } from '../browse/previewImages';
-import { makeCreditText } from './creditText';
+import { licenseCreditLines, makeCreditText } from './creditText';
 import { pickerControlDepth, showPickerDialog } from './puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from './scrollableDialogBody';
 import { metadataTextStyle, palette } from '../components/theme';
 
 export function artworkCreditLines(attribution?: PuzzleAttribution) {
   if (!attribution) return [];
-  const { name, description, sourceUrl, artistUrl } = attribution;
-  return [name, description, sourceUrl, artistUrl].map((value) => value?.trim() ?? '').filter(Boolean);
+  const { name, description, sourceUrl, artistUrl, license } = attribution;
+  const credits = [name, description, sourceUrl, artistUrl].map((value) => value?.trim() ?? '').filter(Boolean);
+  return [...credits, ...licenseCreditLines(license)];
 }
 
 export function makeDetailsArtwork(scene: UIScene, source: PuzzleSource) {

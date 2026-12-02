@@ -1,3 +1,4 @@
+import { assetLicenses } from '../../../licenses/licenseCatalog';
 import type { MusicAlbum } from '../../MusicCatalog';
 import scepterOfTheCelestialGuardian from './1 - Scepter of the Celestial Guardian.mp3?no-inline';
 import windsOfDestiny from './2 - Winds of Destiny.mp3?no-inline';
@@ -23,7 +24,7 @@ import bardsBallad from "./20 - Bard's Ballad.mp3?no-inline";
 export const openWorldAmbientMusicPack: MusicAlbum = {
   id: 'open-world-ambient-music-pack',
   title: 'Open World Ambient Music Pack',
-  sourceUrl: 'https://alkakrab.itch.io/20-open-world-ambient-game-tracks',
+  license: assetLicenses.alkakrab,
   tracks: [
     { id: 'scepter-of-the-celestial-guardian', title: 'Scepter of the Celestial Guardian', audioUrl: scepterOfTheCelestialGuardian },
     { id: 'winds-of-destiny', title: 'Winds of Destiny', audioUrl: windsOfDestiny },

@@ -4,7 +4,7 @@ import { gameSave } from '../../persistence';
 import type { MusicSettings } from '../../persistence/GameSave';
 import { addPressFeedback, makeButtonLabel, makeIconButton, makeOptionTile } from '../components/button';
 import { metadataTextStyle, styleWithTheme } from '../components/theme';
-import { makeCreditText } from '../dialogs/creditText';
+import { licenseCreditLines, makeCreditText } from '../dialogs/creditText';
 import { makeDialogSubheading } from '../dialogs/dialogSubheading';
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
@@ -18,6 +18,7 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
   const title = makeDialogSubheading(scene, '', { underlined: true })
     .setDepth(depth).setName('Track credits');
   const credits = makeText(scene, '');
+  const license = makeText(scene, '');
   const status = makeText(scene, '').setFontSize(13).setAlign('right').setName('Playback status');
   const progress = makeProgressBar(scene);
   const canTap = (pointer: Phaser.Input.Pointer) => scroll.containsTap(pointer);
@@ -36,7 +37,8 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
   const volume = makeMusicVolume(scene, () => scroll);
   const content = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } })
     .add(title, { align: 'left' })
-    .add(credits, { align: 'left', padding: { bottom: 4 } })
+    .add(credits, { align: 'left' })
+    .add(license, { align: 'left', padding: { bottom: 4 } })
     .add(progress, { expand: true })
     .add(playbackRow, { expand: true, padding: { bottom: 8 } })
     .add(makeDialogSubheading(scene, 'Autoplay').setDepth(depth), { align: 'left' })
@@ -47,6 +49,8 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
     const { artist, album, track } = scene.currentTrack;
     title.setText(track.title);
     credits.setText(`${artist.name} · ${album.title}`);
+    license.setText(licenseCreditLines(album.license)[0] ?? '');
+    content.setChildVisible(license, Boolean(album.license));
   };
   let track = scene.currentTrack;
   showTrack();
@@ -57,6 +61,7 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
       responsive: scroll.responsiveLayout(364, (width) => {
         wrapDialogText(title, width);
         wrapDialogText(credits, width);
+        wrapDialogText(license, width);
         const statusWidth = width - transport.width - 8;
         const stack = statusWidth < 184;
         playbackRow.setOrientation(stack ? 'y' : 'x');
@@ -88,7 +93,7 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
 export function showMusicCredits(scene: MusicPlayerScene, { artist, album, track }: MusicPlaylistEntry, onClose: () => void) {
   const content = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
   const labels = [makeText(scene, track.title, true), makeText(scene, artist.name), makeText(scene, album.title)];
-  for (const credit of [album.credit, album.sourceUrl, artist.artistUrl]) {
+  for (const credit of [album.credit, album.sourceUrl, artist.artistUrl, ...licenseCreditLines(album.license)]) {
     const text = credit?.trim();
     if (!text) continue;
     const label = makeCreditText(scene, text, metadataTextStyle, (pointer) => scroll.containsTap(pointer)).setDepth(depth);

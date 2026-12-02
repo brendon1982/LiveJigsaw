@@ -1,3 +1,4 @@
+import { assetLicenses } from '../../licenses/licenseCatalog';
 import { staticImageSource } from '../staticImageSource';
 import artworkUrl from './artwork.png';
 import previewUrl from './preview.jpg';
@@ -7,6 +8,7 @@ export const christmasTreeFarmSource = staticImageSource({
   title: 'Christmas Tree Farm',
   tags: { theme: 'Christmas', type: 'Flat Illustration' },
   attribution: {
+    license: assetLicenses.unsplashPlus,
     name: 'Naila Conita',
     sourceUrl: 'https://unsplash.com/illustrations/people-at-christmas-tree-farm-entrance-z8gVPlloPy0',
     artistUrl: 'https://unsplash.com/@nailaconita',

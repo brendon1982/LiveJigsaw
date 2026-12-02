@@ -1540,7 +1540,9 @@ scenario('landing card artwork credits open separately from touch navigation', a
   assert.equal(details.bannerBounds.width, details.dialogBounds.width);
   assert.ok(details.texts.includes('Artwork credits'));
   assert.ok(details.texts.includes('Wildan Kurniawan'));
-  const links = details.texts.filter((line) => line.startsWith('https://unsplash.com/'));
+  const licenseUrl = 'https://unsplash.com/plus/license';
+  assert.deepEqual(details.texts.slice(-2), ['License: Unsplash+', licenseUrl]);
+  const links = details.texts.slice(0, -2).filter((line) => line.startsWith('https://unsplash.com/'));
   assert.equal(links.length, 2);
   assert.ok(links.every((link) => !new URL(link).search));
   assert.equal(details.hasAllCredits, false);
@@ -1558,7 +1560,7 @@ scenario('landing card artwork credits open separately from touch navigation', a
     window.restoreCreditOpening();
     return window.creditOpenAttempts;
   }), 0, 'Cancelling or swiping from a credit should not open it');
-  for (const link of links) await assertCreditOpensNewTab(page, 'Landing', link, true);
+  for (const link of [...links, licenseUrl]) await assertCreditOpensNewTab(page, 'Landing', link, true);
 
   await clickControl(page, { sceneKey: 'Landing', text: 'Close', action: true }, true);
   await waitForDialogClosed(page, 'Landing');
@@ -2205,8 +2207,11 @@ scenario('Folk Art Christmas Tree shows Sara Oliveira’s full wrapped artwork c
   assert.ok(sourceLines, 'The wrapped lines should contain the complete source URL');
   assert.ok(sourceLines.length > 1, 'The long source URL should wrap across lines');
   assert.ok(credits.some((lines) => lines.join('') === 'https://unsplash.com/@shireillustrations/illustrations'));
+  const licenseUrl = 'https://unsplash.com/plus/license';
+  assert.deepEqual(credits.slice(-2).map((lines) => lines.join('')), ['License: Unsplash+', licenseUrl]);
   await assertCreditOpensNewTab(page, 'SelectPuzzle', sourceUrl);
   await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://unsplash.com/@shireillustrations/illustrations');
+  await assertCreditOpensNewTab(page, 'SelectPuzzle', licenseUrl);
   assert.deepEqual(errors, []);
 });
 
@@ -2227,9 +2232,11 @@ scenario('the Flowers, Static, and Artist filters open Cherry Blossoms with an a
   await page.touchscreen.tap(900, 430);
   await waitForText('Artwork credits');
   await waitForText('Umme Hani Ali');
+  await waitForText('License: Unsplash');
   const paintedCredits = await page.evaluate(() => window.paintedText.join(''));
   assert.ok(paintedCredits.includes('https://unsplash.com/illustrations/pink-cherry-blossoms-on-branch--a5OyxkF24g'));
   assert.ok(paintedCredits.includes('https://unsplash.com/@ummehaniali_22/illustrations'));
+  await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://help.unsplash.com/en/collections/1463188-unsplash-license', true);
   await page.keyboard.press('Escape');
 
   await page.touchscreen.tap(660, 220);
@@ -4055,6 +4062,7 @@ scenario('music player exposes transport and preferences without interrupting pl
   await waitForText('Scepter of the Celestial Guardian');
   await assertUnderlined(page, 'MusicPlayer', 'Track credits');
   await waitForText('AlkaKrab · Open World Ambient Music Pack');
+  await waitForText('License: Alkakrab Custom');
   await waitForText('Music volume: 35%');
   const opened = await panelState();
   assert.equal(await page.evaluate(() => {
@@ -4106,7 +4114,10 @@ scenario('music player exposes transport and preferences without interrupting pl
   });
   assert.equal(credits.count, 1);
   assert.equal(credits.ownerInput, false);
-  const links = ['https://alkakrab.itch.io/20-open-world-ambient-game-tracks', 'https://alkakrab.itch.io/'];
+  const licenseUrl = 'https://alkakrab.itch.io/20-open-world-ambient-game-tracks';
+  const links = [licenseUrl, 'https://alkakrab.itch.io/'];
+  assert.deepEqual(credits.text.filter((text) => text.startsWith('License:') || text === licenseUrl),
+    ['License: Alkakrab Custom', licenseUrl]);
   for (const line of ['Scepter of the Celestial Guardian', 'AlkaKrab', 'Open World Ambient Music Pack', ...links]) {
     assert.ok(credits.text.includes(line), `Missing music credit: ${line}`);
   }
@@ -6152,6 +6163,7 @@ scenario('touch artist name taps open credits but swipes and cancellation do not
   await waitForText('Me');
   const paintedCredits = await page.evaluate(() => window.paintedText.join(' '));
   assert.ok(paintedCredits.includes('Place holder art from the prototype. Left it in for fun.'));
+  assert.ok(!paintedCredits.includes('License:'), 'Artwork with no recorded license should keep its existing credit');
   assert.ok(!paintedCredits.includes('https://example.com'));
   await pressAction(page, 'Close', true);
   await waitForDialogClosed(page, 'SelectPuzzle');

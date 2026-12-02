@@ -1,3 +1,5 @@
+import type { AssetLicense } from '../licenses/licenseCatalog';
+
 export type MusicTrack = Readonly<{
   id: string;
   title: string;
@@ -9,6 +11,7 @@ export type MusicAlbum = Readonly<{
   title: string;
   sourceUrl?: string;
   credit?: string;
+  license?: AssetLicense;
   tracks: readonly MusicTrack[];
 }>;
 

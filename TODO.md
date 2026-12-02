@@ -7,8 +7,7 @@
 - [ ] Game description and backstory.
 - [ ] Artwork policy and future art plans.
 - [ ] Value proposition and pricing policy.
-- [ ] installers for Windows, Linux and Mac.
-- [ ] Settings Wizard
+- [ ] Installers for Windows, Linux and Mac.
 - [ ] Fix the brief mid-song stutter when returning to the game tab. Check whether Phaser's Web Audio recovery interrupts an already-running audio context, and verify the fix with a real tab switch while preserving recovery when needed.
 - [ ] License link.
 - [ ] Wave function collapse puzzle.

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } = require('electron');
 const { readFile, realpath } = require('node:fs/promises');
 const path = require('node:path');
 const { createSaveFile } = require('./saveFile.cjs');
@@ -76,7 +76,7 @@ async function serveAsset(request, root) {
   }
 }
 
-function connectSaveFile(window) {
+function connectGameBridge(window) {
   const saveFile = createSaveFile(app.getPath('userData'));
   const contents = window.webContents;
   const isGameFrame = (event) => event.sender === contents &&
@@ -92,6 +92,15 @@ function connectSaveFile(window) {
   });
   ipcMain.on('game:quit', (event, ...args) => {
     if (isGameFrame(event) && args.length === 0) app.quit();
+  });
+  ipcMain.handle('game:open-external', (event, ...args) => {
+    if (!isGameFrame(event) || args.length !== 1) throw new Error('Invalid external link request');
+    const [value] = args;
+    const url = typeof value === 'string' && URL.parse(value);
+    if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+      throw new Error('Invalid external URL');
+    }
+    return shell.openExternal(url.href);
   });
 
   let closing = false;
@@ -168,7 +177,7 @@ async function launchGame() {
   for (const event of ['will-navigate', 'will-frame-navigate', 'will-redirect']) {
     window.webContents.on(event, (navigation) => navigation.preventDefault());
   }
-  connectSaveFile(window);
+  connectGameBridge(window);
   await window.loadURL(gameUrl);
 }
 

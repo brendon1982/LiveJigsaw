@@ -282,6 +282,25 @@ async function clickControl(page, selector, touch = false) {
   else await page.mouse.click(x, y);
 }
 
+async function assertCreditOpensNewTab(page, sceneKey, url, touch = false) {
+  const gameUrl = page.url();
+  const context = page.context();
+  const serveCredit = (route) => route.fulfill({ body: 'External credit' });
+  await context.route(url, serveCredit);
+  try {
+    const [tab] = await Promise.all([
+      page.waitForEvent('popup', { timeout: 5000 }),
+      clickControl(page, { sceneKey, text: url }, touch),
+    ]);
+    await tab.waitForURL(url);
+    assert.equal(await tab.evaluate(() => window.opener), null);
+    await tab.close();
+    assert.equal(page.url(), gameUrl);
+  } finally {
+    await context.unroute(url, serveCredit);
+  }
+}
+
 const pressHeader = (page, name, touch = false) => clickControl(page, { name }, touch);
 const pressSetting = (page, text, touch = false) => clickControl(page, { sceneKey: 'Settings', text, action: text === 'Done' }, touch);
 async function openSettingsDialog(page, dialog, touch = false) {
@@ -1374,7 +1393,7 @@ scenario('landing card artwork credits open separately from touch navigation', a
   assert.ok(lastRow.every((channel, index) => Math.abs(channel - artworkColor[index]) <= 8),
     `Artwork should reach the last row without a pale stripe: ${lastRow} vs ${artworkColor}`);
 
-  const { moveFinger } = await touchController(page);
+  const { dispatch, moveFinger } = await touchController(page);
   await moveFinger(x, y, x, y - 50, 'touchEnd', 120);
   const state = await page.evaluate(() => {
     const { list } = window.puzzleLandingScene.children;
@@ -1425,6 +1444,21 @@ scenario('landing card artwork credits open separately from touch navigation', a
   assert.equal(links.length, 2);
   assert.ok(links.every((link) => !new URL(link).search));
   assert.equal(details.hasAllCredits, false);
+  const link = await uiControl(page, { sceneKey: 'Landing', text: links[0] });
+  await page.evaluate(() => {
+    window.creditOpenAttempts = 0;
+    const open = window.open;
+    window.open = () => { window.creditOpenAttempts++; return null; };
+    window.restoreCreditOpening = () => { window.open = open; };
+  });
+  await dispatch('touchStart', [link.x, link.y]);
+  await dispatch('touchCancel');
+  await moveFinger(link.x, link.y, link.x + 35, link.y);
+  assert.equal(await page.evaluate(() => {
+    window.restoreCreditOpening();
+    return window.creditOpenAttempts;
+  }), 0, 'Cancelling or swiping from a credit should not open it');
+  for (const link of links) await assertCreditOpensNewTab(page, 'Landing', link, true);
 
   await clickControl(page, { sceneKey: 'Landing', text: 'Close', action: true }, true);
   await waitForDialogClosed(page, 'Landing');
@@ -2067,6 +2101,8 @@ scenario('Folk Art Christmas Tree shows Sara Oliveira’s full wrapped artwork c
   assert.ok(sourceLines, 'The wrapped lines should contain the complete source URL');
   assert.ok(sourceLines.length > 1, 'The long source URL should wrap across lines');
   assert.ok(credits.some((lines) => lines.join('') === 'https://unsplash.com/@shireillustrations/illustrations'));
+  await assertCreditOpensNewTab(page, 'SelectPuzzle', sourceUrl);
+  await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://unsplash.com/@shireillustrations/illustrations');
   assert.deepEqual(errors, []);
 });
 
@@ -3966,10 +4002,11 @@ scenario('music player exposes transport and preferences without interrupting pl
   });
   assert.equal(credits.count, 1);
   assert.equal(credits.ownerInput, false);
-  for (const line of ['Scepter of the Celestial Guardian', 'AlkaKrab', 'Open World Ambient Music Pack',
-    'https://alkakrab.itch.io/20-open-world-ambient-game-tracks', 'https://alkakrab.itch.io/']) {
+  const links = ['https://alkakrab.itch.io/20-open-world-ambient-game-tracks', 'https://alkakrab.itch.io/'];
+  for (const line of ['Scepter of the Celestial Guardian', 'AlkaKrab', 'Open World Ambient Music Pack', ...links]) {
     assert.ok(credits.text.includes(line), `Missing music credit: ${line}`);
   }
+  for (const link of links) await assertCreditOpensNewTab(page, 'MusicPlayer', link);
   await waitForMusic('playing', firstMusicTrack);
   await clickControl(page, { sceneKey: 'MusicPlayer', text: 'Close', action: true });
   await uiControl(page, { sceneKey: 'MusicPlayer', name: 'Pause' });

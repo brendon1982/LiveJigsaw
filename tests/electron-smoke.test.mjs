@@ -87,6 +87,33 @@ async function holdSaveWrite(app, savePath) {
   }, savePath);
 }
 
+test('packaged Windows game hands external credit URLs to the OS', { timeout: 30_000 }, async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'jigsaws-4-my-wife-links-'));
+  let app;
+  try {
+    app = await _electron.launch({ executablePath, cwd, args: [`--user-data-dir=${join(cwd, 'profile')}`] });
+    const page = await app.firstWindow();
+    await page.waitForURL(gameUrl);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.desktopGame).sort()),
+      ['onClosing', 'openExternal', 'requestQuit']);
+    await app.evaluate(({ shell }) => {
+      globalThis.openedExternal = [];
+      shell.openExternal = async (url) => { globalThis.openedExternal.push(url); };
+    });
+    const creditUrl = 'https://unsplash.com/@the_iop/illustrations';
+    await page.evaluate((url) => window.desktopGame.openExternal(url), creditUrl);
+    for (const invalidUrl of ['file:///credits', 'app://bundle/', '/credits', null]) {
+      await assert.rejects(page.evaluate((url) => window.desktopGame.openExternal(url), invalidUrl), /Invalid external URL/);
+    }
+    assert.deepEqual(await app.evaluate(() => globalThis.openedExternal), [creditUrl]);
+    assert.equal(app.windows().length, 1);
+    assert.equal(page.url(), gameUrl);
+  } finally {
+    if (app) await app.close();
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test('packaged Windows game plays offline in a sandbox and resumes progress', { timeout: 120_000 }, async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'jigsaws-4-my-wife-desktop-'));
   const profile = join(cwd, 'profile');
@@ -220,7 +247,8 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     assert.deepEqual(await page.evaluate(() => [typeof require, typeof process, typeof Buffer]),
       ['undefined', 'undefined', 'undefined']);
     assert.deepEqual(await page.evaluate(() => Object.keys(window.desktopSave).sort()), ['read', 'write']);
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.desktopGame).sort()), ['onClosing', 'requestQuit']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.desktopGame).sort()),
+      ['onClosing', 'openExternal', 'requestQuit']);
     assert.equal(await page.evaluate(() => window.open('/index.html')), null);
     const navigation = await page.evaluate(() => {
       location.assign('/index.html');

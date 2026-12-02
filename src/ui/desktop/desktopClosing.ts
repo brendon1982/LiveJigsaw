@@ -3,6 +3,7 @@ import type { palette } from '../components/theme';
 declare global {
   interface Window {
     desktopGame?: {
+      openExternal(url: string): Promise<void>;
       requestQuit(): void;
       onClosing(callback: () => void): void;
     };

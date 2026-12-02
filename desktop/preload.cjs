@@ -15,6 +15,7 @@ if (process.isMainFrame && location.href === 'app://bundle/') {
   });
 
   contextBridge.exposeInMainWorld('desktopGame', {
+    openExternal: (url) => ipcRenderer.invoke('game:open-external', url),
     requestQuit: () => { ipcRenderer.send('game:quit'); },
     onClosing: (callback) => { showClosing = callback; },
   });

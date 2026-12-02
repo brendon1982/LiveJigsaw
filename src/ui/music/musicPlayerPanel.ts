@@ -4,6 +4,7 @@ import { gameSave } from '../../persistence';
 import type { MusicSettings } from '../../persistence/GameSave';
 import { addPressFeedback, makeButtonLabel, makeIconButton, makeOptionTile } from '../components/button';
 import { metadataTextStyle, styleWithTheme } from '../components/theme';
+import { makeCreditText } from '../dialogs/creditText';
 import { makeDialogSubheading } from '../dialogs/dialogSubheading';
 import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
@@ -88,7 +89,11 @@ export function showMusicCredits(scene: MusicPlayerScene, { artist, album, track
   const content = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
   const labels = [makeText(scene, track.title, true), makeText(scene, artist.name), makeText(scene, album.title)];
   for (const credit of [album.credit, album.sourceUrl, artist.artistUrl]) {
-    if (credit?.trim()) labels.push(makeText(scene, credit));
+    const text = credit?.trim();
+    if (!text) continue;
+    const label = makeCreditText(scene, text, metadataTextStyle, (pointer) => scroll.containsTap(pointer)).setDepth(depth);
+    styleWithTheme(label, (colors) => label.setColor(colors.mutedText));
+    labels.push(label);
   }
   for (const label of labels) content.add(label, { align: 'left' });
   const scroll = makeScrollableDialogBody(scene, content, depth);

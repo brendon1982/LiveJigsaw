@@ -3,6 +3,7 @@ import type { PuzzleAttribution, PuzzleSource } from '../../puzzles/PuzzleSource
 import { makeButtonLabel, type UIScene } from '../components/button';
 import { makePreview, makePreviewCornerCutout, maxPickerCardWidth, pickerCardCornerRadius, puzzleCardTags } from '../browse/PuzzlePickerCard';
 import { previewImagesFor } from '../browse/previewImages';
+import { makeCreditText } from './creditText';
 import { pickerControlDepth, showPickerDialog } from './puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from './scrollableDialogBody';
 import { metadataTextStyle, palette } from '../components/theme';
@@ -49,18 +50,22 @@ export function showArtworkDetails(
   const content = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
   const labels: Phaser.GameObjects.Text[] = [];
 
-  const addLine = (text: string, style: Phaser.Types.GameObjects.Text.TextStyle, top = 0) => {
-    const label = scene.add.text(0, 0, text, style).setDepth(pickerControlDepth);
-    labels.push(label);
+  const addLabel = (label: Phaser.GameObjects.Text, top = 0) => {
+    labels.push(label.setDepth(pickerControlDepth));
     content.add(label, { align: 'left', padding: { top } });
   };
+  const addLine = (text: string, style: Phaser.Types.GameObjects.Text.TextStyle, top = 0) =>
+    addLabel(scene.add.text(0, 0, text, style), top);
   addLine(title, { fontFamily: 'system-ui', fontSize: '22px', fontStyle: 'bold', color: palette.text });
   if (subtitle) addLine(subtitle, { ...metadataTextStyle, color: palette.mutedText });
   if (status) addLine(status, { ...metadataTextStyle, color: palette.text });
 
   if (credits.length) {
     addLine('Artwork credits', { ...metadataTextStyle, color: palette.mutedText }, 4);
-    for (const credit of credits) addLine(credit, { ...metadataTextStyle, fontSize: '17px', color: palette.text });
+    const creditStyle = { ...metadataTextStyle, fontSize: '17px', color: palette.text };
+    for (const credit of credits) {
+      addLabel(makeCreditText(scene, credit, creditStyle, (pointer) => scroll.containsTap(pointer)));
+    }
   }
 
   const scroll = makeScrollableDialogBody(scene, content, pickerControlDepth);

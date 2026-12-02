@@ -437,7 +437,7 @@ scenario('settings wizard customizes a returning player save and previews every 
   await choose('Game sounds: Off');
   await choose('Background music: On');
   await action('Next');
-  await choose('Where to assemble pieces: Tray only');
+  await choose('Working with pieces: From tray only');
   await action('Next');
   await choose('Color theme: Rose');
   assert.equal((await readSave(page)).settings.theme, 'Slate', 'Theme previews should not save drafts');
@@ -4766,9 +4766,33 @@ scenario('piece placement effects change during play and persist after reload', 
     ['Stars', 'Placement star burst', 24],
   ].entries()) {
     await openGameSettings(page, true);
+    if (index === 0) {
+      await page.setViewportSize({ width: 1320, height: 420 });
+      await page.waitForFunction(() => {
+        const scene = window.puzzlePickerScene.sys.game.scene.getScene('Settings');
+        const dialog = scene.children.list.find(({ type }) => type === 'rexDialog');
+        return dialog?.getElement('content').height < 300;
+      });
+    }
     await pressSetting(page, choice, true);
+    await page.waitForFunction((name) => {
+      const scene = window.puzzlePickerScene.sys.game.scene.getScene('Settings');
+      const dialog = scene.children.list.find(({ type }) => type === 'rexDialog');
+      const preview = dialog?.getAllChildren().find(({ name }) => name === 'Placement effect preview');
+      const effects = preview?.list[1].list.filter((object) => object.name === name && object.active);
+      if (!effects?.length || !preview.visible) return;
+      const clip = dialog.getElement('content').getBounds();
+      if (!clip.contains(preview.x, preview.y + preview.displayHeight / 2)) return;
+      window.settingsEffectPreview = { preview, effects };
+      return true;
+    }, name, { timeout: 4000 });
     await pressSetting(page, 'Done', true);
     await waitForDialogClosed(page, 'Settings');
+    await page.waitForFunction(() => {
+      const { preview, effects } = window.settingsEffectPreview;
+      return !preview.scene && effects.every((effect) => !effect.scene);
+    });
+    if (index === 0) await page.setViewportSize({ width: 1320, height: 780 });
     assert.equal((await readSave(page)).settings.piecePlacementEffect, choice);
     await placeNextPiece(index + 2, name, quantity);
   }

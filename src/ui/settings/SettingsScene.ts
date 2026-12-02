@@ -8,6 +8,7 @@ import { pickerControlDepth, showPickerDialog } from '../dialogs/puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from '../dialogs/scrollableDialogBody';
 import { activeTheme, metadataTextStyle, selectTheme, styleWithTheme, themes } from '../components/theme';
 import { openMusicPlayer } from '../music/MusicPlayerScene';
+import { makePlacementEffectPreview } from './placementEffectPreview';
 
 type SettingsCallbacks = {
   onClose?: () => void;
@@ -23,6 +24,7 @@ type SettingsControls = {
   choice: (label: string, width: number, select: () => void, selected: () => boolean) => ReturnType<typeof makeOptionTile>['button'];
   containsTap: (pointer: Phaser.Input.Pointer) => boolean;
   refreshSelections: () => void;
+  scrollToBottom: () => void;
 };
 
 export function openSettings(owner: UIScene, callbacks: SettingsCallbacks = {}) {
@@ -104,7 +106,8 @@ export class SettingsScene extends Phaser.Scene {
     };
     const wrappingChoices = () => this.rexUI.add.fixWidthSizer({ space: { item: 8, line: 8 } });
     const content = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
-    const sections = buildSections({ wrappingChoices, choice, containsTap, refreshSelections }).map(([heading, controls]) =>
+    const scrollToBottom = () => scroll.body.scrollToBottom();
+    const sections = buildSections({ wrappingChoices, choice, containsTap, refreshSelections, scrollToBottom }).map(([heading, controls]) =>
       [makeDialogSubheading(this, heading).setDepth(pickerControlDepth), controls] as const);
     for (const [index, [heading, controls]] of sections.entries()) {
       content.add(heading, { align: 'left' })
@@ -122,7 +125,7 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private showGameSettings({ onTrayPositionChange, onAllowLoosePiecesOnBoardChange }: SettingsCallbacks, close: () => void) {
-    this.showSettingsDialog('Game settings', close, ({ wrappingChoices, choice, containsTap, refreshSelections }) => {
+    this.showSettingsDialog('Game settings', close, ({ wrappingChoices, choice, containsTap, refreshSelections, scrollToBottom }) => {
       const filterChoice = (filter: keyof typeof puzzleFilters, width: number) =>
         choice(puzzleFilters[filter], width, () => selectPuzzleFilter(filter), () => activePuzzleFilter === filter);
       const clearFilter = makeButtonLabel(this, 'Clear filter', 122, 54, false, 10).setDepth(pickerControlDepth);
@@ -148,14 +151,21 @@ export class SettingsScene extends Phaser.Scene {
           onAllowLoosePiecesOnBoardChange?.(allow);
         }, () => gameSave.settings.allowLoosePiecesOnBoard === allow));
       }
+      const preview = makePlacementEffectPreview(this);
       const placementEffectChoices = wrappingChoices();
       for (const effect of piecePlacementEffects) {
-        placementEffectChoices.add(choice(effect, 145, () => gameSave.updateSettings({ piecePlacementEffect: effect }),
-          () => gameSave.settings.piecePlacementEffect === effect));
+        placementEffectChoices.add(choice(effect, 145, () => {
+          gameSave.updateSettings({ piecePlacementEffect: effect });
+          scrollToBottom();
+          preview.play(effect);
+        }, () => gameSave.settings.piecePlacementEffect === effect));
       }
+      const placementEffectControls = this.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } })
+        .add(placementEffectChoices, { expand: true })
+        .add(preview.view, { align: 'center' });
       return [
         ['Puzzle filter', filterChoices], ['Puzzle tray', trayChoices],
-        ['Allow loose pieces on board', loosePiecesChoices], ['Piece placement effect', placementEffectChoices],
+        ['Allow loose pieces on board', loosePiecesChoices], ['Piece placement effect', placementEffectControls],
       ];
     });
   }

@@ -46,8 +46,8 @@ export class MusicPlayerScene extends Phaser.Scene {
   private unavailable = false;
   private closePanel?: () => void;
 
-  constructor() {
-    super({ key: MusicPlayerScene.key, active: true, visible: false, loader: { maxRetries: 0 } });
+  constructor(active: boolean) {
+    super({ key: MusicPlayerScene.key, active, visible: false, loader: { maxRetries: 0 } });
   }
 
   create() {

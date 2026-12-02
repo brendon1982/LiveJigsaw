@@ -22,4 +22,7 @@ if (window.desktopGame) {
   const closingSpinner = startupSpinner.cloneNode(true) as SVGSVGElement;
   window.desktopGame.onClosing(() => showDesktopClosing(closingSpinner));
 }
-void initializeGameSave(showSaveWarning).then(() => import('./startGame'));
+void initializeGameSave(showSaveWarning).then(async () => {
+  const { startGame } = await import('./startGame');
+  startGame();
+});

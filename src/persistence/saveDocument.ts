@@ -13,6 +13,7 @@ import { isRecord, migrateSave, saveVersion } from './saveMigrations.ts';
 
 export const emptySave: SaveData = {
   settings: {
+    settingsWizardCompleted: false,
     frameRateLimit: defaultFrameRateLimit,
     pickerPreviewSize: defaultPickerPreviewSize,
     trayFractions: defaultTrayFractions,
@@ -66,6 +67,7 @@ function readSave(data: Record<string, unknown>): SaveData {
   const music = isRecord(settings.music) ? settings.music : {};
   return {
     settings: {
+      settingsWizardCompleted: settings.settingsWizardCompleted === true,
       theme: typeof settings.theme === 'string' ? settings.theme : undefined,
       frameRateLimit: frameRateLimits.find((limit) => limit === settings.frameRateLimit) ?? defaultFrameRateLimit,
       filter: typeof settings.filter === 'string' ? settings.filter : undefined,

@@ -114,7 +114,10 @@ export class PlacementEffects {
   private readonly active = new Map<Phaser.GameObjects.GameObject, Phaser.Tweens.Tween>();
   private readonly waveTimers = new Set<Phaser.Time.TimerEvent>();
 
-  constructor(private readonly scene: Phaser.Scene, private readonly boardLayer: Phaser.GameObjects.Layer) {}
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly display: Phaser.GameObjects.Layer | Phaser.GameObjects.Container,
+  ) {}
 
   play(effect: PiecePlacementEffect, pieces: readonly PuzzlePiece[], hasJoinedSeams: boolean) {
     const outlines = pieces.map(({ outline }) => outline.points);
@@ -313,7 +316,7 @@ export class PlacementEffects {
     animation: Phaser.Types.Tweens.TweenBuilderConfig & { targets: Phaser.GameObjects.GameObject }, onComplete?: () => void,
   ) {
     const object = animation.targets;
-    this.boardLayer.add(object);
+    this.display.add(object);
     const tween = this.scene.tweens.add({
       ...animation,
       onComplete: () => {

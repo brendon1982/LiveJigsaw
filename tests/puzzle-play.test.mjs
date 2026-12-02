@@ -228,7 +228,7 @@ scenario('browsing the catalog bounds thumbnail memory and evicted previews relo
 
 function uiControl(page, { sceneKey, name, text, action, filterCount, primary }, timeout = 4000) {
   return page.waitForFunction(({ sceneKey, name, text, action, filterCount, primary }) => {
-    const game = (window.puzzlePickerScene ?? window.puzzleLandingScene)?.sys.game;
+    const game = (window.puzzlePickerScene ?? window.puzzleLandingScene)?.sys.game ?? window.fixtureGame;
     if (!game) return;
     const play = game.scene.getScene('PlayPuzzle');
     const scene = sceneKey ? game.scene.getScene(sceneKey) : play.sys.isActive() ? play : window.puzzlePickerScene;
@@ -382,6 +382,106 @@ async function openPreview(t) {
   t.after(() => server.close());
   return `http://127.0.0.1:${server.httpServer.address().port}`;
 }
+
+scenario('settings wizard offers defaults on first launch and does not repeat after accepting them', async (t) => {
+  await buildCompactFixture();
+  const { page, origin, waitForText, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } });
+  await page.goto(`${origin}${compactPuzzlePath}?landing&wizard`);
+  await waitForText('Welcome');
+  await page.keyboard.press('Escape');
+  await clickControl(page, { sceneKey: 'SettingsWizard', text: 'Use defaults', action: true });
+  await uiControl(page, { sceneKey: 'Landing', name: 'browse-All' });
+  const { settings } = await readSave(page);
+  assert.equal(settings.settingsWizardCompleted, true);
+  assert.equal(settings.gameSounds.enabled, true);
+  assert.equal(settings.music.autoplay, false);
+  assert.equal(settings.allowLoosePiecesOnBoard, true);
+  assert.equal(settings.piecePlacementEffect, 'Classic');
+  await page.reload();
+  await uiControl(page, { sceneKey: 'Landing', name: 'browse-All' });
+  assert.equal(await page.evaluate(() => window.paintedText.includes('Welcome')), false);
+  assert.deepEqual(errors, []);
+});
+
+scenario('settings wizard customizes a returning player save and previews every effect with touch', async (t) => {
+  await buildCompactFixture();
+  const { page, origin, waitForText, errors } = await openGamePage(t, {
+    viewport: { width: 640, height: 800 }, hasTouch: true, isMobile: true,
+  });
+  const setup = { size: compactSize, seed: 233, connectorStyle: 'classic', animationSpeed: 'Normal',
+    challengeMode: 'none', pieceRotation: false };
+  const prior = {
+    version: 16,
+    settings: { theme: 'Slate', filter: 'sepia', gameSounds: { enabled: true, volume: 0.6 },
+      music: { autoplay: false, volume: 0.25 } },
+    progress: { Windmill: { setup, placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [] } },
+    history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
+  };
+  await page.addInitScript((save) => {
+    if (!localStorage.getItem('live-jigsaw.save')) localStorage.setItem('live-jigsaw.save', JSON.stringify(save));
+  }, prior);
+  await page.goto(`${origin}${compactPuzzlePath}?landing&wizard`);
+  const sceneKey = 'SettingsWizard';
+  const action = (text) => clickControl(page, { sceneKey, text, action: true }, true);
+  const choose = (name) => clickControl(page, { sceneKey, name }, true);
+  await uiControl(page, { sceneKey, text: 'Keep settings', action: true });
+  assert.deepEqual(await readSave(page), {
+    ...prior, version: saveVersion, settings: { ...prior.settings, settingsWizardCompleted: false },
+  });
+  await action('Customize');
+  await choose('Game sounds: Off');
+  await page.reload();
+  await waitForText('Welcome');
+  assert.equal((await readSave(page)).settings.gameSounds.enabled, true);
+  await action('Customize');
+  await choose('Game sounds: Off');
+  await choose('Background music: On');
+  await action('Next');
+  await choose('Where to assemble pieces: Tray only');
+  await action('Next');
+  await choose('Color theme: Rose');
+  assert.equal((await readSave(page)).settings.theme, 'Slate', 'Theme previews should not save drafts');
+
+  const waitForPreview = (name) => page.waitForFunction((name) => {
+    const scene = window.fixtureGame.scene.getScene('SettingsWizard');
+    const dialog = scene.children.list.find(({ type }) => type === 'rexDialog');
+    const preview = dialog?.getAllChildren().find(({ name }) => name === 'Placement effect preview');
+    if (!preview?.list[1].getByName(name)?.active) return;
+    window.lastEffectPreview = preview;
+    return true;
+  }, name, { timeout: 2000 });
+  for (const [effect, objectName] of [['Spark Burst', 'Placement spark burst'], ['Neon Ripple', 'Placement neon ripple'],
+    ['Stars', 'Placement star burst'], ['Classic', 'Placement settle highlight']]) {
+    await choose(`Piece placement effect: ${effect}`);
+    await waitForPreview(objectName);
+  }
+  await action('Back');
+  await page.waitForFunction(() => !window.lastEffectPreview.scene &&
+    !window.fixtureGame.textures.getTextureKeys().some((key) => key.startsWith('placement-effect-')));
+  await page.setViewportSize({ width: 800, height: 640 });
+  await page.waitForFunction(() => {
+    const { width, height } = window.fixtureGame.scale.gameSize;
+    return width === 800 && height === 640;
+  });
+  await action('Next');
+  await choose('Piece placement effect: Stars');
+  await action('Finish');
+  await uiControl(page, { sceneKey: 'Landing', name: 'browse-All' });
+  const { settings, progress, history } = await readSave(page);
+  assert.equal(settings.settingsWizardCompleted, true);
+  assert.equal(settings.theme, 'Rose');
+  assert.equal(settings.filter, 'sepia');
+  assert.equal(settings.allowLoosePiecesOnBoard, false);
+  assert.equal(settings.piecePlacementEffect, 'Stars');
+  assert.deepEqual(settings.gameSounds, { enabled: false, volume: 0.6 });
+  assert.deepEqual(settings.music, { autoplay: true, volume: 0.25 });
+  assert.deepEqual(progress, prior.progress);
+  assert.deepEqual(history, prior.history);
+  assert.equal(await page.evaluate(() => window.fixtureGame.scene.isActive('MusicPlayer')), true);
+  await page.reload();
+  await uiControl(page, { sceneKey: 'Landing', name: 'browse-All' });
+  assert.deepEqual(errors, []);
+});
 
 function openDevServer(t) {
   // Isolate Vite's NODE_ENV from the production fixture builds in parallel scenarios.
@@ -1850,6 +1950,9 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
   });
 
   const status = page.getByRole('status');
+  await page.addInitScript((version) => {
+    localStorage.setItem('live-jigsaw.save', JSON.stringify({ version, settings: { settingsWizardCompleted: true } }));
+  }, saveVersion);
   try {
     await page.goto(origin, { waitUntil: 'commit' });
     await status.waitFor({ state: 'visible' });
@@ -1920,12 +2023,13 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
 });
 
 scenario('the desktop saving overlay reuses the startup logo pulse', async (t) => {
-  const { page, origin, errors } = await openGamePage(t, { reducedMotion: 'reduce' });
+  const { page, origin, errors, waitForText } = await openGamePage(t, { reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     window.desktopGame = { onClosing(callback) { window.triggerDesktopClosing = callback; } };
   });
   await page.goto(origin);
   await page.locator('#startup-loading').waitFor({ state: 'detached' });
+  await waitForText('Welcome');
   await page.evaluate(() => window.triggerDesktopClosing());
   const status = page.locator('#desktop-closing').getByRole('status');
   await status.filter({ hasText: 'Saving progress…' }).waitFor();

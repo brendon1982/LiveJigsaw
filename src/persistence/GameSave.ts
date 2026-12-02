@@ -31,6 +31,7 @@ export type TrayFractions = Readonly<{ vertical: number; horizontal: number }>;
 export const defaultTrayFractions: TrayFractions = { vertical: 0, horizontal: 0 };
 
 export type SavedSettings = Readonly<{
+  settingsWizardCompleted: boolean;
   theme?: string;
   frameRateLimit: FrameRateLimit;
   filter?: string;

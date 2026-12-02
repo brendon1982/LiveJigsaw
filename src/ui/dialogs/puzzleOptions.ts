@@ -202,9 +202,10 @@ export function showPickerDialog(
   content: Phaser.GameObjects.GameObject & { height: number },
   actions: ReturnType<typeof makeButtonLabel>[],
   onClose: ((action?: number) => void) | undefined,
-  { responsive, handleAction }: {
+  { responsive, handleAction, closeOnEscape = true }: {
     responsive: { maxWidth: number; reflow: (width: number) => void; fitContent: (height: number) => void };
     handleAction?: (index: number) => boolean;
+    closeOnEscape?: boolean;
   },
 ) {
   const cover = scene.add.rectangle(0, 0, 1, 1, palette.modalBackdrop, 0.72)
@@ -276,7 +277,7 @@ export function showPickerDialog(
   });
 
   scene.scale.on('resize', fit);
-  scene.input.keyboard?.on('keydown-ESC', cancel);
+  if (closeOnEscape) scene.input.keyboard?.on('keydown-ESC', cancel);
   dialog.on('contentresize', fit);
   dialog.once('destroy', () => {
     cover.destroy();

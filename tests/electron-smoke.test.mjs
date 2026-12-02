@@ -125,7 +125,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
   const [first, second] = createPuzzle(size, 'classic', seed).trayPieces;
   const readSave = async () => JSON.parse(await readFile(savePath, 'utf8'));
   const legacySave = JSON.stringify({
-    version: saveVersion, settings: { theme: 'Rose', filter: 'sepia' }, history: {},
+    version: saveVersion, settings: { theme: 'Rose', filter: 'sepia', settingsWizardCompleted: true }, history: {},
     progress: { [artworkKey]: {
       setup: { size, seed, connectorStyle: 'classic', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
       placedPieceIds: [first.id], trayOrientations: {}, parkedGroups: [],
@@ -202,7 +202,7 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
 
   try {
     await mkdir(join(profile, 'Saves'), { recursive: true });
-    await writeFile(savePath, JSON.stringify({ version: saveVersion, settings: { music: { autoplay: true } },
+    await writeFile(savePath, JSON.stringify({ version: saveVersion, settings: { settingsWizardCompleted: true, music: { autoplay: true } },
       progress: {}, history: {} }));
     const albumAudio = Promise.withResolvers();
     let page = await launch(albumAudio.resolve);

@@ -25,7 +25,7 @@ test('version 8 keeps loose pieces disabled without changing a saved layout, pro
   assert.deepEqual(migrateSave(original), {
     ...original,
     version: saveVersion,
-    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
+    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
     progress: { Windmill: { ...progress, parkedGroups: [] } },
   });
 });
@@ -46,7 +46,7 @@ test('version 9 keeps either loose-piece preference, parked groups and completio
   for (const [missedDropMode, allowLoosePiecesOnBoard] of [['return-to-tray', false], ['park-on-board', true]]) {
     assert.deepEqual(migrateSave({ ...original, settings: { theme: 'Slate', missedDropMode } }), {
       ...original, version: saveVersion,
-      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
+      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
     });
   }
 });
@@ -64,7 +64,7 @@ test('version 10 defaults the picker layout without changing settings, progress 
   };
   assert.deepEqual(migrateSave(original), {
     ...original, version: saveVersion,
-    settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
+    settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
   });
 });
 
@@ -82,7 +82,7 @@ test('version 11 renames either picker layout without changing settings, progres
     };
     assert.deepEqual(migrateSave(original), {
       ...original, version: saveVersion,
-      settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
+      settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
     });
   }
 });
@@ -99,7 +99,7 @@ test('version 12 defaults to Classic and preserves the rest of the save', () => 
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
   assert.deepEqual(migrateSave(original), {
-    ...original, version: saveVersion, settings: { ...original.settings, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit },
+    ...original, version: saveVersion, settings: { ...original.settings, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
   });
 });
 
@@ -120,14 +120,28 @@ test('version 14 adds music defaults without changing existing settings, progres
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
 
-  const { version, ...expected } = { ...original, version: saveVersion, settings: { ...original.settings, music, frameRateLimit } };
+  const { version, ...expected } = {
+    ...original, version: saveVersion, settings: { ...original.settings, music, frameRateLimit, settingsWizardCompleted: false },
+  };
   assert.deepEqual(decodeSave(original, { requireSections: true }), { data: expected, migrated: { version, ...expected } });
   assert.equal(original.version, 14);
   assert.equal(Object.hasOwn(original.settings, 'music'), false);
 
   const version15 = { ...original, version: 15, settings: { ...original.settings, music: { autoplay: true, volume: 0.7 } } };
-  const migrated = { ...expected, settings: { ...version15.settings, frameRateLimit } };
-  assert.deepEqual(decodeSave(version15, { requireSections: true }), { data: migrated, migrated: { version: 16, ...migrated } });
+  const version16 = { ...version15, version: 16, settings: { ...version15.settings, frameRateLimit } };
+  const migrated = { ...expected, settings: { ...version16.settings, settingsWizardCompleted: false } };
+  for (const prior of [version15, version16]) {
+    assert.deepEqual(decodeSave(prior, { requireSections: true }), { data: migrated, migrated: { version, ...migrated } });
+  }
+});
+
+test('only an explicit completed flag suppresses the settings wizard', () => {
+  assert.equal(emptySave.settings.settingsWizardCompleted, false);
+  for (const value of [undefined, false, 'true', 1, true]) {
+    const settings = { ...emptySave.settings, settingsWizardCompleted: value };
+    const { data } = decodeSave(parseSaveJson(encodeSave({ ...emptySave, settings })));
+    assert.equal(data.settings.settingsWizardCompleted, value === true);
+  }
 });
 
 test('missing or invalid current music preferences default independently of other saved settings', () => {

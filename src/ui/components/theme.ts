@@ -160,7 +160,7 @@ export const themes = {
   },
 } satisfies Record<string, Palette>;
 
-type Theme = keyof typeof themes;
+export type Theme = keyof typeof themes;
 const listeners = new Set<(colors: Palette) => void>();
 
 function readTheme(): Theme {
@@ -174,10 +174,15 @@ export let palette = themes[activeTheme];
 
 export function selectTheme(theme: Theme) {
   if (theme === activeTheme) return;
+  applyTheme(theme);
+  gameSave.updateSettings({ theme });
+}
+
+export function applyTheme(theme: Theme) {
+  if (theme === activeTheme) return;
   activeTheme = theme;
   palette = themes[theme];
   for (const listener of listeners) listener(palette);
-  gameSave.updateSettings({ theme });
 }
 
 export function onThemeChange(listener: (colors: Palette) => void) {

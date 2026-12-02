@@ -57,7 +57,8 @@
         this.scene.start(SelectPuzzleScene.key);
       };
 
-      await import('../../src/startGame');
+      const { startGame } = await import('../../src/startGame');
+      startGame({ showSettingsWizard: false });
     </script>
   </body>
 </html>

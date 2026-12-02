@@ -98,6 +98,10 @@ const migrations: readonly Migration[] = [
     ...document,
     settings: { ...(isRecord(document.settings) ? document.settings : {}), frameRateLimit: 0 },
   }),
+  (document) => ({
+    ...document,
+    settings: { ...(isRecord(document.settings) ? document.settings : {}), settingsWizardCompleted: false },
+  }),
 ];
 
 function withRotationOff(value: unknown): unknown {

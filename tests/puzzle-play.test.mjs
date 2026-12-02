@@ -4738,6 +4738,31 @@ scenario('piece rotation distinguishes clicks and taps from drag, scroll, and ca
   assert.deepEqual(errors, []);
 });
 
+scenario('assembling the entire puzzle away from its targets records completion', async (t) => {
+  const { page, waitForText, errors, playSelection } = await openCompactPuzzle(t, {
+    viewport: { width: 1320, height: 780 },
+  });
+  await page.mouse.click(340, 180);
+  await playSelection({ connectorStyle: 'None' });
+  await waitForText('0 of 8 placed');
+
+  const puzzle = createPuzzle(compactSize, 'none', 233);
+  for (const { id, target } of puzzle.pieces) {
+    const layout = await playLayout(page);
+    const piece = layout.tray.find((entry) => entry.id === id);
+    const destination = layout.boardPoint(target.x, target.y + compactSize.snapTolerance + 12);
+    await page.mouse.click(piece.x, piece.y, { button: 'right' });
+    await page.mouse.click(destination.x, destination.y, { button: 'right' });
+  }
+
+  await waitForText('8 of 8 placed');
+  const { progress, history } = await readSave(page);
+  assert.equal(progress.Windmill, undefined);
+  assert.equal(history.Windmill.length, 1);
+  assert.deepEqual((await playLayout(page)).parked, []);
+  assert.deepEqual(errors, []);
+});
+
 scenario('parking joins right-click drops, restores cancelled touch drags and returns a rotated group to the tray', async (t) => {
   const { page, waitForText, errors, clickDialog, playSelection, setAllowLoosePiecesOnBoard } = await openCompactPuzzle(t, {
     viewport: { width: 1320, height: 780 }, hasTouch: true, isMobile: true,

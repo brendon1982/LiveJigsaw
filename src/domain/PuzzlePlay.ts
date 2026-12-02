@@ -79,8 +79,20 @@ export class PuzzlePlay {
     const parkOnMiss = allowLoosePiecesOnBoard && (!restrictedParking || !!lifted || !this.parkedGroups.length);
     const settled = this.workspace.settleDrop(group, { lifted, parkOnMiss });
     if (!settled) return boardDrop(lifted ? 'unchanged' : 'returned', guideResult);
+    if (settled === 'joined') {
+      const joined = this.groupOf(grabbedPieceId)!;
+      if (this.placeAssembledPuzzle(joined)) return boardDrop('placed', guideResult, joined.memberIds);
+    }
     if (!lifted) this.homes.takeFromTray(grabbedPieceId);
     return boardDrop(settled, guideResult);
+  }
+
+  private placeAssembledPuzzle(group: ParkedGroup): boolean {
+    if (group.memberIds.length !== this.puzzle.pieces.length) return false;
+    const membersAtTargets = group.memberIds.map((id) => ({ id, position: this.puzzle.pieceById(id)!.target }));
+    if (this.homes.placeGroup(membersAtTargets, 0) !== 'placed') return false;
+    this.workspace.remove(group);
+    return true;
   }
 
   moveTrayToBoard(area: Bounds, allowLoosePiecesOnBoard: boolean, random = Math.random): boolean {

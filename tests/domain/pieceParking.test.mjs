@@ -39,7 +39,7 @@ test('loose pieces park on either side of the guide by default, unless disallowe
 });
 
 test('singles join with either setting, then two groups join through a member other than the grabbed member', () => {
-  const { play, pieceAt } = givenPuzzle({ columns: 4, rows: 1 });
+  const { play, pieceAt } = givenPuzzle({ columns: 5, rows: 1 });
   const [a, b, c, d] = [0, 1, 2, 3].map((column) => pieceAt(column, 0));
   play.dropOnBoard(a.id, offGuide);
   assert.equal(play.dropOnBoard(b.id, offset(offGuide, 132), false).kind, 'joined');
@@ -56,6 +56,42 @@ test('singles join with either setting, then two groups join through a member ot
   assert.deepEqual(play.positionOf(a.id), offGuide);
   assert.deepEqual(play.positionOf(d.id), offset(offGuide, 384));
   assert.equal(play.parkedGroups.length, 1);
+});
+
+test('joining two groups off the guide places the entire puzzle', () => {
+  const { play, pieceAt, expectProgress } = givenPuzzle({ columns: 4, rows: 1 });
+  const [a, b, c, d] = [0, 1, 2, 3].map((column) => pieceAt(column, 0));
+  assert.equal(play.dropOnBoard(a.id, offGuide).kind, 'parked');
+  assert.equal(play.dropOnBoard(b.id, offset(offGuide, 128)).kind, 'joined');
+  assert.equal(play.dropOnBoard(c.id, offset(offGuide, 500)).kind, 'parked');
+  assert.equal(play.dropOnBoard(d.id, offset(offGuide, 628)).kind, 'joined');
+  expectProgress({ placed: 0, total: 4 });
+
+  const ids = [a.id, b.id, c.id, d.id];
+  const result = play.dropOnBoard(d.id, offset(offGuide, 387), false);
+  assert.equal(result.kind, 'placed');
+  assert.deepEqual(result.lockedPieceIds, ids);
+  assert.deepEqual(play.snapshot(), { placedPieceIds: ids, parkedGroups: [], trayOrientations: {} });
+  assert.deepEqual(play.trayPieces, []);
+  expectProgress({ placed: 4, total: 4, complete: true });
+});
+
+test('a rotated group that joins the last tray piece is placed upright', () => {
+  const { play, pieceAt, expectProgress } = givenPuzzle({ columns: 2, rows: 1, pieceRotation: true, challengeMode: 'no-guide' });
+  const a = pieceAt(0, 0);
+  const b = pieceAt(1, 0);
+  turnTo(play, a, 1);
+  turnTo(play, b, 1);
+  assert.equal(play.dropOnBoard(a.id, offGuide).kind, 'parked');
+
+  const result = play.dropOnBoard(b.id, offset(offGuide, 0, 128));
+  assert.equal(result.kind, 'placed');
+  assert.deepEqual(result.lockedPieceIds, [a.id, b.id]);
+  assert.deepEqual(play.parkedGroups, []);
+  assert.deepEqual(play.trayPieces, []);
+  assert.equal(play.orientationOf(a.id), 0);
+  assert.equal(play.orientationOf(b.id), 0);
+  expectProgress({ placed: 2, total: 2, complete: true });
 });
 
 test('join picks the closest matching neighbor, with a stable tie break', () => {
@@ -119,7 +155,7 @@ test('rotating a parked group pivots around the clicked member, and returning it
 });
 
 test('detaching a rotated bridge moves it sideways and leaves the remaining components in place', () => {
-  const { play, pieceAt } = givenPuzzle({ columns: 5, rows: 1, pieceRotation: true });
+  const { play, pieceAt } = givenPuzzle({ columns: 6, rows: 1, pieceRotation: true });
   const pieces = [0, 1, 2, 3, 4].map((column) => pieceAt(column, 0));
   pieces.forEach((piece, i) => {
     turnTo(play, piece, 1);
@@ -175,24 +211,27 @@ test('upright guide placement takes priority over an eligible loose join', () =>
   expectProgress({ placed: 1, total: 4 });
 });
 
-test('locking a group is atomic and the final group completes a No Guide puzzle', () => {
-  const { play, puzzle, pieceAt, expectProgress } = givenPuzzle({ columns: 2, rows: 1, pieceRotation: true, challengeMode: 'no-guide' });
+test('locking a group is atomic and a group of the remaining pieces must still be placed', () => {
+  const { play, puzzle, pieceAt, expectProgress } = givenPuzzle({ columns: 3, rows: 1, pieceRotation: true, challengeMode: 'no-guide' });
   const a = pieceAt(0, 0);
   const b = pieceAt(1, 0);
+  const c = pieceAt(2, 0);
+  turnTo(play, c, 0);
+  assert.equal(play.dropOnBoard(c.id, c.target).kind, 'placed');
   turnTo(play, a, 1);
   turnTo(play, b, 1);
   play.dropOnBoard(a.id, offGuide);
-  play.dropOnBoard(b.id, offset(offGuide, 0, 128));
+  assert.equal(play.dropOnBoard(b.id, offset(offGuide, 0, 128)).kind, 'joined');
   assert.equal(puzzle.hidesGuide, true);
 
   assert.equal(play.dropOnBoard(b.id, b.target).guideResult, 'wrong-orientation');
   turnTo(play, b, 0);
   assert.equal(play.dropOnBoard(b.id, offset(b.target, 11), false).guideResult, 'missed');
-  expectProgress({ placed: 0, total: 2 });
+  expectProgress({ placed: 1, total: 3 });
   assert.deepEqual(play.dropOnBoard(b.id, offset(b.target, 10)).lockedPieceIds, [a.id, b.id]);
   assert.deepEqual(play.parkedGroups, []);
   assert.deepEqual(play.trayPieces, []);
-  expectProgress({ placed: 2, total: 2, complete: true });
+  expectProgress({ placed: 3, total: 3, complete: true });
 });
 
 for (const [challengeMode, slots] of [['sequential', 1], ['sequential-window', 4]]) {

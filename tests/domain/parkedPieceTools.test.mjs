@@ -266,7 +266,7 @@ test('shuffle scores member footprints rather than the joined envelope in a crow
 });
 
 test('shuffle keeps member centers reachable when frames cannot fit and keeps the anchor reachable in a smaller area', () => {
-  const { play, pieceAt } = givenPuzzle({ columns: 2, rows: 1, connectorStyle: 'none', pieceRotation: true });
+  const { play, pieceAt } = givenPuzzle({ columns: 3, rows: 1, connectorStyle: 'none', pieceRotation: true });
   const [anchor, member] = [pieceAt(0, 0), pieceAt(1, 0)];
   turnTo(play, anchor, 1);
   turnTo(play, member, 1);

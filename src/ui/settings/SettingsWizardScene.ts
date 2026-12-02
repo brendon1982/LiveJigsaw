@@ -5,7 +5,7 @@ import {
   piecePlacementEffects, type PiecePlacementEffect,
 } from '../../persistence/GameSave';
 import { LandingScene } from '../browse/LandingScene';
-import { makeButton, makeButtonLabel, makeOptionTile, type UIScene } from '../components/button';
+import { makeButtonLabel, makeOptionTile, type UIScene } from '../components/button';
 import { activeTheme, applyTheme, metadataTextStyle, styleWithTheme, themes, type Theme } from '../components/theme';
 import { makeDialogSubheading } from '../dialogs/dialogSubheading';
 import { pickerControlDepth as depth, showPickerDialog } from '../dialogs/puzzleOptions';
@@ -67,7 +67,7 @@ export class SettingsWizardScene extends Phaser.Scene {
     const play = () => this.showStep('Play settings', 3, [['Back', sound], ['Next', appearance]], (step) => {
       step.choices('Where to assemble pieces', [[false, 'Tray only'], [true, 'Allow loose pieces']], draft.loosePieces,
         (allow) => { draft.loosePieces = allow; }, 186);
-      step.text('Tray only returns pieces that miss their spot. Allow loose pieces to set them down and join them on the board.');
+      step.text('Pieces start in the tray. “Tray only” returns pieces that miss their spot to the tray. “Allow loose pieces” lets you work freely with pieces on the board before placing them in their spot.');
     });
     const appearance = () => this.showStep('Look and feel', 4, [['Back', play], ['Finish', () => finish(true)]], (step) => {
       const themeChoices = (Object.keys(themes) as Theme[]).map((theme) => [theme, theme] as const);
@@ -80,10 +80,6 @@ export class SettingsWizardScene extends Phaser.Scene {
       step.choices('Piece placement effect', piecePlacementEffects.map((effect) => [effect, effect] as const),
         draft.effect, selectEffect, 144);
       step.content.add(preview.view, { align: 'center' });
-      const replay = makeButton(this, 0, 0, 'Preview effect', (pointer) => {
-        if (step.containsTap(pointer)) preview.play(draft.effect);
-      }, 144, 10).setDepth(depth, true);
-      step.content.add(replay, { align: 'center' });
     });
     welcome();
   }

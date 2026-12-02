@@ -282,7 +282,7 @@ async function clickControl(page, selector, touch = false) {
   else await page.mouse.click(x, y);
 }
 
-async function assertCreditOpensNewTab(page, sceneKey, url, touch = false) {
+async function assertCreditOpensNewTab(page, sceneKey, url, { text = url, touch = false } = {}) {
   const gameUrl = page.url();
   const context = page.context();
   const serveCredit = (route) => route.fulfill({ body: 'External credit' });
@@ -290,7 +290,7 @@ async function assertCreditOpensNewTab(page, sceneKey, url, touch = false) {
   try {
     const [tab] = await Promise.all([
       page.waitForEvent('popup', { timeout: 5000 }),
-      clickControl(page, { sceneKey, text: url }, touch),
+      clickControl(page, { sceneKey, text }, touch),
     ]);
     await tab.waitForURL(url);
     assert.equal(await tab.evaluate(() => window.opener), null);
@@ -1524,12 +1524,16 @@ scenario('landing card artwork credits open separately from touch navigation', a
     const header = dialog.getElement('title');
     const body = dialog.getElement('content');
     const artwork = header?.getElement('artwork');
+    const labels = body.getAllChildren().filter(({ type }) => type === 'Text');
+    const headingStyles = labels.filter(({ text }) => text === 'Artwork credits' || text === 'License')
+      .map(({ style }) => [style.fontFamily, style.fontSize, style.fontStyle, style.color]);
     return {
       heading: scene.children.getByName('browse-heading').text,
       bannerType: artwork?.type,
       bannerBounds: artwork?.getBounds(),
       dialogBounds: dialog.getBounds(),
-      texts: body.getAllChildren().filter(({ type }) => type === 'Text').map(({ text }) => text),
+      texts: labels.map(({ text }) => text),
+      headingStyles,
       hasAllCredits: Boolean(scene.children.getByName('Artwork credits for All')),
     };
   });
@@ -1538,15 +1542,14 @@ scenario('landing card artwork credits open separately from touch navigation', a
   assert.equal(details.bannerBounds.x, details.dialogBounds.x);
   assert.equal(details.bannerBounds.y, details.dialogBounds.y);
   assert.equal(details.bannerBounds.width, details.dialogBounds.width);
-  assert.ok(details.texts.includes('Artwork credits'));
-  assert.ok(details.texts.includes('Wildan Kurniawan'));
+  const artist = 'Wildan Kurniawan';
+  const artistUrl = 'https://unsplash.com/@dankudraw/illustrations';
+  const sourceUrl = 'https://unsplash.com/illustrations/a-multicolored-abstract-background-with-circles-fKdoeUJBh_o';
   const licenseUrl = 'https://unsplash.com/plus/license';
-  assert.deepEqual(details.texts.slice(-2), ['License: Unsplash+', licenseUrl]);
-  const links = details.texts.slice(0, -2).filter((line) => line.startsWith('https://unsplash.com/'));
-  assert.equal(links.length, 2);
-  assert.ok(links.every((link) => !new URL(link).search));
+  assert.deepEqual(details.texts.slice(1), ['Artwork credits', artist, 'Source', 'License', 'Unsplash+']);
+  assert.deepEqual(details.headingStyles[0], details.headingStyles[1]);
   assert.equal(details.hasAllCredits, false);
-  const link = await uiControl(page, { sceneKey: 'Landing', text: links[0] });
+  const link = await uiControl(page, { sceneKey: 'Landing', text: artist });
   await page.evaluate(() => {
     window.creditOpenAttempts = 0;
     const open = window.open;
@@ -1560,7 +1563,9 @@ scenario('landing card artwork credits open separately from touch navigation', a
     window.restoreCreditOpening();
     return window.creditOpenAttempts;
   }), 0, 'Cancelling or swiping from a credit should not open it');
-  for (const link of [...links, licenseUrl]) await assertCreditOpensNewTab(page, 'Landing', link, true);
+  await assertCreditOpensNewTab(page, 'Landing', artistUrl, { text: artist, touch: true });
+  await assertCreditOpensNewTab(page, 'Landing', sourceUrl, { text: 'Source', touch: true });
+  await assertCreditOpensNewTab(page, 'Landing', licenseUrl, { text: 'Unsplash+', touch: true });
 
   await clickControl(page, { sceneKey: 'Landing', text: 'Close', action: true }, true);
   await waitForDialogClosed(page, 'Landing');
@@ -2175,7 +2180,7 @@ scenario('barsrsind static illustrations capture artwork and link to their own c
   assert.deepEqual(errors, []);
 });
 
-scenario('Folk Art Christmas Tree shows Sara Oliveira’s full wrapped artwork credit', async (t) => {
+scenario('Folk Art Christmas Tree links to Sara Oliveira and the artwork source from short labels', async (t) => {
   const { page, waitForText, errors } = await openPuzzle(t, { viewport: { width: 1320, height: 780 } });
   await pressHeader(page, 'Filters');
   await clickControl(page, { text: 'Christmas' });
@@ -2202,16 +2207,12 @@ scenario('Folk Art Christmas Tree shows Sara Oliveira’s full wrapped artwork c
   const sourceUrl = 'https://unsplash.com/illustrations/folk-art-christmas-tree-illustration-2Q4GUNelC5w';
   const credits = await page.evaluate(() => window.puzzlePickerScene.children.list
     .find(({ type }) => type === 'rexDialog').getElement('content').getAllChildren()
-    .filter(({ type }) => type === 'Text').map((label) => label.getWrappedText()));
-  const sourceLines = credits.find((lines) => lines.join('') === sourceUrl);
-  assert.ok(sourceLines, 'The wrapped lines should contain the complete source URL');
-  assert.ok(sourceLines.length > 1, 'The long source URL should wrap across lines');
-  assert.ok(credits.some((lines) => lines.join('') === 'https://unsplash.com/@shireillustrations/illustrations'));
+    .filter(({ type }) => type === 'Text').map(({ text }) => text));
   const licenseUrl = 'https://unsplash.com/plus/license';
-  assert.deepEqual(credits.slice(-2).map((lines) => lines.join('')), ['License: Unsplash+', licenseUrl]);
-  await assertCreditOpensNewTab(page, 'SelectPuzzle', sourceUrl);
-  await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://unsplash.com/@shireillustrations/illustrations');
-  await assertCreditOpensNewTab(page, 'SelectPuzzle', licenseUrl);
+  assert.deepEqual(credits.slice(credits.indexOf('Artwork credits')), ['Artwork credits', 'Sara Oliveira', 'Source', 'License', 'Unsplash+']);
+  await assertCreditOpensNewTab(page, 'SelectPuzzle', sourceUrl, { text: 'Source' });
+  await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://unsplash.com/@shireillustrations/illustrations', { text: 'Sara Oliveira' });
+  await assertCreditOpensNewTab(page, 'SelectPuzzle', licenseUrl, { text: 'Unsplash+' });
   assert.deepEqual(errors, []);
 });
 
@@ -2232,11 +2233,9 @@ scenario('the Flowers, Static, and Artist filters open Cherry Blossoms with an a
   await page.touchscreen.tap(900, 430);
   await waitForText('Artwork credits');
   await waitForText('Umme Hani Ali');
-  await waitForText('License: Unsplash');
-  const paintedCredits = await page.evaluate(() => window.paintedText.join(''));
-  assert.ok(paintedCredits.includes('https://unsplash.com/illustrations/pink-cherry-blossoms-on-branch--a5OyxkF24g'));
-  assert.ok(paintedCredits.includes('https://unsplash.com/@ummehaniali_22/illustrations'));
-  await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://help.unsplash.com/en/collections/1463188-unsplash-license', true);
+  await waitForText('License');
+  await waitForText('Source');
+  await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://help.unsplash.com/en/collections/1463188-unsplash-license', { text: 'Unsplash', touch: true });
   await page.keyboard.press('Escape');
 
   await page.touchscreen.tap(660, 220);
@@ -2303,9 +2302,7 @@ for (const { title, key, cardX, width, height, columns, rows } of [
     if (key === 'GrayPanther') {
       await page.mouse.click(600, 430);
       await waitForText('Swipe 👋😍');
-      const credits = await page.evaluate(() => window.paintedText.join(''));
-      assert.ok(credits.includes('https://unsplash.com/@swipe9/illustrations'));
-      assert.ok(credits.includes('abstract-gray-background-gSR-qSYfJmc'));
+      await waitForText('Source');
       await page.keyboard.press('Escape');
     }
 
@@ -3543,6 +3540,29 @@ scenario('the full-HD medieval village shows shared loading and animates after r
   assert.deepEqual(errors, []);
 });
 
+scenario('Hex Coast labels its primary and additional license links', async (t) => {
+  const { page, waitForText, errors, playSelection } = await openPuzzle(t, { viewport: { width: 1320, height: 1024 } },
+    `${currentSizesPuzzlePath}&artworkLifecycle`);
+  const preview = await page.waitForFunction(() => {
+    const panel = window.puzzlePickerScene?.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const card = panel?.getElement('panel.cards').getChildren()
+      .find((card) => card.getChildren().some(({ text }) => text === 'Hex Coast'));
+    const artwork = card?.getChildren().find(({ type, visible }) => type === 'RenderTexture' && visible);
+    if (!artwork) return;
+    const { centerX: x, centerY: y } = artwork.getBounds();
+    return { x, y };
+  });
+  const { x, y } = await preview.jsonValue();
+  await page.mouse.click(x, y);
+  await playSelection();
+  await waitForPuzzleArtwork(page);
+  await pressHeader(page, 'Artwork details');
+  await waitForText('License');
+  await assertCreditOpensNewTab(page, 'PlayInfo', 'https://kenney.nl/support', { text: 'Kenney.nl CC0' });
+  await assertCreditOpensNewTab(page, 'PlayInfo', 'https://creativecommons.org/publicdomain/zero/1.0/', { text: 'Additional' });
+  assert.deepEqual(errors, []);
+});
+
 scenario('Hex Coast captures continuous roads and animated water', async (t) => {
   const { page, waitForText, errors, clickDialog } = await openPuzzle(t, {
     viewport: { width: 1320, height: 780 },
@@ -4062,8 +4082,11 @@ scenario('music player exposes transport and preferences without interrupting pl
   await waitForText('Scepter of the Celestial Guardian');
   await assertUnderlined(page, 'MusicPlayer', 'Track credits');
   await waitForText('AlkaKrab · Open World Ambient Music Pack');
-  await waitForText('License: Alkakrab Custom');
   await waitForText('Music volume: 35%');
+  const playerText = await page.evaluate(() => window.puzzleLandingScene.sys.game.scene.getScene('MusicPlayer')
+    .children.list.find(({ type }) => type === 'rexDialog').getAllChildren().map(({ text }) => text));
+  assert.ok(!playerText.some((text) => text?.includes('License') || text === 'Alkakrab Custom'),
+    'The license should only appear in Music credits');
   const opened = await panelState();
   assert.equal(await page.evaluate(() => {
     const owner = window.puzzleLandingScene;
@@ -4115,13 +4138,19 @@ scenario('music player exposes transport and preferences without interrupting pl
   assert.equal(credits.count, 1);
   assert.equal(credits.ownerInput, false);
   const licenseUrl = 'https://alkakrab.itch.io/20-open-world-ambient-game-tracks';
-  const links = [licenseUrl, 'https://alkakrab.itch.io/'];
-  assert.deepEqual(credits.text.filter((text) => text.startsWith('License:') || text === licenseUrl),
-    ['License: Alkakrab Custom', licenseUrl]);
-  for (const line of ['Scepter of the Celestial Guardian', 'AlkaKrab', 'Open World Ambient Music Pack', ...links]) {
+  const artistUrl = 'https://alkakrab.itch.io/';
+  const licenseIndex = credits.text.indexOf('License');
+  assert.notEqual(licenseIndex, -1);
+  assert.equal(credits.text[licenseIndex + 1], 'Alkakrab Custom');
+  for (const url of [artistUrl, licenseUrl]) {
+    assert.ok(!credits.text.includes(url), `Music credits should not display the raw URL: ${url}`);
+  }
+  for (const line of ['Scepter of the Celestial Guardian', 'AlkaKrab', 'Open World Ambient Music Pack', 'Source']) {
     assert.ok(credits.text.includes(line), `Missing music credit: ${line}`);
   }
-  for (const link of links) await assertCreditOpensNewTab(page, 'MusicPlayer', link);
+  await assertCreditOpensNewTab(page, 'MusicPlayer', licenseUrl, { text: 'Alkakrab Custom' });
+  await assertCreditOpensNewTab(page, 'MusicPlayer', artistUrl, { text: 'AlkaKrab' });
+  await assertCreditOpensNewTab(page, 'MusicPlayer', licenseUrl, { text: 'Source' });
   await waitForMusic('playing', firstMusicTrack);
   await clickControl(page, { sceneKey: 'MusicPlayer', text: 'Close', action: true });
   await uiControl(page, { sceneKey: 'MusicPlayer', name: 'Pause' });
@@ -6163,7 +6192,7 @@ scenario('touch artist name taps open credits but swipes and cancellation do not
   await waitForText('Me');
   const paintedCredits = await page.evaluate(() => window.paintedText.join(' '));
   assert.ok(paintedCredits.includes('Place holder art from the prototype. Left it in for fun.'));
-  assert.ok(!paintedCredits.includes('License:'), 'Artwork with no recorded license should keep its existing credit');
+  assert.ok(!paintedCredits.includes('License'), 'Artwork with no recorded license should keep its existing credit');
   assert.ok(!paintedCredits.includes('https://example.com'));
   await pressAction(page, 'Close', true);
   await waitForDialogClosed(page, 'SelectPuzzle');
@@ -6366,7 +6395,7 @@ scenario('the picker scrolls past two cards and clips previews', async (t) => {
     const { page, waitForText, errors } = await openPuzzle(t, { viewport: { width: 1320, height: 540 } }, path);
     await page.mouse.click(1166, 412);
     await waitForText('Artwork credits');
-    await waitForText('https://example.com/lighthouse');
+    await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://example.com/lighthouse', { text: 'Source' });
     const paintedText = await page.evaluate(() => window.paintedText);
     assert.ok(!paintedText.includes('Artist credit pending'));
     assert.ok(!paintedText.includes('Placeholder for the artwork credits.'));

@@ -1,18 +1,24 @@
 import Phaser from 'phaser';
+import type { AssetLicense } from '../../licenses/licenseCatalog';
 import type { PuzzleAttribution, PuzzleSource } from '../../puzzles/PuzzleSource';
 import { makeButtonLabel, type UIScene } from '../components/button';
 import { makePreview, makePreviewCornerCutout, maxPickerCardWidth, pickerCardCornerRadius, puzzleCardTags } from '../browse/PuzzlePickerCard';
 import { previewImagesFor } from '../browse/previewImages';
-import { licenseCreditLines, makeCreditText } from './creditText';
+import { licenseCreditLinks, makeCreditText, type CreditLine } from './creditText';
 import { pickerControlDepth, showPickerDialog } from './puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from './scrollableDialogBody';
 import { metadataTextStyle, palette } from '../components/theme';
 
-export function artworkCreditLines(attribution?: PuzzleAttribution) {
+export function artworkCreditLines(attribution?: PuzzleAttribution): CreditLine[] {
   if (!attribution) return [];
-  const { name, description, sourceUrl, artistUrl, license } = attribution;
-  const credits = [name, description, sourceUrl, artistUrl].map((value) => value?.trim() ?? '').filter(Boolean);
-  return [...credits, ...licenseCreditLines(license)];
+  const artist = attribution.name?.trim();
+  const description = attribution.description?.trim();
+  const sourceUrl = attribution.sourceUrl?.trim();
+  const credits: CreditLine[] = [];
+  if (artist) credits.push({ text: artist, url: attribution.artistUrl?.trim() });
+  if (description) credits.push(description);
+  if (sourceUrl) credits.push({ text: 'Source', url: sourceUrl });
+  return credits;
 }
 
 export function makeDetailsArtwork(scene: UIScene, source: PuzzleSource) {
@@ -39,13 +45,16 @@ export function showPuzzleDetails(
     title: source.title,
     subtitle: `${puzzleCardTags(source)} · ${source.motion}`,
     credits: artworkCreditLines(source.attribution),
+    license: source.attribution?.license,
     status,
   });
 }
 
 export function showArtworkDetails(
   scene: UIScene, artwork: Phaser.GameObjects.Image, onClose: () => void,
-  { title, subtitle, credits, status }: { title: string; subtitle?: string; credits: readonly string[]; status?: string },
+  { title, subtitle, credits, license, status }: {
+    title: string; subtitle?: string; credits: readonly CreditLine[]; license?: AssetLicense; status?: string;
+  },
 ) {
   const header = makeArtworkHeader(scene, artwork);
   const content = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
@@ -61,13 +70,16 @@ export function showArtworkDetails(
   if (subtitle) addLine(subtitle, { ...metadataTextStyle, color: palette.mutedText });
   if (status) addLine(status, { ...metadataTextStyle, color: palette.text });
 
-  if (credits.length) {
-    addLine('Artwork credits', { ...metadataTextStyle, color: palette.mutedText }, 4);
-    const creditStyle = { ...metadataTextStyle, fontSize: '17px', color: palette.text };
-    for (const credit of credits) {
-      addLabel(makeCreditText(scene, credit, creditStyle, (pointer) => scroll.containsTap(pointer)));
+  const addCreditSection = (heading: string, lines: readonly CreditLine[]) => {
+    if (!lines.length) return;
+    addLine(heading, { ...metadataTextStyle, color: palette.mutedText }, 4);
+    const plainTextStyle = { ...metadataTextStyle, fontSize: '17px', color: palette.text };
+    for (const credit of lines) {
+      addLabel(makeCreditText(scene, credit, (pointer) => scroll.containsTap(pointer), plainTextStyle));
     }
-  }
+  };
+  addCreditSection('Artwork credits', credits);
+  if (license) addCreditSection('License', licenseCreditLinks(license));
 
   const scroll = makeScrollableDialogBody(scene, content, pickerControlDepth);
   return showPickerDialog(scene, header, scroll.body,

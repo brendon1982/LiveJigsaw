@@ -65,9 +65,9 @@ export class SettingsWizardScene extends Phaser.Scene {
       step.text('Turn background music on to start it automatically when you open the game.');
     });
     const play = () => this.showStep('Play settings', 3, [['Back', sound], ['Next', appearance]], (step) => {
-      step.choices('Where to assemble pieces', [[false, 'Tray only'], [true, 'Allow loose pieces']], draft.loosePieces,
+      step.choices('Working with pieces', [[false, 'From tray only'], [true, 'Tray and on board']], draft.loosePieces,
         (allow) => { draft.loosePieces = allow; }, 186);
-      step.text('Pieces start in the tray. “Tray only” returns pieces that miss their spot to the tray. “Allow loose pieces” lets you work freely with pieces on the board before placing them in their spot.');
+      step.text('Pieces start in the tray. With “From tray only”, pieces that miss their spot go back to the tray. With “Tray and on board”, you can set pieces down and join them on the board before placing them in their final spots.');
     });
     const appearance = () => this.showStep('Look and feel', 4, [['Back', play], ['Finish', () => finish(true)]], (step) => {
       const themeChoices = (Object.keys(themes) as Theme[]).map((theme) => [theme, theme] as const);

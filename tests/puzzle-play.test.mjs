@@ -6614,7 +6614,9 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
       const preview = objects?.find(({ type }) => type === 'RenderTexture')?.getBounds();
       if (!preview) return;
       const action = objects.find(({ name }) => name === 'picker-rewards');
-      const icons = objects.filter(({ texture }) => texture?.key === 'puzzle-reward-pieces');
+      const rewardImages = objects.filter(({ texture }) => texture?.key === 'puzzle-reward-pieces');
+      const halos = rewardImages.filter(({ frame }) => frame.name === 'halo');
+      const icons = rewardImages.filter(({ frame }) => frame.name !== 'halo');
       const [wood] = icons;
       const atlas = document.createElement('canvas');
       const source = wood.texture.getSourceImage();
@@ -6623,9 +6625,11 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
       const context = atlas.getContext('2d');
       context.drawImage(source, 0, 0);
       window.pickerBadgeIcons = icons;
-      window.pickerBadgeGlow = objects.find(({ name }) => name === 'picker-reward-glow');
+      window.pickerBadgeHalos = halos;
       return {
         frames: icons.map(({ frame }) => frame.name),
+        alignedHalos: halos.length === icons.length && halos.every((halo, index) =>
+          halo.x === icons[index].x && halo.y === icons[index].y),
         comboColors: icons.slice(-2).map(({ frame }) =>
           [...context.getImageData(frame.cutX + 150, frame.cutY + 145, 1, 1).data]),
         fits: Math.abs(action.y - action.height / 2 - preview.top - 8) < 0.01 && preview.right - action.x === 8
@@ -6637,7 +6641,8 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
         hitHeight: action.height,
         compact: objects.some(({ name, visible }) => visible && name === 'picker-more'),
         badge: [Math.round(wood.x + wood.displayWidth * 0.15), Math.round(wood.y + wood.displayHeight * 0.07)],
-        glow: [Math.round(action.x - 4), Math.round(action.y)],
+        tabGlow: [Math.round(wood.x + wood.displayWidth * 15 / 104), Math.round(wood.y + wood.displayHeight * 65 / 124)],
+        emptyCorner: [Math.round(wood.x - wood.displayWidth * 0.32), Math.round(wood.y - wood.displayHeight * 0.32)],
         artwork: [preview.centerX, preview.bottom - 10],
       };
     }, undefined, { timeout: 4000 });
@@ -6652,16 +6657,20 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
     assert.equal(layout.hasCredits, false);
     assert.equal(layout.otherCardHasRewards, false);
     assert.ok(layout.fits && layout.hitHeight >= 44, JSON.stringify(layout));
+    assert.ok(layout.alignedHalos, 'Each badge should have its own centered halo');
     const visible = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.badge);
     await page.evaluate(() => { window.pickerBadgeIcons[0].setVisible(false); });
     const hidden = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.badge);
     await page.evaluate(() => { window.pickerBadgeIcons[0].setVisible(true); });
     assert.notDeepEqual(visible, hidden, 'The earned Wood badge should be painted on the canvas');
-    const glow = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.glow);
-    await page.evaluate(() => { window.pickerBadgeGlow.setVisible(false); });
-    const noGlow = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.glow);
-    await page.evaluate(() => { window.pickerBadgeGlow.setVisible(true); });
-    assert.notDeepEqual(glow, noGlow, 'The badge glow should be painted over the artwork');
+    const withHalos = await canvas.screenshot({ scale: 'css' });
+    await page.evaluate(() => { window.pickerBadgeHalos.forEach((halo) => halo.setVisible(false)); });
+    const withoutHalos = await canvas.screenshot({ scale: 'css' });
+    await page.evaluate(() => { window.pickerBadgeHalos.forEach((halo) => halo.setVisible(true)); });
+    assert.notDeepEqual(await pixelAt(page, withHalos, ...layout.tabGlow),
+      await pixelAt(page, withoutHalos, ...layout.tabGlow), 'The halo should extend just below the connector');
+    assert.deepEqual(await pixelAt(page, withHalos, ...layout.emptyCorner),
+      await pixelAt(page, withoutHalos, ...layout.emptyCorner), 'The halo should leave artwork outside the silhouette untouched');
     return layout;
   };
   const assertDetails = async (point) => {

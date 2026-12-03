@@ -152,4 +152,10 @@
     <use href="#piece" fill="url(#cobalt)"/>
     <use href="#edge" color="#84ace5"/>
   </g>
+  <!-- Shrink around the frame center to leave room for the halo strokes. -->
+  <g transform="translate(222.5 389) scale(.75)" fill="none" stroke="#fff" stroke-linejoin="round">
+    <use href="#piece" stroke-width="30" opacity=".12"/>
+    <use href="#piece" stroke-width="20" opacity=".32"/>
+    <use href="#piece" stroke-width="10" opacity=".80"/>
+  </g>
 </svg>

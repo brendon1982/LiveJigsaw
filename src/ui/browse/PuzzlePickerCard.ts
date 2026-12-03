@@ -5,7 +5,7 @@ import { hasPuzzleSizeChoice } from '../../puzzles/puzzleSizeChoices';
 import { addPressFeedback, type UIScene } from '../components/button';
 import { clipCardInput } from './puzzleCardPanel';
 import { headerControlGap, puzzleSpacing } from '../components/puzzleHeader';
-import { makePuzzleRewardPiece } from '../components/puzzleRewardPieces';
+import { makePuzzleRewardHalo, makePuzzleRewardPiece } from '../components/puzzleRewardPieces';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
 
 export const maxPickerCardWidth = 560;
@@ -22,7 +22,7 @@ const moreWidth = 44;
 const compactFooterWidth = 224;
 const creditsRowHeight = 36;
 const rewardPieceHeight = 24;
-const rewardPieceGap = 3;
+const rewardPieceGap = 6;
 
 export type PickerCardFooter = { hasCredits: boolean; rewards: readonly PuzzleRewardId[] };
 
@@ -139,27 +139,21 @@ export function makePuzzlePickerCard(
     return artwork;
   }
   function makeRewardOverlay() {
-    const glow = scene.add.graphics().setName('picker-reward-glow');
+    const halos = rewards.map(() => makePuzzleRewardHalo(scene, rewardPieceHeight));
     const pieces = rewards.map((id) => makePuzzleRewardPiece(scene, id, rewardPieceHeight));
+    const [firstHalo] = halos;
     const action = scene.add.zone(0, 0, footerActionHeight, footerActionHeight)
       .setOrigin(1, 0.5).setName('picker-rewards');
     bindTap(action, () => openDetails(copyPreview));
-    container.addLocal([glow, ...pieces, action]);
+    container.addLocal([...halos, ...pieces, action]);
+    styleWithTheme(firstHalo, (colors) => halos.forEach((halo) => halo.setTint(colors.primaryButton)));
 
     const inset = 8;
     const padding = 4.5;
     const pieceWidth = pieces[0].displayWidth;
+    const pieceScale = pieces[0].scaleX;
+    const haloScale = firstHalo.scaleX;
     const cellWidth = pieceWidth + rewardPieceGap;
-    let width = 0;
-    let height = 0;
-    const paint = (colors: typeof palette) => {
-      glow.clear();
-      for (const spread of [4, 2, 0]) {
-        glow.fillStyle(colors.primaryButton, spread ? 0.10 : 0.80)
-          .fillRoundedRect(-width - spread, -height / 2 - spread, width + 2 * spread, height + 2 * spread, 12 + spread);
-      }
-    };
-    styleWithTheme(glow, paint);
 
     function layout(cardWidth: number) {
       const available = Math.max(1, cardWidth - 2 * (inset + padding));
@@ -171,26 +165,24 @@ export function makePuzzlePickerCard(
       const rowHeight = rewardPieceHeight + rewardPieceGap;
       const stripHeight = (rows * rowHeight - rewardPieceGap) * scale;
       const right = cardWidth - inset;
-      width = stripWidth * scale + 2 * padding;
-      height = stripHeight + 2 * padding;
-      const centerY = inset + height / 2;
-      const hitWidth = Math.max(footerActionHeight, width);
-      const hitHeight = Math.max(footerActionHeight, height);
+      const hitWidth = Math.max(footerActionHeight, stripWidth * scale + 2 * padding);
+      const hitHeight = Math.max(footerActionHeight, stripHeight + 2 * padding);
       action.setSize(hitWidth, hitHeight);
       action.input!.hitArea.setSize(hitWidth, hitHeight);
       container.setChildLocalPosition(action, right, inset + hitHeight / 2);
-      container.setChildLocalPosition(glow, right, centerY);
       pieces.forEach((piece, index) => {
         const row = Math.floor(index / columns);
         const rowLength = Math.min(columns, pieces.length - row * columns);
         const x = right - padding - (pieceWidth / 2 + (rowLength - 1 - index % columns) * cellWidth) * scale;
-        const y = centerY - stripHeight / 2 + (rewardPieceHeight / 2 + row * rowHeight) * scale;
-        container.setChildLocalScale(piece, scale * rewardPieceHeight / piece.height, scale * rewardPieceHeight / piece.height);
+        const y = inset + padding + (rewardPieceHeight / 2 + row * rowHeight) * scale;
+        const halo = halos[index];
+        container.setChildLocalScale(halo, scale * haloScale, scale * haloScale);
+        container.setChildLocalPosition(halo, x, y);
+        container.setChildLocalScale(piece, scale * pieceScale, scale * pieceScale);
         container.setChildLocalPosition(piece, x, y);
       });
-      paint(palette);
     }
-    return { glow, layout };
+    return { firstHalo, layout };
   }
   const rewardOverlay = rewards.length ? makeRewardOverlay() : undefined;
   let more: ReturnType<typeof makeFooterAction>['button'] | undefined;
@@ -219,7 +211,7 @@ export function makePuzzlePickerCard(
       preview = makePreview(scene, source, cutout).setTint(pressed ? 0xececec : 0xffffff);
       const scale = container.width / maxPickerCardWidth;
       container.addLocal(preview).setChildLocalScale(preview, scale, scale);
-      if (rewardOverlay) preview.displayList.moveBelow(preview, rewardOverlay.glow);
+      if (rewardOverlay) preview.displayList.moveBelow(preview, rewardOverlay.firstHalo);
       for (const artwork of previewCopies) {
         const { displayWidth, displayHeight } = artwork;
         artwork.texture = preview.texture;

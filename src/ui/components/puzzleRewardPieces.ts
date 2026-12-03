@@ -20,6 +20,8 @@ const textureKey = 'puzzle-reward-pieces';
 const frameWidth = 208;
 const frameHeight = 248;
 const atlasColumns = 3;
+const haloFrame = 'halo';
+const haloInsetScale = 0.75;
 
 export function preloadPuzzleRewardPieces(scene: Phaser.Scene) {
   if (!scene.textures.exists(textureKey)) scene.load.image(textureKey, rewardPieceUrl);
@@ -36,4 +38,11 @@ export function makePuzzleRewardPiece(scene: Phaser.Scene, id: PuzzleRewardId, h
   return scene.add.image(0, 0, textureKey, id)
     .setDisplaySize(height * frameWidth / frameHeight, height)
     .setName(`Reward piece: ${puzzleRewardPieces[id].name}`);
+}
+
+export function makePuzzleRewardHalo(scene: Phaser.Scene, pieceHeight: number) {
+  const texture = scene.textures.get(textureKey);
+  if (!texture.has(haloFrame)) texture.add(haloFrame, 0, 2 * frameWidth, 3 * frameHeight, frameWidth, frameHeight);
+  const height = pieceHeight / haloInsetScale;
+  return scene.add.image(0, 0, textureKey, haloFrame).setDisplaySize(height * frameWidth / frameHeight, height);
 }

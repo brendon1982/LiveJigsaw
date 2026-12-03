@@ -149,7 +149,7 @@ export function makePuzzlePickerCard(
     styleWithTheme(firstHalo, (colors) => halos.forEach((halo) => halo.setTint(colors.primaryButton)));
 
     const inset = 8;
-    const padding = 4.5;
+    const padding = 2.25;
     const pieceWidth = pieces[0].displayWidth;
     const pieceScale = pieces[0].scaleX;
     const haloScale = firstHalo.scaleX;

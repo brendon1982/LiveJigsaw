@@ -11,8 +11,11 @@
       import Phaser from 'phaser';
       import { initializeGameSave } from '../../src/persistence';
       import { puzzleSources } from '../../src/puzzles/catalog';
+      import startupPage from '../../index.html?raw';
       import '../../src/style.css';
 
+      const startupDocument = new DOMParser().parseFromString(startupPage, 'text/html');
+      document.body.prepend(startupDocument.getElementById('logo-spinner-geometry'));
       await initializeGameSave(() => {});
       const [{ LandingScene }, { SelectPuzzleScene }] = await Promise.all([
         import('../../src/ui/browse/LandingScene'), import('../../src/ui/browse/SelectPuzzleScene'),

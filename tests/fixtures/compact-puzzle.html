@@ -42,6 +42,11 @@
       if (fixtureOptions.has('previewCache')) {
         window.puzzlePreviewKeys = puzzleSources.flatMap(({ previewImage }) => previewImage ? [previewImage.key] : []);
       }
+      if (fixtureOptions.has('themePreviews')) {
+        window.christmasPreviewKeys = puzzleSources
+          .filter(({ tags }) => tags.theme === 'Christmas')
+          .flatMap(({ previewImage }) => previewImage ? [previewImage.key] : []);
+      }
       if (fixtureOptions.has('artworkLifecycle')) {
         const keys = ['AdriftInDreams', 'HexCoast', 'MedievalVillage'];
         const sources = puzzleSources.filter(({ scene }) => keys.includes(scene.key));

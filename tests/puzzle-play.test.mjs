@@ -1682,17 +1682,19 @@ scenario('Artist cards fill with previews from their own puzzles, without loadin
 scenario('Theme cards fill with puzzle previews from their own themes', async (t) => {
   await buildCompactFixture();
   const { page, errors, origin } = await openGamePage(t, { viewport: { width: 1320, height: 900 } });
-  await page.goto(`${origin}${compactPuzzlePath}?landing`);
+  await page.goto(`${origin}${compactPuzzlePath}?landing&themePreviews`);
   await clickControl(page, { sceneKey: 'Landing', name: 'browse-Theme' });
   await waitForLandingArtwork(page, 'value-Christmas');
 
-  const christmasArtwork = /^(among-the-evergreens|cats-at-christmas|choosing-the-tree|christmas-stickers|christmas-tree-farm|dala-horse-christmas|festive-favorites|folk-art-christmas-tree|holly-bells|pine-and-baubles|snowman-and-baubles|starburst-santa)(-preview)?$/;
-  const result = await page.evaluate(({ source }) => {
+  const result = await page.evaluate(() => {
     const scene = window.puzzleLandingScene;
     const panel = scene.children.list.find(({ type }) => type === 'rexScrollablePanel');
     const cards = panel.getAllChildren().filter(({ name }) => name.startsWith('value-'));
     const christmas = cards.find(({ name }) => name === 'value-Christmas');
     const caption = christmas.getElement('text');
+    const previewKeys = new Set(window.christmasPreviewKeys);
+    const artworkKeys = new Set([...previewKeys].map((key) => key.replace(/-preview$/, '')));
+    const loadedKeys = scene.textures.getTextureKeys();
     return {
       cardsWithoutArtwork: cards.filter((card) => !card.getElement('artwork')).map(({ name }) => name),
       allArtworkFillsCards: cards.every((card) => {
@@ -1701,14 +1703,15 @@ scenario('Theme cards fill with puzzle previews from their own themes', async (t
           && Math.abs(artwork.displayHeight - card.height) < 1;
       }),
       roundedCaption: caption.getElement?.('background')?.radius > 0,
-      christmasTextures: scene.textures.getTextureKeys().filter((key) => new RegExp(source).test(key)),
+      loadedPreviews: loadedKeys.filter((key) => previewKeys.has(key)),
+      loadedArtwork: loadedKeys.filter((key) => artworkKeys.has(key)),
       sourceStarted: Boolean(window.puzzleArtworkScene),
     };
-  }, { source: christmasArtwork.source });
+  });
   assert.deepEqual(result.cardsWithoutArtwork, []);
   assert.ok(result.allArtworkFillsCards && result.roundedCaption);
-  assert.equal(result.christmasTextures.length, 1);
-  assert.match(result.christmasTextures[0], /-preview$/);
+  assert.equal(result.loadedPreviews.length, 1);
+  assert.deepEqual(result.loadedArtwork, []);
   assert.equal(result.sourceStarted, false);
   assert.deepEqual(errors, []);
 });
@@ -3755,7 +3758,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   assert.deepEqual((await readSave(page)).settings, {
     theme: 'Slate', filter: 'sepia', trayFractions: { vertical: 0, horizontal: 0 }, allowLoosePiecesOnBoard: false,
     pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds: { enabled: true, volume: 1 },
-    music: { autoplay: false, volume: 0.35 }, frameRateLimit: 0,
+    music: { autoplay: false, volume: 0.35 }, frameRateLimit: 0, settingsWizardCompleted: false,
   });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [39, 51, 68, 255]);
   assert.deepEqual(errors, []);
@@ -3781,7 +3784,10 @@ scenario('older saves migrate with settings, options, progress, and history inta
   const gameSounds = { enabled: true, volume: 1 };
   const music = { autoplay: false, volume: 0.35 };
   const frameRateLimit = 0;
-  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit };
+  const migratedSettings = {
+    ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic',
+    gameSounds, music, frameRateLimit, settingsWizardCompleted: false,
+  };
   const sequentialCompletion = {
     setup: { ...setup, challengeMode: 'sequential' }, completedAt: '2025-01-02T12:00:00.000Z',
   };
@@ -3939,7 +3945,10 @@ scenario('older saves migrate with settings, options, progress, and history inta
     await waitForText('1 of 8 placed');
     assert.deepEqual(await readSave(page), {
       ...version13, version: saveVersion,
-      settings: { ...version13.settings, gameSounds: previous.settings.gameSounds ?? gameSounds, music: previous.settings.music ?? music, frameRateLimit },
+      settings: {
+        ...version13.settings, gameSounds: previous.settings.gameSounds ?? gameSounds,
+        music: previous.settings.music ?? music, frameRateLimit, settingsWizardCompleted: false,
+      },
     });
   }
 
@@ -4026,8 +4035,10 @@ async function closeMusicPanel(page, ownerKey) {
 }
 
 function waitForMusicVolume(page, volume) {
-  return page.waitForFunction((value) => window.puzzleLandingScene.sys.game.sound
-    .getAllPlaying().find(({ key }) => key.startsWith('music:'))?.volume === value, volume, { timeout: 4000 });
+  return page.waitForFunction((value) => {
+    const track = window.puzzleLandingScene.sys.game.sound.getAllPlaying().find(({ key }) => key.startsWith('music:'));
+    return track && Math.abs(track.volume - value) < 1e-6;
+  }, volume, { timeout: 4000 });
 }
 
 function waitForMusicCache(page, tracks) {
@@ -4271,6 +4282,11 @@ scenario('music player touch scrolling and cancelled or abandoned volume gesture
   await uiControl(page, trackCredits);
   const { dispatch, moveFinger } = await touchController(page);
   const volume = () => uiControl(page, { sceneKey: 'MusicPlayer', name: 'Music volume' });
+  const waitForScrollToSettle = () => page.waitForFunction(() => {
+    const music = window.puzzleLandingScene.sys.game.scene.getScene('MusicPlayer');
+    const body = music.children.list.find(({ type }) => type === 'rexDialog')?.getElement('content');
+    return body?.childrenMap.scroller?.state === 'IDLE';
+  }, undefined, { timeout: 4000 });
   const revealVolume = async () => {
     let slider = await volume();
     const { clip } = slider;
@@ -4280,6 +4296,7 @@ scenario('music player touch scrolling and cancelled or abandoned volume gesture
     const swipeX = clip.x + slider.width / 2 - 8;
     for (let swipe = 0; swipe < 4 && slider.y >= clip.bottom; swipe += 1) {
       await moveFinger(swipeX, clip.bottom - 44, swipeX, clip.top + 12);
+      await waitForScrollToSettle();
       slider = await volume();
     }
     return slider;
@@ -4291,21 +4308,24 @@ scenario('music player touch scrolling and cancelled or abandoned volume gesture
   await dispatch('touchEnd');
   await waitForMusicVolume(page, 1);
   assert.equal((await readSave(page)).settings.music.volume, 1, 'A touch tap sets and saves the volume');
-  await dispatch('touchStart', [x, y]);
+  const tapMidpoint = await volume();
+  await dispatch('touchStart', [tapMidpoint.x, tapMidpoint.y]);
   await dispatch('touchEnd');
   await waitForMusicVolume(page, 0.5);
   assert.equal((await readSave(page)).settings.music.volume, 0.5);
 
-  await dispatch('touchStart', [x, y]);
-  await dispatch('touchMove', [right, y]);
-  await waitForMusicVolume(page, 1);
+  const dragToFullVolume = async () => {
+    const { x, y, width } = await volume();
+    await dispatch('touchStart', [x, y]);
+    await dispatch('touchMove', [x + width / 2 - 13, y]);
+    await waitForMusicVolume(page, 1);
+  };
+  await dragToFullVolume();
   await dispatch('touchCancel');
   await waitForMusicVolume(page, 0.5);
   assert.equal((await readSave(page)).settings.music.volume, 0.5);
 
-  await dispatch('touchStart', [x, y]);
-  await dispatch('touchMove', [right, y]);
-  await waitForMusicVolume(page, 1);
+  await dragToFullVolume();
   await page.keyboard.press('Escape');
   await waitForDialogClosed(page, 'MusicPlayer');
   await dispatch('touchEnd');
@@ -5423,9 +5443,10 @@ scenario('Sequential locks tray pieces while keeping touch scrolling and saves t
   await page.touchscreen.tap(340, 180);
   await waitForText('Resume');
   await clickDialog(100, resumeActionY);
-  assert.deepEqual(await firstSlot(), nextColor);
   const resumed = await playLayout(page);
+  assert.deepEqual(await firstSlot(), nextColor);
   const next = resumed.tray[0];
+  assert.equal(next.id, 'piece-0-3');
   const resumedTarget = cellCenter(resumed, 3, 0);
   await moveFinger(next.x, next.y, resumedTarget.x, resumedTarget.y);
   await waitForText('2 of 8 placed');
@@ -5643,6 +5664,7 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   };
   const widenTray = () => dragDivider(page, drag, { x: 552 });
   const pieceCount = compactSize.columns * compactSize.rows;
+  const savedMusicVolume = (await readSave(page)).settings.music.volume;
   const getAttempt = async () => (await readSave(page)).progress.Windmill;
   const getHistory = async () => (await readSave(page)).history.Windmill ?? [];
   const placeNextPiece = async () => {
@@ -5663,7 +5685,6 @@ scenario('No Guide progress resumes, resets, and records each completion', async
     const watch = window.completionWatch = { cues: [], effects: [], objects: [], textures: [] };
     const music = scene.scene.get('MusicPlayer');
     const volume = () => music.trackSound?.volume;
-    watch.originalVolume = volume();
     const addSound = scene.sound.add;
     scene.sound.add = function (key, ...args) {
       const sound = addSound.call(this, key, ...args);
@@ -5771,7 +5792,8 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await uiControl(page, { name: 'Challenge rules' });
   await widenTray();
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), firstTarget.x, firstTarget.y), placedColor);
-  await page.waitForFunction(() => window.puzzleArtworkScene.sys.game.scene.getScene('MusicPlayer').playbackStatus === 'playing');
+  assert.equal(savedMusicVolume, 0.4);
+  await waitForMusicVolume(page, savedMusicVolume);
   await watchCelebration();
   for (let count = 1; count < pieceCount; count += 1) await placeNextPiece();
   await waitForText('8 of 8 placed');
@@ -5793,17 +5815,17 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   assert.deepEqual((await getHistory()).map(({ setup }) => setup), [firstSave.setup]);
   await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
   await page.waitForFunction(() => window.completionWatch.audioFinishedAt);
-  const { cues, effects, originalVolume, volumeAtAudioEnd, audioFinishedAt, lastEffectEndedAt } = await page.evaluate(() => {
+  const { cues, effects, volumeAtAudioEnd, audioFinishedAt, lastEffectEndedAt } = await page.evaluate(() => {
     const { objects, ...watch } = window.completionWatch;
     return watch;
   });
-  assert.ok(originalVolume > 0, 'Music is playing before the completion reveal');
-  assert.deepEqual(cues, [{ alpha: 1, volume: originalVolume / 2 }], 'The cue starts after the reveal and music fade');
-  assert.equal(volumeAtAudioEnd, originalVolume / 2, 'Music stays ducked until the sound ends');
+  const duckedVolume = savedMusicVolume / 2;
+  assert.deepEqual(cues.map(({ alpha }) => alpha), [1], 'The cue plays once, after the reveal');
+  assert.ok(Math.abs(cues[0].volume - duckedVolume) < 1e-6, 'The cue starts after the music fade');
+  assert.ok(Math.abs(volumeAtAudioEnd - duckedVolume) < 1e-6, 'Music stays ducked until the sound ends');
   assert.ok(audioFinishedAt - lastEffectEndedAt > 500, 'The ripple and border finish well before the longer cue ends');
-  await page.waitForFunction((volume) => window.puzzleArtworkScene.sys.game.scene.getScene('MusicPlayer').trackSound?.volume === volume,
-    originalVolume);
-  assert.equal((await readSave(page)).settings.music.volume, 0.4, 'The fade does not change the saved mix');
+  await waitForMusicVolume(page, savedMusicVolume);
+  assert.equal((await readSave(page)).settings.music.volume, savedMusicVolume, 'The fade does not change the saved mix');
   assert.equal(effects.length, pieceCount + 1);
   const [ripple, outer] = [effects.slice(0, -1), effects.at(-1)];
   assert.deepEqual(ripple.map(({ x, y }) => [x, y]).sort(), [64, 192, 320, 448].flatMap((x) => [[x, 72], [x, 216]]).sort());
@@ -5850,10 +5872,7 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await page.waitForFunction(() => window.completionWatch.effects.length > 0);
   await backToPicker();
   assert.ok(await assertCelebrationReleased(), 'Leaving mid-celebration releases active effects and stops the cue');
-  await page.waitForFunction(() => {
-    const music = window.puzzlePickerScene.sys.game.scene.getScene('MusicPlayer');
-    return music.trackSound?.volume === window.completionWatch.originalVolume;
-  });
+  await waitForMusicVolume(page, savedMusicVolume);
   await page.setViewportSize({ width: 1320, height: 780 });
   await page.reload();
   await waitForText('Completed');

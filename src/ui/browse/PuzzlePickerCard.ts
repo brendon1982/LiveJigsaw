@@ -148,15 +148,16 @@ export function makePuzzlePickerCard(
     container.addLocal([...halos, ...pieces, action]);
     styleWithTheme(firstHalo, (colors) => halos.forEach((halo) => halo.setTint(colors.primaryButton)));
 
-    const inset = 8;
-    const padding = 2.25;
+    const pieceInset = 4;
+    const hitPadding = 2.25;
+    const hitInset = pieceInset - hitPadding;
     const pieceWidth = pieces[0].displayWidth;
     const pieceScale = pieces[0].scaleX;
     const haloScale = firstHalo.scaleX;
     const cellWidth = pieceWidth + rewardPieceGap;
 
     function layout(cardWidth: number) {
-      const available = Math.max(1, cardWidth - 2 * (inset + padding));
+      const available = Math.max(1, cardWidth - 2 * pieceInset);
       const columns = Math.min(pieces.length, Math.max(Math.ceil(pieces.length / 2),
         Math.floor((available + rewardPieceGap) / cellWidth)));
       const rows = Math.ceil(pieces.length / columns);
@@ -164,17 +165,17 @@ export function makePuzzlePickerCard(
       const scale = Math.min(1, available / stripWidth);
       const rowHeight = rewardPieceHeight + rewardPieceGap;
       const stripHeight = (rows * rowHeight - rewardPieceGap) * scale;
-      const right = cardWidth - inset;
-      const hitWidth = Math.max(footerActionHeight, stripWidth * scale + 2 * padding);
-      const hitHeight = Math.max(footerActionHeight, stripHeight + 2 * padding);
+      const pieceRight = cardWidth - pieceInset;
+      const hitWidth = Math.max(footerActionHeight, stripWidth * scale + 2 * hitPadding);
+      const hitHeight = Math.max(footerActionHeight, stripHeight + 2 * hitPadding);
       action.setSize(hitWidth, hitHeight);
       action.input!.hitArea.setSize(hitWidth, hitHeight);
-      container.setChildLocalPosition(action, right, inset + hitHeight / 2);
+      container.setChildLocalPosition(action, cardWidth - hitInset, hitInset + hitHeight / 2);
       pieces.forEach((piece, index) => {
         const row = Math.floor(index / columns);
         const rowLength = Math.min(columns, pieces.length - row * columns);
-        const x = right - padding - (pieceWidth / 2 + (rowLength - 1 - index % columns) * cellWidth) * scale;
-        const y = inset + padding + (rewardPieceHeight / 2 + row * rowHeight) * scale;
+        const x = pieceRight - (pieceWidth / 2 + (rowLength - 1 - index % columns) * cellWidth) * scale;
+        const y = pieceInset + (rewardPieceHeight / 2 + row * rowHeight) * scale;
         const halo = halos[index];
         container.setChildLocalScale(halo, scale * haloScale, scale * haloScale);
         container.setChildLocalPosition(halo, x, y);

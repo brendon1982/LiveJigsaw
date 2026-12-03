@@ -6626,15 +6626,18 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
       context.drawImage(source, 0, 0);
       window.pickerBadgeIcons = icons;
       window.pickerBadgeHalos = halos;
+      const hit = action.getBounds();
+      const badgeBounds = icons.map((piece) => piece.getBounds());
       return {
         frames: icons.map(({ frame }) => frame.name),
         alignedHalos: halos.length === icons.length && halos.every((halo, index) =>
           halo.x === icons[index].x && halo.y === icons[index].y),
         comboColors: icons.slice(-2).map(({ frame }) =>
           [...context.getImageData(frame.cutX + 150, frame.cutY + 145, 1, 1).data]),
-        fits: Math.abs(action.y - action.height / 2 - preview.top - 8) < 0.01 && preview.right - action.x === 8
-          && action.y + action.height / 2 <= preview.bottom
-          && icons.every((piece) => action.getBounds().contains(piece.x, piece.y)),
+        topInset: Math.min(...badgeBounds.map(({ top }) => top)) - preview.top,
+        rightInset: preview.right - Math.max(...badgeBounds.map(({ right }) => right)),
+        fits: hit.top >= preview.top && hit.right <= preview.right && hit.bottom <= preview.bottom
+          && badgeBounds.every(({ left, top, right, bottom }) => hit.contains(left, top) && hit.contains(right, bottom)),
         hasCredits: objects.some(({ name }) => name === 'picker-credits'),
         otherCardHasRewards: cards.some((other) => other !== card
           && other.getChildren().some(({ name }) => name === 'picker-rewards')),
@@ -6656,6 +6659,8 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
     assert.ok(blueBlue > blueGreen && blueGreen > blueRed && blueAlpha === 255, 'Cobalt is solid blue');
     assert.equal(layout.hasCredits, false);
     assert.equal(layout.otherCardHasRewards, false);
+    assert.ok(Math.abs(layout.topInset - 4) < 0.01, `Top inset: ${layout.topInset}`);
+    assert.ok(Math.abs(layout.rightInset - 4) < 0.01, `Right inset: ${layout.rightInset}`);
     assert.ok(layout.fits && layout.hitHeight >= 44, JSON.stringify(layout));
     assert.ok(layout.alignedHalos, 'Each badge should have its own centered halo');
     const visible = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.badge);

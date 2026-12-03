@@ -23,14 +23,22 @@ import { metadataTextStyle, palette, styleWithTheme } from '../components/theme'
 import { makeUnderlinedText } from '../components/underlinedText';
 import { preloadPuzzleRewardPieces } from '../components/puzzleRewardPieces';
 import { showPuzzleRewardSummary } from './puzzleRewardSummary';
-import piecePickupAudio from './assets/piece-pickup.mp3?no-inline';
-import pieceDropAudio from './assets/piece-drop.mp3?no-inline';
-import pieceRotatedAudio from './assets/piece-rotated.mp3?no-inline';
-import piecePlacedAudio from './assets/piece-placed.mp3?no-inline';
-import pieceDetachedAudio from './assets/piece-detached.mp3?no-inline';
-import pieceJoinedAudio from './assets/piece-joined.mp3?no-inline';
-import coinPickupAudio from './assets/coin-pickup.mp3?no-inline';
-import puzzleCompletedAudio from './assets/puzzle-completed.mp3?no-inline';
+import piecePickupOgg from './assets/piece-pickup.ogg?no-inline';
+import piecePickupMp3 from './assets/piece-pickup.mp3?no-inline';
+import pieceDropOgg from './assets/piece-drop.ogg?no-inline';
+import pieceDropMp3 from './assets/piece-drop.mp3?no-inline';
+import pieceRotatedOgg from './assets/piece-rotated.ogg?no-inline';
+import pieceRotatedMp3 from './assets/piece-rotated.mp3?no-inline';
+import piecePlacedOgg from './assets/piece-placed.ogg?no-inline';
+import piecePlacedMp3 from './assets/piece-placed.mp3?no-inline';
+import pieceDetachedOgg from './assets/piece-detached.ogg?no-inline';
+import pieceDetachedMp3 from './assets/piece-detached.mp3?no-inline';
+import pieceJoinedOgg from './assets/piece-joined.ogg?no-inline';
+import pieceJoinedMp3 from './assets/piece-joined.mp3?no-inline';
+import coinPickupOgg from './assets/coin-pickup.ogg?no-inline';
+import coinPickupMp3 from './assets/coin-pickup.mp3?no-inline';
+import puzzleCompletedOgg from './assets/puzzle-completed.ogg?no-inline';
+import puzzleCompletedMp3 from './assets/puzzle-completed.mp3?no-inline';
 
 export type PuzzleSelection = {
   source: PuzzleSource;
@@ -43,14 +51,14 @@ const trayPieceArea = 76.8 * 96;
 const celebrationMusicFadeDuration = 350;
 const celebrationParticleReferenceCount = 40;
 const puzzleSounds = {
-  'piece-pickup': piecePickupAudio,
-  'piece-drop': pieceDropAudio,
-  'piece-rotated': pieceRotatedAudio,
-  'piece-placed': piecePlacedAudio,
-  'piece-detached': pieceDetachedAudio,
-  'piece-joined': pieceJoinedAudio,
-  'coin-pickup': coinPickupAudio,
-  'puzzle-completed': puzzleCompletedAudio,
+  'piece-pickup': [piecePickupOgg, piecePickupMp3],
+  'piece-drop': [pieceDropOgg, pieceDropMp3],
+  'piece-rotated': [pieceRotatedOgg, pieceRotatedMp3],
+  'piece-placed': [piecePlacedOgg, piecePlacedMp3],
+  'piece-detached': [pieceDetachedOgg, pieceDetachedMp3],
+  'piece-joined': [pieceJoinedOgg, pieceJoinedMp3],
+  'coin-pickup': [coinPickupOgg, coinPickupMp3],
+  'puzzle-completed': [puzzleCompletedOgg, puzzleCompletedMp3],
 };
 
 export class PlayPuzzleScene extends Phaser.Scene {
@@ -63,8 +71,8 @@ export class PlayPuzzleScene extends Phaser.Scene {
 
   preload() {
     preloadPuzzleRewardPieces(this);
-    for (const [key, url] of Object.entries(puzzleSounds)) {
-      if (!this.cache.audio.exists(key)) this.load.audio(key, url);
+    for (const [key, urls] of Object.entries(puzzleSounds)) {
+      if (!this.cache.audio.exists(key)) this.load.audio(key, urls);
     }
   }
 

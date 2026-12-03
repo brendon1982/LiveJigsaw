@@ -4690,6 +4690,43 @@ scenario('music cancels slow downloads on rapid skips, recovers from missing aud
   assert.deepEqual(errors, []);
 });
 
+for (const format of ['ogg', 'mp3']) {
+  scenario(`game sounds load ${format.toUpperCase()} ${format === 'ogg' ? 'when supported' : 'when OGG is unsupported'}`, async (t) => {
+    const soundKeys = [
+      'piece-pickup', 'piece-drop', 'piece-rotated', 'piece-placed', 'piece-detached', 'piece-joined',
+      'coin-pickup', 'puzzle-completed',
+    ];
+    const requests = [];
+    const { page, waitForText, errors, playSelection } = await openPuzzle(t, {
+      viewport: { width: 1320, height: 780 },
+    }, compactPuzzlePath, async (page) => {
+      page.on('request', (request) => {
+        const filename = new URL(request.url()).pathname.split('/').at(-1);
+        if (!/\.(ogg|mp3)$/.test(filename)) return;
+        const key = soundKeys.find((key) => filename.startsWith(`${key}-`));
+        if (key) requests.push(`${key}.${filename.split('.').at(-1)}`);
+      });
+      if (format === 'mp3') await page.addInitScript(() => {
+        const canPlayType = HTMLMediaElement.prototype.canPlayType;
+        HTMLMediaElement.prototype.canPlayType = function (type) {
+          return type.startsWith('audio/ogg') ? '' : canPlayType.call(this, type);
+        };
+      });
+    });
+    await page.mouse.click(340, 180);
+    await playSelection();
+    await waitForText('0 of 8 placed');
+
+    assert.deepEqual(requests.toSorted(), soundKeys.map((key) => `${key}.${format}`).sort());
+    const loaded = await page.evaluate((keys) => {
+      const { audio } = window.puzzleArtworkScene.sys.game.cache;
+      return keys.filter((key) => audio.exists(key));
+    }, soundKeys);
+    assert.deepEqual(loaded, soundKeys);
+    assert.deepEqual(errors, []);
+  });
+}
+
 scenario('game sounds can be muted and their volume persists without changing master audio', async (t) => {
   const { page, waitForText, errors, playSelection } = await openCompactPuzzle(t, {
     viewport: { width: 1320, height: 780 }, hasTouch: true,

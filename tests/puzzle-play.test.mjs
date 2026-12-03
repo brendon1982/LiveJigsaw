@@ -3959,7 +3959,7 @@ scenario('older saves migrate with settings, options, progress, and history inta
 const firstMusicTrack = 'scepter-of-the-celestial-guardian';
 const secondMusicTrack = 'winds-of-destiny';
 const lastMusicTrack = 'bards-ballad';
-const musicAsset = /\/\d+(?:%20| )-.*\.mp3$/;
+const musicAsset = /\/\d+(?:%20| )-.*\.(?:ogg|mp3)$/;
 
 async function openMusicTestPage(t, setup, options = {}) {
   await buildCompactFixture();
@@ -4404,6 +4404,23 @@ scenario('music unlocks on the first gesture and keeps playing across game scree
   assert.deepEqual(afterNavigation.soundKeys, [firstMusicTrack]);
   assert.deepEqual(afterNavigation.cacheKeys, [firstMusicTrack, secondMusicTrack]);
   assert.equal(requests.length, 2);
+  assert.ok(requests.every((url) => url.endsWith('.ogg')), 'Only OGG variants should load when OGG is supported');
+  assert.deepEqual(errors, []);
+});
+
+scenario('music plays MP3 when the browser does not support OGG', async (t) => {
+  const { page, errors, requests, waitForMusic } = await openMusicTestPage(t, (page) => page.addInitScript(() => {
+    const canPlayType = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type) {
+      return type.startsWith('audio/ogg') ? '' : canPlayType.call(this, type);
+    };
+  }));
+  await waitForMusic('locked', firstMusicTrack);
+  await page.mouse.click(2, 2);
+  await waitForMusic('playing', firstMusicTrack);
+  await waitForMusicCache(page, [firstMusicTrack, secondMusicTrack]);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every((url) => url.endsWith('.mp3')), 'Only MP3 variants should load when OGG is unsupported');
   assert.deepEqual(errors, []);
 });
 

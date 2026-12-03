@@ -227,7 +227,7 @@ export class MusicPlayerScene extends Phaser.Scene {
       request.file = file;
     };
     this.load.once(Phaser.Loader.Events.ADD, rememberFile);
-    this.load.audio(request.key, entry.track.audioUrl);
+    this.load.audio(request.key, [...entry.track.audioUrls]);
     this.load.off(Phaser.Loader.Events.ADD, rememberFile);
     this.load.once(Phaser.Loader.Events.COMPLETE, this.finishTrackLoad, this);
     this.load.start();

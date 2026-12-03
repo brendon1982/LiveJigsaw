@@ -15,7 +15,7 @@ import { saveVersion } from '../src/persistence/saveMigrations.ts';
 
 const executablePath = fileURLToPath(new URL('../desktop/out/Jigsaws 4 My Wife-win32-x64/Jigsaws 4 My Wife.exe', import.meta.url));
 const gameUrl = 'app://bundle/';
-const albumTrackAsset = /^app:\/\/bundle\/assets\/\d+(?:%20| )-.*\.mp3$/;
+const albumTrackAsset = /^app:\/\/bundle\/assets\/\d+(?:%20| )-.*\.(?:ogg|mp3)$/;
 const artwork = 'Alpenglow Reflections';
 const viewport = { width: 1320, height: 780 };
 
@@ -217,11 +217,12 @@ test('packaged Windows game plays offline in a sandbox and resumes progress', { 
     assert.equal(faviconType, 'image/svg+xml');
     await page.mouse.click(2, 2);
     const song = await Promise.race([albumAudio.promise, page.waitForResponse(albumTrackAsset, { timeout: 5000 })])
-      .catch((error) => { throw new Error(`No album MP3 response; renderer errors: ${JSON.stringify(errors)}`, { cause: error }); });
+      .catch((error) => { throw new Error(`No album audio response; renderer errors: ${JSON.stringify(errors)}`, { cause: error }); });
     assert.equal(song.status(), 200);
-    assert.equal(await song.headerValue('content-type'), 'audio/mpeg');
+    assert.ok(song.url().endsWith('.ogg'), 'The packaged game should prefer OGG');
+    assert.equal(await song.headerValue('content-type'), 'audio/ogg');
     await page.waitForFunction(() => window.albumPlaybackStarted === true);
-    t.diagnostic(`Album MP3 served by the packaged protocol: ${song.url()}`);
+    t.diagnostic(`Album OGG served by the packaged protocol: ${song.url()}`);
     assert.equal(await app.evaluate(({ app, nativeImage }) => {
       const path = process.getBuiltinModule('node:path');
       return nativeImage.createFromPath(path.join(app.getAppPath(), 'jigsaws-4-my-wife.ico')).isEmpty();

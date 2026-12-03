@@ -3030,6 +3030,16 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   await move(dropX, dropY);
   await page.mouse.wheel(0, 200);
   const second = (await playLayout(page)).tray.find(({ id }) => id === 'piece-0-1');
+  const { size, connectorStyle, seed } = (await readSave(page)).progress.Windmill.setup;
+  const [firstPiece] = createPuzzle(size, connectorStyle, seed).pieces;
+  const zoom = (secondX - dropX) / (size.width / size.columns);
+  const seamPoints = firstPiece.outline.edges.right
+    .filter(({ y }) => Math.abs(y - firstPiece.target.y) < 16)
+    .map(({ x, y }) => [
+      Math.round(dropX + (x - firstPiece.target.x) * zoom),
+      Math.round(dropY + (y - firstPiece.target.y) * zoom),
+    ]);
+  assert.ok(seamPoints.length > 0, 'The fixture should have a connector to sample');
   await move(second.x, second.y);
   await page.mouse.down();
   await move(secondX, secondY, 8);
@@ -3056,11 +3066,10 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   const outlines = await page.evaluate(() => window.joinedPlacementOutlines);
   assert.equal(outlines.length, 1, 'The shared edge should not be drawn separately from the piece outline');
   assert.ok(outlines[0].every((alpha) => alpha > 128), `All four edges should light up together: ${outlines[0]}`);
-  const seamPoints = [[63, -11], [67, -9], [76, -6], [80, 0], [74, 9]];
   const seamColors = (screenshot) => {
     const { width, data } = PNG.sync.read(screenshot);
-    return seamPoints.map(([dx, dy]) => {
-      const offset = (Math.round(dropY + dy) * width + Math.round(dropX + dx)) * 4;
+    return seamPoints.map(([x, y]) => {
+      const offset = (y * width + x) * 4;
       return [...data.subarray(offset, offset + 4)];
     });
   };

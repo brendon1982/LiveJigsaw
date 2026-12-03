@@ -155,7 +155,7 @@ export function makePuzzlePickerCard(
     const paint = (colors: typeof palette) => {
       glow.clear();
       for (const spread of [4, 2, 0]) {
-        glow.fillStyle(colors.primaryButton, spread ? 0.05 : 0.15)
+        glow.fillStyle(colors.primaryButton, spread ? 0.10 : 0.28)
           .fillRoundedRect(-width - spread, -height / 2 - spread, width + 2 * spread, height + 2 * spread, 12 + spread);
       }
     };

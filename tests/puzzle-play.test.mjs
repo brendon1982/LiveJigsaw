@@ -1547,6 +1547,7 @@ scenario('landing card artwork credits open separately from touch navigation', a
   const sourceUrl = 'https://unsplash.com/illustrations/a-multicolored-abstract-background-with-circles-fKdoeUJBh_o';
   const licenseUrl = 'https://unsplash.com/plus/license';
   assert.deepEqual(details.texts.slice(1), ['Artwork credits', artist, 'Source', 'License', 'Unsplash+']);
+  assert.deepEqual(details.headingStyles[0].slice(0, 3), ['system-ui', '17px', 'bold']);
   assert.deepEqual(details.headingStyles[0], details.headingStyles[1]);
   assert.equal(details.hasAllCredits, false);
   const link = await uiControl(page, { sceneKey: 'Landing', text: artist });
@@ -4130,9 +4131,12 @@ scenario('music player exposes transport and preferences without interrupting pl
     const owner = window.puzzleLandingScene;
     const player = owner.sys.game.scene.getScene('MusicPlayer');
     const dialogs = player.children.list.filter(({ type }) => type === 'rexDialog');
+    const labels = dialogs[0].getAllChildren().filter(({ text }) => text);
+    const headings = labels.filter(({ text }) => text === 'Scepter of the Celestial Guardian' || text === 'License');
     return {
       count: dialogs.length, ownerInput: owner.input.enabled,
-      text: dialogs[0].getAllChildren().map(({ text }) => text).filter(Boolean),
+      text: labels.map(({ text }) => text),
+      headingStyles: headings.map(({ style }) => [style.fontFamily, style.fontSize, style.fontStyle]),
     };
   });
   assert.equal(credits.count, 1);
@@ -4145,12 +4149,15 @@ scenario('music player exposes transport and preferences without interrupting pl
   for (const url of [artistUrl, licenseUrl]) {
     assert.ok(!credits.text.includes(url), `Music credits should not display the raw URL: ${url}`);
   }
-  for (const line of ['Scepter of the Celestial Guardian', 'AlkaKrab', 'Open World Ambient Music Pack', 'Source']) {
+  const albumTitle = 'Open World Ambient Music Pack';
+  for (const line of ['Scepter of the Celestial Guardian', 'AlkaKrab', albumTitle]) {
     assert.ok(credits.text.includes(line), `Missing music credit: ${line}`);
   }
+  assert.ok(!credits.text.includes('Source'), 'The album title should replace the separate Source link');
+  assert.deepEqual(credits.headingStyles, Array(2).fill(['system-ui', '17px', 'bold']));
   await assertCreditOpensNewTab(page, 'MusicPlayer', licenseUrl, { text: 'Alkakrab Custom' });
   await assertCreditOpensNewTab(page, 'MusicPlayer', artistUrl, { text: 'AlkaKrab' });
-  await assertCreditOpensNewTab(page, 'MusicPlayer', licenseUrl, { text: 'Source' });
+  await assertCreditOpensNewTab(page, 'MusicPlayer', licenseUrl, { text: albumTitle });
   await waitForMusic('playing', firstMusicTrack);
   await clickControl(page, { sceneKey: 'MusicPlayer', text: 'Close', action: true });
   await uiControl(page, { sceneKey: 'MusicPlayer', name: 'Pause' });
@@ -6264,6 +6271,7 @@ scenario('compact picker ellipsis opens details with the preview and inline cred
       artworkInBody: body.getAllChildren().some(({ type }) => type === 'Image'),
       metadata: metadata.text,
       credits: credits.map(({ text }) => text),
+      creditHeadingStyle: [credits[0].style.fontFamily, credits[0].style.fontSize, credits[0].style.fontStyle],
       actions: dialog.getElement('actions').map(({ text }) => text),
     };
   });
@@ -6274,6 +6282,7 @@ scenario('compact picker ellipsis opens details with the preview and inline cred
   assert.equal(details.artworkInBody, false);
   assert.match(details.metadata, / · Animated$/);
   assert.deepEqual(details.credits, ['Artwork credits', 'Me', 'Place holder art from the prototype. Left it in for fun.']);
+  assert.deepEqual(details.creditHeadingStyle, ['system-ui', '17px', 'bold']);
   assert.deepEqual(details.actions, ['Close']);
   const waitForDetails = (open) => page.waitForFunction((open) => {
     const dialog = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexDialog');

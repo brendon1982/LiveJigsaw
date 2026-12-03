@@ -5,6 +5,7 @@ import { makeButtonLabel, type UIScene } from '../components/button';
 import { makePreview, makePreviewCornerCutout, maxPickerCardWidth, pickerCardCornerRadius, puzzleCardTags } from '../browse/PuzzlePickerCard';
 import { previewImagesFor } from '../browse/previewImages';
 import { licenseCreditLinks, makeCreditText, type CreditLine } from './creditText';
+import { makeDialogSubheading } from './dialogSubheading';
 import { pickerControlDepth, showPickerDialog } from './puzzleOptions';
 import { makeScrollableDialogBody, wrapDialogText } from './scrollableDialogBody';
 import { metadataTextStyle, palette } from '../components/theme';
@@ -64,15 +65,15 @@ export function showArtworkDetails(
     labels.push(label.setDepth(pickerControlDepth));
     content.add(label, { align: 'left', padding: { top } });
   };
-  const addLine = (text: string, style: Phaser.Types.GameObjects.Text.TextStyle, top = 0) =>
-    addLabel(scene.add.text(0, 0, text, style), top);
+  const addLine = (text: string, style: Phaser.Types.GameObjects.Text.TextStyle) =>
+    addLabel(scene.add.text(0, 0, text, style));
   addLine(title, { fontFamily: 'system-ui', fontSize: '22px', fontStyle: 'bold', color: palette.text });
   if (subtitle) addLine(subtitle, { ...metadataTextStyle, color: palette.mutedText });
   if (status) addLine(status, { ...metadataTextStyle, color: palette.text });
 
   const addCreditSection = (heading: string, lines: readonly CreditLine[]) => {
     if (!lines.length) return;
-    addLine(heading, { ...metadataTextStyle, color: palette.mutedText }, 4);
+    addLabel(makeDialogSubheading(scene, heading), 4);
     const plainTextStyle = { ...metadataTextStyle, fontSize: '17px', color: palette.text };
     for (const credit of lines) {
       addLabel(makeCreditText(scene, credit, (pointer) => scroll.containsTap(pointer), plainTextStyle));

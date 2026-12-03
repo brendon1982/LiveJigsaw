@@ -87,21 +87,23 @@ export function showMusicPlayerPanel(scene: MusicPlayerScene, openCredits: () =>
 
 export function showMusicCredits(scene: MusicPlayerScene, { artist, album, track }: MusicPlaylistEntry, onClose: () => void) {
   const content = scene.rexUI.add.sizer({ orientation: 'y', space: { item: 8 } });
-  const labels = [makeText(scene, track.title, true)];
-  const addCredit = (credit: CreditLine) => {
-    labels.push(makeCreditText(scene, credit, (pointer) => scroll.containsTap(pointer)).setDepth(depth));
+  const labels: Phaser.GameObjects.Text[] = [];
+  const addLabel = (label: Phaser.GameObjects.Text, top = 0) => {
+    labels.push(label.setDepth(depth));
+    content.add(label, { align: 'left', padding: { top } });
   };
+  const addCredit = (credit: CreditLine) => {
+    addLabel(makeCreditText(scene, credit, (pointer) => scroll.containsTap(pointer)));
+  };
+  addLabel(makeDialogSubheading(scene, track.title));
   addCredit({ text: artist.name, url: artist.artistUrl?.trim() });
-  labels.push(makeText(scene, album.title));
+  addCredit({ text: album.title, url: album.sourceUrl?.trim() });
   const credit = album.credit?.trim();
   if (credit) addCredit(credit);
-  const sourceUrl = album.sourceUrl?.trim();
-  if (sourceUrl) addCredit({ text: 'Source', url: sourceUrl });
   if (album.license) {
-    labels.push(makeText(scene, 'License'));
+    addLabel(makeDialogSubheading(scene, 'License'), 4);
     for (const link of licenseCreditLinks(album.license)) addCredit(link);
   }
-  for (const label of labels) content.add(label, { align: 'left' });
   const scroll = makeScrollableDialogBody(scene, content, depth);
   return showPickerDialog(scene, 'Music credits', scroll.body,
     [makeButtonLabel(scene, 'Close', 88, 52, true)], onClose, {
@@ -123,10 +125,9 @@ function formatTime(seconds: number) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-function makeText(scene: MusicPlayerScene, text: string, heading = false) {
-  const label = scene.add.text(0, 0, text, heading
-    ? { ...metadataTextStyle, fontStyle: 'bold', fontSize: '17px' } : metadataTextStyle).setDepth(depth);
-  styleWithTheme(label, (colors) => label.setColor(heading ? colors.text : colors.mutedText));
+function makeText(scene: MusicPlayerScene, text: string) {
+  const label = scene.add.text(0, 0, text, metadataTextStyle).setDepth(depth);
+  styleWithTheme(label, (colors) => label.setColor(colors.mutedText));
   return label;
 }
 

@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
+import type { PuzzleRewardId } from '../../domain/puzzleRewards';
 import { creditedArtistName, type PuzzleSource } from '../../puzzles/PuzzleSource';
 import { hasPuzzleSizeChoice } from '../../puzzles/puzzleSizeChoices';
 import { addPressFeedback, type UIScene } from '../components/button';
 import { clipCardInput } from './puzzleCardPanel';
 import { headerControlGap, puzzleSpacing } from '../components/puzzleHeader';
+import { makePuzzleRewardPiece } from '../components/puzzleRewardPieces';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
 
 export const maxPickerCardWidth = 560;
@@ -19,16 +21,22 @@ const footerActionHeight = 44;
 const moreWidth = 44;
 const compactFooterWidth = 224;
 const creditsRowHeight = 36;
+const rewardPieceHeight = 24;
+const rewardPieceGap = 3;
+
+export type PickerCardFooter = { hasCredits: boolean; rewards: readonly PuzzleRewardId[] };
 
 export function puzzleCardTags(source: PuzzleSource) {
   return `${source.tags.theme} · ${source.tags.type}`;
 }
 
-export function pickerCardHeight(width: number, stackStatus: boolean, compact: boolean, hasCredits: boolean) {
+export function pickerCardHeight(width: number, stackStatus: boolean, compact: boolean, { hasCredits, rewards }: PickerCardFooter) {
   const artworkHeight = previewHeight * width / maxPickerCardWidth;
-  if (compact) return artworkHeight + footerActionHeight;
+  const rewardHeight = rewards.length ? footerActionHeight : 0;
+  if (compact) return artworkHeight + footerActionHeight + rewardHeight;
   const stackCredits = hasCredits && width < compactFooterWidth;
-  return artworkHeight + footerHeight + (stackStatus ? statusRowHeight : 0) + (stackCredits ? creditsRowHeight : 0);
+  return artworkHeight + footerHeight + (stackStatus ? statusRowHeight : 0)
+    + (stackCredits ? creditsRowHeight : 0) + rewardHeight;
 }
 
 export function measurePickerStatus(source: PuzzleSource, status: string, context: CanvasRenderingContext2D) {
@@ -64,8 +72,9 @@ export function makePuzzlePickerCard(
   scrollThreshold: number,
   openOptions: () => void,
   openDetails: (copyPreview: () => Phaser.GameObjects.Image) => void,
-  hasCredits: boolean,
+  footer: PickerCardFooter,
 ) {
+  const { hasCredits, rewards } = footer;
   const background = scene.rexUI.add.roundRectangle(0, 0, 1, 1, pickerCardCornerRadius).setOrigin(0);
   let preview: Phaser.GameObjects.RenderTexture | undefined;
   const metadata = puzzleCardTags(source);
@@ -130,6 +139,27 @@ export function makePuzzlePickerCard(
     artwork.once(Phaser.GameObjects.Events.DESTROY, () => previewCopies.delete(artwork));
     return artwork;
   }
+  const rewardPieces = rewards.map((id) => makePuzzleRewardPiece(scene, id, rewardPieceHeight));
+  container.addLocal(rewardPieces);
+  let rewardAction: ReturnType<typeof makeFooterAction> | undefined;
+  const layoutRewardStrip = (inset: number, right: number, y: number) => {
+    if (!rewardPieces.length) return;
+    rewardAction ??= makeFooterAction('rewards', '›', footerActionHeight, () => openDetails(copyPreview));
+    const { button, caption } = rewardAction;
+    const width = Math.max(1, right - inset);
+    button.setMinSize(width, footerActionHeight).layout();
+    button.input!.hitArea.setSize(button.width, button.height);
+    container.setChildLocalPosition(button, right, y);
+    const pieceWidth = rewardPieces[0].width * rewardPieceHeight / rewardPieces[0].height;
+    const stripWidth = rewardPieces.length * (pieceWidth + rewardPieceGap) - rewardPieceGap;
+    const scale = Math.min(1, Math.max(0, width - caption.width - headerControlGap) / stripWidth);
+    rewardPieces.forEach((piece, index) => {
+      const x = inset + ((pieceWidth + rewardPieceGap) * index + pieceWidth / 2) * scale;
+      const pieceScale = scale * rewardPieceHeight / piece.height;
+      container.setChildLocalScale(piece, pieceScale, pieceScale);
+      container.setChildLocalPosition(piece, x, y);
+    });
+  };
   let more: ReturnType<typeof makeFooterAction>['button'] | undefined;
   function makeFullFooter() {
     const tags = scene.add.text(0, 0, '', { ...metadataTextStyle, color: palette.mutedText }).setOrigin(0, 0.5);
@@ -167,7 +197,8 @@ export function makePuzzlePickerCard(
       const scale = width / maxPickerCardWidth;
       const artworkBottom = previewHeight * scale;
       const compactFooter = width < compactFooterWidth;
-      const height = pickerCardHeight(width, stackStatus, compact, hasCredits);
+      const height = pickerCardHeight(width, stackStatus, compact, footer);
+      const baseHeight = height - (rewards.length ? footerActionHeight : 0);
       const inset = compact ? compactFooterInset : footerInset;
       const right = width - inset;
       const textWidth = Math.max(0, right - inset);
@@ -177,6 +208,7 @@ export function makePuzzlePickerCard(
       if (preview) container.setChildLocalScale(preview, scale, scale);
       const titleSize = compact || compactFooter ? '16px' : '22px';
       if (title.style.fontSize !== titleSize) title.setFontSize(titleSize);
+      layoutRewardStrip(inset, right, height - footerActionHeight / 2);
       if (compact) {
         more ??= makeFooterAction('more', '...', moreWidth, () => openDetails(copyPreview)).button;
         container.setChildVisible(more, true);
@@ -202,7 +234,7 @@ export function makePuzzlePickerCard(
         button.setMinSize(buttonWidth, footerActionHeight).layout();
         if (button.input) button.input.hitArea.setSize(button.width, button.height);
         container.setChildLocalPosition(button, right,
-          stackCredits ? height - footerActionHeight / 2 : artworkBottom + 23);
+          stackCredits ? baseHeight - footerActionHeight / 2 : artworkBottom + 23);
         if (!stackCredits) titleWidth -= buttonWidth + headerControlGap;
       }
       fitLabel(title, source.title, titleWidth);

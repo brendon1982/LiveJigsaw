@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { availablePuzzleSizes, createPuzzle, getPieceCount, puzzleSizePresets } from '../../src/domain/puzzleSizes.ts';
+import {
+  availablePuzzleSizes, createPuzzle, getPieceCount, puzzleSizePresets, puzzleTierForPreset,
+} from '../../src/domain/puzzleSizes.ts';
+
+test('presets keep their tiers and unknown presets are rejected', () => {
+  assert.deepEqual(puzzleSizePresets.map(puzzleTierForPreset), [40, 72, 144, 300, 420]);
+  assert.throws(() => puzzleTierForPreset({ ...puzzleSizePresets[0] }), RangeError);
+});
 
 test('all five counts offer all five shapes at the shared catalog limit', () => {
   const presets = availablePuzzleSizes({ width: 1920, height: 1020 });

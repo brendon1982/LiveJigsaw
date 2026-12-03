@@ -1,7 +1,8 @@
 import type { ChallengeMode } from '../domain/challengeModes';
 import type { ConnectorStyleId } from '../domain/connectorStyles';
 import type { PuzzlePlaySnapshot } from '../domain/PuzzlePlay';
-import type { PieceShape, PuzzleSize } from '../domain/puzzleSizes';
+import { puzzleRewardsForClear, type PuzzleRewardId } from '../domain/puzzleRewards.ts';
+import type { PieceShape, PuzzleSize, PuzzleTier } from '../domain/puzzleSizes';
 import type { PuzzleAnimationSpeed } from '../puzzles/PuzzleSource';
 
 export const trayPositions = ['Left', 'Right', 'Bottom', 'Top', 'Auto'] as const;
@@ -53,15 +54,20 @@ export type PuzzleOptions = Readonly<{
   pieceRotation: boolean;
 }>;
 
-export type PuzzleSetup = Omit<PuzzleOptions, 'pieceCount' | 'pieceShape'> & Readonly<{ size: PuzzleSize; seed: number }>;
+export type PuzzleSetup = Omit<PuzzleOptions, 'pieceCount' | 'pieceShape'> & Readonly<{
+  size: PuzzleSize;
+  seed: number;
+  targetTier: PuzzleTier | null;
+}>;
 export type PuzzleProgress = Readonly<{ setup: PuzzleSetup }> & PuzzlePlaySnapshot;
-export type PuzzleCompletion = Readonly<{ setup: PuzzleSetup; completedAt: string }>;
+export type PuzzleCompletion = Readonly<{ setup: Omit<PuzzleSetup, 'size'>; completedAt: string }>;
 
 export type SaveData = Readonly<{
   settings: SavedSettings;
   recentOptions?: PuzzleOptions;
   progress: Readonly<Record<string, PuzzleProgress>>;
   history: Readonly<Record<string, readonly PuzzleCompletion[]>>;
+  rewards: Readonly<Record<string, readonly PuzzleRewardId[]>>;
 }>;
 
 export interface SaveStorage {
@@ -102,6 +108,10 @@ export class GameSave {
     return Object.hasOwn(this.data.history, sourceKey) ? this.data.history[sourceKey].length : 0;
   }
 
+  earnedRewards(sourceKey: string): readonly PuzzleRewardId[] {
+    return Object.hasOwn(this.data.rewards, sourceKey) ? this.data.rewards[sourceKey] : [];
+  }
+
   startAttempt(sourceKey: string, recentOptions: PuzzleOptions) {
     this.update({ ...this.data, recentOptions, progress: this.withoutProgress(sourceKey) });
   }
@@ -113,10 +123,16 @@ export class GameSave {
     this.update({ ...this.data, progress: attempts });
   }
 
-  completeAttempt(sourceKey: string, completion: PuzzleCompletion) {
+  completeAttempt(sourceKey: string, completion: PuzzleCompletion): readonly PuzzleRewardId[] {
     const prior = Object.hasOwn(this.data.history, sourceKey) ? this.data.history[sourceKey] : [];
     const history = { ...this.data.history, [sourceKey]: [...prior, completion] };
-    this.update({ ...this.data, progress: this.withoutProgress(sourceKey), history });
+    const earned = this.earnedRewards(sourceKey);
+    const newRewards = puzzleRewardsForClear(completion.setup).filter((id) => !earned.includes(id));
+    const rewards = newRewards.length
+      ? { ...this.data.rewards, [sourceKey]: [...earned, ...newRewards] }
+      : this.data.rewards;
+    this.update({ ...this.data, progress: this.withoutProgress(sourceKey), history, rewards });
+    return newRewards;
   }
 
   private withoutProgress(sourceKey: string) {

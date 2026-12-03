@@ -4,6 +4,9 @@ import type { ConnectorStyleId } from './connectorStyles.ts';
 import type { Size } from './geometry.ts';
 import { Puzzle } from './Puzzle.ts';
 
+export const puzzleTierIds = [40, 72, 144, 300, 420] as const;
+export type PuzzleTier = typeof puzzleTierIds[number];
+
 export type PuzzleSize = Size & Readonly<{
   columns: number;
   rows: number;
@@ -51,6 +54,12 @@ export const puzzleSizePresets: readonly PuzzleSizePreset[] = [
     square: [28, 15, 64, 64],
   }),
 ];
+
+export function puzzleTierForPreset(preset: PuzzleSizePreset): PuzzleTier {
+  const tier = puzzleTierIds[puzzleSizePresets.indexOf(preset)];
+  if (tier === undefined) throw new RangeError('Unrecognized puzzle size preset.');
+  return tier;
+}
 
 function definePreset(snapTolerance: number, grids: Record<PieceShape, PieceGrid>): PuzzleSizePreset {
   return Object.fromEntries(pieceShapeIds.map((shape) => {

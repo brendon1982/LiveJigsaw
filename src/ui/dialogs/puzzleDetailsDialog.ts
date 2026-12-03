@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
+import type { PuzzleRewardId } from '../../domain/puzzleRewards';
 import type { AssetLicense } from '../../licenses/licenseCatalog';
 import type { PuzzleAttribution, PuzzleSource } from '../../puzzles/PuzzleSource';
 import { makeButtonLabel, type UIScene } from '../components/button';
+import { makePuzzleRewardPiece, puzzleRewardPieces } from '../components/puzzleRewardPieces';
 import { makePreview, makePreviewCornerCutout, maxPickerCardWidth, pickerCardCornerRadius, puzzleCardTags } from '../browse/PuzzlePickerCard';
 import { previewImagesFor } from '../browse/previewImages';
 import { licenseCreditLinks, makeCreditText, type CreditLine } from './creditText';
@@ -41,6 +43,7 @@ export function makeDetailsArtwork(scene: UIScene, source: PuzzleSource) {
 
 export function showPuzzleDetails(
   scene: UIScene, source: PuzzleSource, status: string, artwork: Phaser.GameObjects.Image, onClose: () => void,
+  rewards: readonly PuzzleRewardId[] = [],
 ) {
   return showArtworkDetails(scene, artwork, onClose, {
     title: source.title,
@@ -48,13 +51,15 @@ export function showPuzzleDetails(
     credits: artworkCreditLines(source.attribution),
     license: source.attribution?.license,
     status,
+    rewards,
   });
 }
 
 export function showArtworkDetails(
   scene: UIScene, artwork: Phaser.GameObjects.Image, onClose: () => void,
-  { title, subtitle, credits, license, status }: {
+  { title, subtitle, credits, license, status, rewards = [] }: {
     title: string; subtitle?: string; credits: readonly CreditLine[]; license?: AssetLicense; status?: string;
+    rewards?: readonly PuzzleRewardId[];
   },
 ) {
   const header = makeArtworkHeader(scene, artwork);
@@ -70,6 +75,23 @@ export function showArtworkDetails(
   addLine(title, { fontFamily: 'system-ui', fontSize: '22px', fontStyle: 'bold', color: palette.text });
   if (subtitle) addLine(subtitle, { ...metadataTextStyle, color: palette.mutedText });
   if (status) addLine(status, { ...metadataTextStyle, color: palette.text });
+
+  if (rewards.length) addLabel(makeDialogSubheading(scene, 'Earned material pieces'), 4);
+  const rewardRows = rewards.map((id) => {
+    const gap = 10;
+    const piece = makePuzzleRewardPiece(scene, id, 30).setDepth(pickerControlDepth);
+    const { name, requirement } = puzzleRewardPieces[id];
+    const nameLabel = scene.add.text(0, 0, name, { ...metadataTextStyle, color: palette.text, fontStyle: 'bold' })
+      .setDepth(pickerControlDepth);
+    const requirementLabel = scene.add.text(0, 0, requirement, { ...metadataTextStyle, color: palette.mutedText })
+      .setDepth(pickerControlDepth);
+    const text = scene.rexUI.add.sizer({ orientation: 'y' })
+      .add(nameLabel, { align: 'left' }).add(requirementLabel, { align: 'left' });
+    const row = scene.rexUI.add.sizer({ space: { item: gap } })
+      .add(piece, { align: 'top' }).add(text);
+    content.add(row, { align: 'left' });
+    return { nameLabel, requirementLabel, inset: piece.displayWidth + gap };
+  });
 
   const addCreditSection = (heading: string, lines: readonly CreditLine[]) => {
     if (!lines.length) return;
@@ -87,6 +109,11 @@ export function showArtworkDetails(
     [makeButtonLabel(scene, 'Close', 88, 52, true)], onClose, {
       responsive: scroll.responsiveLayout(342, (width) => {
         for (const label of labels) wrapDialogText(label, width);
+        for (const { nameLabel, requirementLabel, inset } of rewardRows) {
+          const textWidth = Math.max(1, width - inset);
+          wrapDialogText(nameLabel, textWidth);
+          wrapDialogText(requirementLabel, textWidth);
+        }
       }),
     });
 }

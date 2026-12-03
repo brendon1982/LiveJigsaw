@@ -6,6 +6,7 @@ import { pickerPreviewSizes, type PickerPreviewSize, type PuzzleProgress } from 
 import { puzzleSources } from '../../puzzles/catalog';
 import type { PuzzleSource } from '../../puzzles/PuzzleSource';
 import { makeButton, makeOptionTile, type UIScene } from '../components/button';
+import { preloadPuzzleRewardPieces } from '../components/puzzleRewardPieces';
 import type { LandingPage } from './LandingScene';
 import type { PuzzleSelection } from '../play/PlayPuzzleScene';
 import { makePickerCardGrid } from './pickerCardGrid';
@@ -75,6 +76,10 @@ export class SelectPuzzleScene extends Phaser.Scene {
     this.scrollOffset = 0;
   }
 
+  preload() {
+    preloadPuzzleRewardPieces(this);
+  }
+
   create() {
     const listBounds = new Phaser.Geom.Rectangle();
     let dialogOpen = false;
@@ -97,11 +102,11 @@ export class SelectPuzzleScene extends Phaser.Scene {
     };
     const openSetup = (source: PuzzleSource) => {
       openDialog();
-      showPuzzleOptions(this, source, gameSave.recentOptions, (size, recentOptions) => {
+      showPuzzleOptions(this, source, gameSave.recentOptions, (size, recentOptions, targetTier) => {
         const [seed] = crypto.getRandomValues(new Uint32Array(1));
         gameSave.startAttempt(source.scene.key, recentOptions);
         const { pieceCount, pieceShape, ...options } = recentOptions;
-        play({ source, setup: { ...options, size, seed } });
+        play({ source, setup: { ...options, size, seed, targetTier } });
       }, closeDialog);
     };
     const openCard = (source: PuzzleSource, progress: PuzzleProgress | undefined) => {
@@ -126,21 +131,24 @@ export class SelectPuzzleScene extends Phaser.Scene {
     const records = newestFirst.map((source) => {
       const completions = gameSave.completionCount(source.scene.key);
       const progress = resumableProgress(source);
-      return { source, progress, completionState: { completions, hasResumableProgress: Boolean(progress) } };
+      const footer = {
+        hasCredits: artworkCreditLines(source.attribution).length > 0,
+        rewards: gameSave.earnedRewards(source.scene.key),
+      };
+      return { source, progress, footer, completionState: { completions, hasResumableProgress: Boolean(progress) } };
     });
     const matchingRecords = (filters: PuzzleFilters) =>
       records.filter(({ source, completionState }) => matchesPuzzleFilters(source, completionState, filters));
     let results = matchingRecords(this.filters);
-    const hasCredits = (index: number) => artworkCreditLines(results[index].source.attribution).length > 0;
     const grid = makePickerCardGrid(this, (index) => {
-      const { source, progress, completionState: { completions } } = results[index];
+      const { source, progress, footer, completionState: { completions } } = results[index];
       const status = cardStatus(progress, completions);
       return makePuzzlePickerCard(this, source, status, cutout, listBounds, cardScrollThreshold,
         () => openCard(source, progress), (copyPreview) => {
           if (dialogOpen) return;
           openDialog();
-          showPuzzleDetails(this, source, status, copyPreview(), closeDialog);
-        }, hasCredits(index));
+          showPuzzleDetails(this, source, status, copyPreview(), closeDialog, footer.rewards);
+        }, footer);
     });
     const previews = makePickerPreviews(this, listBounds, grid.mountedCards);
     const list = this.rexUI.add.sizer({ orientation: 'y', space: { bottom: puzzleSpacing } })
@@ -269,7 +277,7 @@ export class SelectPuzzleScene extends Phaser.Scene {
       const stackStatus = !compact && results.some(({ source, progress, completionState: { completions } }) =>
         measurePickerStatus(source, cardStatus(progress, completions), metadataMeasure) > cardWidth);
       cardLayout = { columns, width: cardWidth, stackStatus, compact };
-      grid.reflow(cardLayout, results.length, hasCredits);
+      grid.reflow(cardLayout, results.length, (index) => results[index].footer);
     };
 
     const layoutResultsPanel = ({ width, height, panelTop, listWidth, offset }: {

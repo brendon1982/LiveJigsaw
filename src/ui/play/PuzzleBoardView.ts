@@ -345,10 +345,13 @@ export class PuzzleBoardView {
     this.actions.onPlacement();
   }
 
-  showCompletion(onRevealComplete: () => void, onCelebrationComplete: () => void, particleReference?: PuzzleSize) {
+  showCompletion(
+    onRevealComplete: (overlay: Phaser.GameObjects.Layer) => void,
+    onCelebrationComplete: () => void, particleReference?: PuzzleSize,
+  ) {
     this.completionStage = 'revealing';
     this.onRevealComplete = () => {
-      onRevealComplete();
+      onRevealComplete(this.floatingPieces);
       const particleSizeMultiplier = particleReference ? this.celebrationParticleSize(particleReference) : 1;
       this.placementEffects.playCelebration(
         this.actions.placementEffect(), this.play.puzzle, particleSizeMultiplier, onCelebrationComplete,

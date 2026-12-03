@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { challengeModes, type ChallengeMode } from '../../domain/challengeModes';
 import { connectorStyles, type ConnectorStyleId } from '../../domain/connectorStyles';
 import {
-  defaultPieceShape, getPieceCount, pieceShapeIds, pieceShapes, type PieceShape, type PuzzleSize,
+  defaultPieceShape, getPieceCount, pieceShapeIds, pieceShapes, type PieceShape, type PuzzleSize, type PuzzleTier,
 } from '../../domain/puzzleSizes';
 import type { PuzzleOptions, PuzzleProgress } from '../../persistence/GameSave';
 import { puzzleAnimationSpeeds, type PuzzleSource } from '../../puzzles/PuzzleSource';
@@ -33,7 +33,7 @@ export function showPuzzleOptions(
   scene: UIScene,
   source: PuzzleSource,
   defaults: PuzzleOptions | undefined,
-  play: (size: PuzzleSize, options: PuzzleOptions) => void,
+  play: (size: PuzzleSize, options: PuzzleOptions, targetTier: PuzzleTier) => void,
   onClose: () => void,
 ) {
   const styles = Object.keys(connectorStyles) as ConnectorStyleId[];
@@ -73,7 +73,7 @@ export function showPuzzleOptions(
     const targetCount = Number(sizeButtons.getSelectedButtonName());
     const sizeChoice = sizeChoices.find((choice) => choice.targetCount === targetCount);
     const pieceShape = pieceShapeIds.find((shape) => shape === shapeButtons.getSelectedButtonName());
-    if (sizeChoice && pieceShape) return { targetCount, pieceShape, size: sizeChoice.preset[pieceShape] };
+    if (sizeChoice && pieceShape) return { ...sizeChoice, pieceShape, size: sizeChoice.preset[pieceShape] };
   };
   const sections = [
     [source.motion === 'Static' ? 'Target piece count' : 'Piece count', sizeButtons],
@@ -135,7 +135,7 @@ export function showPuzzleOptions(
       play(cut.size, {
         pieceCount: cut.targetCount, pieceShape: cut.pieceShape,
         connectorStyle: style, animationSpeed: speed, challengeMode, pieceRotation,
-      });
+      }, cut.targetTier);
     }
   }, {
     responsive: scroll.responsiveLayout(contentWidth + 16, (width) => {

@@ -1,13 +1,14 @@
 import { challengeModes, type ChallengeMode } from '../domain/challengeModes.ts';
 import { connectorStyles, type ConnectorStyleId } from '../domain/connectorStyles.ts';
 import { PuzzlePlay } from '../domain/PuzzlePlay.ts';
-import { createPuzzle, defaultPieceShape, getPieceCount, pieceShapeIds, type PuzzleSize } from '../domain/puzzleSizes.ts';
+import { puzzleRewardIds, type PuzzleRewardId } from '../domain/puzzleRewards.ts';
+import { createPuzzle, defaultPieceShape, getPieceCount, pieceShapeIds, puzzleTierIds, type PuzzleSize } from '../domain/puzzleSizes.ts';
 import { maximumPuzzlePieceCount } from '../domain/staticPuzzleSizes.ts';
 import { puzzleAnimationSpeeds, type PuzzleAnimationSpeed } from '../puzzles/PuzzleSource.ts';
 import {
   defaultAllowLoosePiecesOnBoard, defaultFrameRateLimit, defaultGameSounds, defaultMusic, defaultPickerPreviewSize,
   defaultPiecePlacementEffect, defaultTrayFractions, frameRateLimits, hasProgress, pickerPreviewSizes, piecePlacementEffects, trayPositions,
-  type PuzzleCompletion, type PuzzleOptions, type PuzzleProgress, type PuzzleSetup, type SaveData,
+  type PuzzleCompletion, type PuzzleOptions, type PuzzleProgress, type SaveData,
 } from './GameSave.ts';
 import { isRecord, migrateSave, saveVersion } from './saveMigrations.ts';
 
@@ -22,7 +23,7 @@ export const emptySave: SaveData = {
     gameSounds: defaultGameSounds,
     music: defaultMusic,
   },
-  progress: {}, history: {},
+  progress: {}, history: {}, rewards: {},
 };
 
 export function encodeSave(data: SaveData): string {
@@ -48,6 +49,8 @@ function keptSavedEntries(document: Record<string, unknown>, data: SaveData): bo
   return isRecord(document.progress) && Object.keys(document.progress).length === Object.keys(data.progress).length
     && isRecord(document.history) && Object.entries(document.history).every(([key, entries]) =>
       Array.isArray(entries) && Object.hasOwn(data.history, key) && entries.length === data.history[key].length)
+    && isRecord(document.rewards) && Object.entries(document.rewards).every(([key, ids]) =>
+      Array.isArray(ids) && Object.hasOwn(data.rewards, key) && ids.length === data.rewards[key].length)
     && (document.recentOptions === undefined || data.recentOptions !== undefined);
 }
 
@@ -95,7 +98,18 @@ function readSave(data: Record<string, unknown>): SaveData {
     history: readEntries(data.history, (value) => Array.isArray(value)
       ? value.map(readCompletion).filter((entry): entry is PuzzleCompletion => entry !== undefined)
       : undefined),
+    rewards: readEntries(data.rewards, readRewards),
   };
+}
+
+function readRewards(value: unknown): readonly PuzzleRewardId[] | undefined {
+  if (!Array.isArray(value)) return;
+  const rewards = new Set<PuzzleRewardId>();
+  for (const id of value) {
+    const reward = puzzleRewardIds.find((candidate) => candidate === id);
+    if (reward) rewards.add(reward);
+  }
+  return [...rewards];
 }
 
 function readFraction(value: unknown): number | undefined {
@@ -152,25 +166,27 @@ function readSize(value: unknown): PuzzleSize | undefined {
   return { width, height, columns, rows, snapTolerance };
 }
 
-function readSetup(value: unknown): PuzzleSetup | undefined {
+function readSetupMetadata(value: unknown): PuzzleCompletion['setup'] | undefined {
   if (!isRecord(value)) return;
-  const size = readSize(value.size);
+  const targetTier = value.targetTier === null ? null : puzzleTierIds.find((tier) => tier === value.targetTier);
   const { seed, connectorStyle, animationSpeed, challengeMode, pieceRotation } = value;
-  if (!size || typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff
+  if (targetTier === undefined || typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff
     || !isConnectorStyle(connectorStyle) || !isAnimationSpeed(animationSpeed) || !isChallengeMode(challengeMode)
     || typeof pieceRotation !== 'boolean') return;
-  return { size, seed, connectorStyle, animationSpeed, challengeMode, pieceRotation };
+  return { targetTier, seed, connectorStyle, animationSpeed, challengeMode, pieceRotation };
 }
 
 function readProgress(value: unknown): PuzzleProgress | undefined {
-  if (!isRecord(value)) return;
-  const setup = readSetup(value.setup);
+  if (!isRecord(value) || !isRecord(value.setup)) return;
+  const metadata = readSetupMetadata(value.setup);
+  const size = readSize(value.setup.size);
   const { placedPieceIds, trayOrientations, parkedGroups } = value;
-  if (!setup || !isRecord(trayOrientations) || !Array.isArray(placedPieceIds)
+  if (!metadata || !size || !isRecord(trayOrientations) || !Array.isArray(placedPieceIds)
     || !Array.isArray(parkedGroups)
-    || placedPieceIds.length >= getPieceCount(setup.size)
+    || placedPieceIds.length >= getPieceCount(size)
     || !placedPieceIds.every((id): id is string => typeof id === 'string')) return;
-  const puzzle = createPuzzle(setup.size, setup.connectorStyle, setup.seed, setup.challengeMode, setup.pieceRotation);
+  const setup = { ...metadata, size };
+  const puzzle = createPuzzle(size, setup.connectorStyle, setup.seed, setup.challengeMode, setup.pieceRotation);
   const play = new PuzzlePlay(puzzle);
   if (!play.restore({ placedPieceIds, trayOrientations, parkedGroups })) return;
   const snapshot = play.snapshot();
@@ -179,7 +195,7 @@ function readProgress(value: unknown): PuzzleProgress | undefined {
 
 function readCompletion(value: unknown): PuzzleCompletion | undefined {
   if (!isRecord(value)) return;
-  const setup = readSetup(value.setup);
+  const setup = readSetupMetadata(value.setup);
   const { completedAt } = value;
   if (setup && typeof completedAt === 'string' && Number.isFinite(Date.parse(completedAt))) {
     return { setup, completedAt };

@@ -410,6 +410,7 @@ scenario('settings wizard customizes a returning player save and previews every 
   });
   const setup = { size: compactSize, seed: 233, connectorStyle: 'classic', animationSpeed: 'Normal',
     challengeMode: 'none', pieceRotation: false };
+  const { size: _size, ...completionSetup } = setup;
   const prior = {
     version: 16,
     settings: { theme: 'Slate', filter: 'sepia', gameSounds: { enabled: true, volume: 0.6 },
@@ -425,9 +426,13 @@ scenario('settings wizard customizes a returning player save and previews every 
   const action = (text) => clickControl(page, { sceneKey, text, action: true }, true);
   const choose = (name) => clickControl(page, { sceneKey, name }, true);
   await uiControl(page, { sceneKey, text: 'Keep settings', action: true });
-  assert.deepEqual(await readSave(page), {
+  const migrated = {
     ...prior, version: saveVersion, settings: { ...prior.settings, settingsWizardCompleted: false },
-  });
+    progress: { Windmill: { ...prior.progress.Windmill, setup: { ...setup, targetTier: null } } },
+    history: { Lighthouse: [{ ...prior.history.Lighthouse[0], setup: { ...completionSetup, targetTier: null } }] },
+    rewards: { Lighthouse: ['wood'] },
+  };
+  assert.deepEqual(await readSave(page), migrated);
   await action('Customize');
   await choose('Game sounds: Off');
   await page.reload();
@@ -475,8 +480,8 @@ scenario('settings wizard customizes a returning player save and previews every 
   assert.equal(settings.piecePlacementEffect, 'Stars');
   assert.deepEqual(settings.gameSounds, { enabled: false, volume: 0.6 });
   assert.deepEqual(settings.music, { autoplay: true, volume: 0.25 });
-  assert.deepEqual(progress, prior.progress);
-  assert.deepEqual(history, prior.history);
+  assert.deepEqual(progress, migrated.progress);
+  assert.deepEqual(history, migrated.history);
   assert.equal(await page.evaluate(() => window.fixtureGame.scene.isActive('MusicPlayer')), true);
   await page.reload();
   await uiControl(page, { sceneKey: 'Landing', name: 'browse-All' });
@@ -787,7 +792,7 @@ scenario('touch board tools fit on compact screens and distinguish taps from pin
   await page.evaluate((save) => localStorage.setItem('live-jigsaw.save', JSON.stringify(save)), {
     version: saveVersion,
     progress: { Windmill: {
-      setup: { size: compactSize, seed: 42, connectorStyle: 'none', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
+      setup: { size: compactSize, targetTier: null, seed: 42, connectorStyle: 'none', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
       placedPieceIds, trayOrientations: {}, parkedGroups,
     } },
   });
@@ -1101,7 +1106,7 @@ scenario('Resume Puzzle wraps its actions and preserves the save when cancelled'
       await page.addInitScript(({ version, size }) => localStorage.setItem('live-jigsaw.save', JSON.stringify({
         version,
         progress: { Windmill: {
-          setup: { size, seed: 42, connectorStyle: 'classic', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
+          setup: { size, targetTier: null, seed: 42, connectorStyle: 'classic', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
           placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [],
         } },
       })), { version: saveVersion, size: compactSize });
@@ -2688,7 +2693,8 @@ scenario('a parking-only 420-piece save resumes across tablet orientations and r
     const key = 'live-jigsaw.save';
     const save = JSON.parse(localStorage.getItem(key));
     save.progress.Windmill = { ...attempt, placedPieceIds: [attempt.parkedGroups[0].anchorPieceId] };
-    save.history.Lighthouse = [{ setup: attempt.setup, completedAt: '2025-01-01T12:00:00.000Z' }];
+    const { size: _size, ...setup } = attempt.setup;
+    save.history.Lighthouse = [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }];
     localStorage.setItem(key, JSON.stringify(save));
   }, saved);
   await page.reload();
@@ -2705,7 +2711,7 @@ scenario('the 420-piece Square tray renders cutouts without opposite-edge bleed'
   }, `${compactPuzzlePath}?currentSizes`);
   const setup = {
     size: puzzleSizePresets.at(-1).square,
-    seed: 233, connectorStyle: 'classic', animationSpeed: 'Fast', challengeMode: 'none', pieceRotation: false,
+    targetTier: 420, seed: 233, connectorStyle: 'classic', animationSpeed: 'Fast', challengeMode: 'none', pieceRotation: false,
   };
   // This piece has an inward top connector and a flat bottom edge.
   const pieceId = 'piece-14-1';
@@ -2738,7 +2744,7 @@ const testCompletionParticleSizing = (effect, particleName) => async (t) => {
     viewport: { width: 1320, height: 780 },
   }, currentSizesPuzzlePath);
   const size = puzzleSizePresets.at(-1)['horizontal-long'];
-  const setup = { size, seed: 233, connectorStyle: 'none', animationSpeed: 'Fast', challengeMode: 'none', pieceRotation: false };
+  const setup = { size, targetTier: 420, seed: 233, connectorStyle: 'none', animationSpeed: 'Fast', challengeMode: 'none', pieceRotation: false };
   const pieceId = 'piece-0-0';
   const placedPieceIds = createPuzzle(size, setup.connectorStyle, setup.seed).pieces
     .map(({ id }) => id).filter((id) => id !== pieceId);
@@ -3755,7 +3761,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
   assert.deepEqual((await readSave(page)).settings, {
     theme: 'Slate', filter: 'sepia', trayFractions: { vertical: 0, horizontal: 0 }, allowLoosePiecesOnBoard: false,
     pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds: { enabled: true, volume: 1 },
-    music: { autoplay: false, volume: 0.35 }, frameRateLimit: 0,
+    music: { autoplay: false, volume: 0.35 }, frameRateLimit: 0, settingsWizardCompleted: false,
   });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [39, 51, 68, 255]);
   assert.deepEqual(errors, []);
@@ -3781,7 +3787,7 @@ scenario('older saves migrate with settings, options, progress, and history inta
   const gameSounds = { enabled: true, volume: 1 };
   const music = { autoplay: false, volume: 0.35 };
   const frameRateLimit = 0;
-  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit };
+  const migratedSettings = { ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false };
   const sequentialCompletion = {
     setup: { ...setup, challengeMode: 'sequential' }, completedAt: '2025-01-02T12:00:00.000Z',
   };
@@ -3819,6 +3825,9 @@ scenario('older saves migrate with settings, options, progress, and history inta
     ] },
   };
   const noneSetup = { ...noneSetupV5, pieceRotation: false };
+  const { size: _size, ...completionSetup } = noneSetup;
+  const legacyHistory = { Lighthouse: [{ ...original.history.Lighthouse[0], setup: { ...completionSetup, targetTier: 420 } }] };
+  const legacyRewards = { Lighthouse: ['wood', 'gold'] };
   for (const previous of [original, { ...original, version: 2, settings }, version3, version4, version5]) {
     await storeSave(previous);
     await page.reload();
@@ -3831,11 +3840,12 @@ scenario('older saves migrate with settings, options, progress, and history inta
         pieceCount: previous.version >= 4 ? 40 : 8, connectorStyle: 'classic', animationSpeed: 'Normal',
         challengeMode: 'none', pieceRotation: false, pieceShape: 'square',
       },
-      progress: { Windmill: { ...original.progress.Windmill, setup: noneSetup, trayOrientations: {}, parkedGroups: [] } },
+      progress: { Windmill: { ...original.progress.Windmill, setup: { ...noneSetup, targetTier: null }, trayOrientations: {}, parkedGroups: [] } },
       history: { Lighthouse: [
-        { ...original.history.Lighthouse[0], setup: noneSetup },
-        ...(previous.version >= 3 ? [{ ...sequentialCompletion, setup: { ...sequentialSetupV5, pieceRotation: false } }] : []),
+        { ...original.history.Lighthouse[0], setup: { ...completionSetup, targetTier: null } },
+        ...(previous.version >= 3 ? [{ ...sequentialCompletion, setup: { ...completionSetup, targetTier: null, challengeMode: 'sequential' } }] : []),
       ] },
+      rewards: { Lighthouse: previous.version >= 3 ? ['wood', 'glass'] : ['wood'] },
     });
   }
   const hasStatusInk = (screenshot, left, top, right, bottom) => {
@@ -3848,14 +3858,17 @@ scenario('older saves migrate with settings, options, progress, and history inta
     }
     return false;
   };
-  assert.ok(hasStatusInk(await canvas.screenshot(), 478, 431, 633, 448), 'Status should align to the right on a wide card');
-  await page.setViewportSize({ width: 320, height: 780 });
-  await page.waitForFunction(() => document.querySelector('canvas').width === 320);
-  const artworkBottom = await page.evaluate(() => {
+  const firstArtworkBottom = () => page.evaluate(() => {
     const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
     const [card] = panel.getElement('panel.cards').getChildren();
     return Math.round(card.getChildren().find(({ type }) => type === 'RenderTexture').getBounds().bottom);
   });
+  const wideArtworkBottom = await firstArtworkBottom();
+  assert.ok(hasStatusInk(await canvas.screenshot(), 478, wideArtworkBottom + 42, 633, wideArtworkBottom + 59),
+    'Status should align to the right on a wide card');
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.waitForFunction(() => document.querySelector('canvas').width === 320);
+  const artworkBottom = await firstArtworkBottom();
   assert.ok(hasStatusInk(await canvas.screenshot(), 30, artworkBottom + 62, 185, artworkBottom + 84),
     'Status should have its own line on a narrow card');
   await page.setViewportSize({ width: 1320, height: 780 });
@@ -3879,7 +3892,8 @@ scenario('older saves migrate with settings, options, progress, and history inta
   await waitForText('1 of 392 placed');
   assert.deepEqual(await readSave(page), {
     ...version6, version: saveVersion, settings: migratedSettings,
-    progress: { Windmill: { ...version6.progress.Windmill, parkedGroups: [] } },
+    progress: { Windmill: { ...version6.progress.Windmill, setup: { ...legacySetup, targetTier: 420 }, parkedGroups: [] } },
+    history: legacyHistory, rewards: legacyRewards,
     recentOptions: { ...version6.recentOptions, pieceCount: 420, pieceShape: 'square' },
   });
   await clickDialog(-320, -210);
@@ -3898,7 +3912,8 @@ scenario('older saves migrate with settings, options, progress, and history inta
   await waitForText('1 of 392 placed');
   assert.deepEqual(await readSave(page), {
     ...version7, version: saveVersion, settings: migratedSettings,
-    progress: { Windmill: { ...version7.progress.Windmill, parkedGroups: [] } },
+    progress: { Windmill: { ...version7.progress.Windmill, setup: { ...legacySetup, targetTier: 420 }, parkedGroups: [] } },
+    history: legacyHistory, rewards: legacyRewards,
     recentOptions: { ...version7.recentOptions, pieceCount: 300 },
   });
 
@@ -3916,9 +3931,10 @@ scenario('older saves migrate with settings, options, progress, and history inta
   await page.reload();
   await waitForText('Completed');
   await waitForText('1 of 8 placed');
+  const rotatedProgress = { Windmill: { ...version8.progress.Windmill, setup: { ...version8.progress.Windmill.setup, targetTier: null }, parkedGroups: [] } };
   assert.deepEqual(await readSave(page), {
     ...version8, version: saveVersion, settings: { ...migratedSettings, trayFractions: version8.settings.trayFractions },
-    progress: { Windmill: { ...version8.progress.Windmill, parkedGroups: [] } },
+    progress: rotatedProgress, history: legacyHistory, rewards: legacyRewards,
   });
 
   const version9 = {
@@ -3939,9 +3955,20 @@ scenario('older saves migrate with settings, options, progress, and history inta
     await waitForText('1 of 8 placed');
     assert.deepEqual(await readSave(page), {
       ...version13, version: saveVersion,
-      settings: { ...version13.settings, gameSounds: previous.settings.gameSounds ?? gameSounds, music: previous.settings.music ?? music, frameRateLimit },
+      settings: { ...version13.settings, gameSounds: previous.settings.gameSounds ?? gameSounds, music: previous.settings.music ?? music, frameRateLimit, settingsWizardCompleted: false },
+      progress: rotatedProgress, history: legacyHistory, rewards: legacyRewards,
     });
   }
+
+  const version17 = { ...version15, version: 17, settings: { ...version15.settings, frameRateLimit: 30, settingsWizardCompleted: true } };
+  await storeSave(version17);
+  await page.reload();
+  await waitForText('1 of 8 placed');
+  const version18 = { ...version17, version: saveVersion, progress: rotatedProgress, history: legacyHistory, rewards: legacyRewards };
+  assert.deepEqual(await readSave(page), version18);
+  await page.reload();
+  await waitForText('1 of 8 placed');
+  assert.deepEqual(await readSave(page), version18);
 
   const future = { ...original, version: 99, futureField: { keep: true } };
   await storeSave(future);
@@ -5423,8 +5450,9 @@ scenario('Sequential locks tray pieces while keeping touch scrolling and saves t
   await page.touchscreen.tap(340, 180);
   await waitForText('Resume');
   await clickDialog(100, resumeActionY);
-  assert.deepEqual(await firstSlot(), nextColor);
+  await waitForText('1 of 8 placed');
   const resumed = await playLayout(page);
+  assert.deepEqual(await firstSlot(), nextColor);
   const next = resumed.tray[0];
   const resumedTarget = cellCenter(resumed, 3, 0);
   await moveFinger(next.x, next.y, resumedTarget.x, resumedTarget.y);
@@ -5571,6 +5599,132 @@ scenario('the development shortcut completes a rotated challenge and records it 
   assert.deepEqual(errors, []);
 }, 40_000);
 
+scenario('new material pieces follow the artwork reveal and do not replay after reload', async (t) => {
+  const { page, canvas, waitForText, errors, clickDialog } = await openPuzzle(t,
+    { viewport: { width: 1320, height: 780 } }, '/tests/fixtures/compact-puzzle.html', undefined, true);
+  const puzzle = createPuzzle(compactSize, 'none', 42, 'no-guide', true);
+  const placedPieceIds = ['piece-0-0'];
+  const trayOrientations = Object.fromEntries(puzzle.trayPieces.filter(({ id }) => !placedPieceIds.includes(id))
+    .map(({ id }) => [id, puzzle.orientationOf(id)]));
+  const attempt = {
+    setup: { size: compactSize, targetTier: 300, seed: 42, connectorStyle: 'none', animationSpeed: 'Normal',
+      challengeMode: 'no-guide', pieceRotation: true },
+    placedPieceIds, trayOrientations, parkedGroups: [],
+  };
+  const expectedPieces = ['wood', 'silver', 'obsidian', 'titanium'];
+  const resume = async () => {
+    await page.evaluate(({ version, attempt }) => {
+      const key = 'live-jigsaw.save';
+      const save = JSON.parse(localStorage.getItem(key)) ?? { version };
+      const settings = { ...save.settings, theme: 'Forest', piecePlacementEffect: 'Spark Burst' };
+      localStorage.setItem(key, JSON.stringify({ ...save, settings, progress: { Windmill: attempt } }));
+    }, { version: saveVersion, attempt });
+    await page.reload();
+    await waitForPicker(page);
+    await clickDialog(-320, -210);
+    await waitForText('Resume');
+    await clickDialog(100, resumeActionY);
+    await playLayout(page);
+  };
+  await resume();
+  await page.setViewportSize({ width: 1320, height: 420 });
+  await playLayout(page);
+  await page.evaluate(() => {
+    const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
+    const camera = scene.cameras.getCamera('Puzzle board');
+    const layer = scene.children.list.find((object) => object.type === 'Layer' && !(object.cameraFilter & camera.id));
+    const watch = window.rewardWatch = { camera, layer };
+    const addContainer = scene.add.container;
+    scene.add.container = function (...args) {
+      const container = addContainer.apply(this, args);
+      if (!watch.panel && layer.getByName('Finished artwork')) {
+        watch.panel = container;
+        watch.artworkAlpha = layer.getByName('Finished artwork').alpha;
+        watch.alreadySaved = JSON.parse(localStorage.getItem('live-jigsaw.save')).rewards.Windmill;
+      }
+      return container;
+    };
+    scene.events.once('shutdown', () => { scene.add.container = addContainer; });
+  });
+  await page.keyboard.press('Control+Shift+F');
+  await waitForText('8 of 8 placed');
+  const { progress, history, rewards } = await readSave(page);
+  assert.equal(progress.Windmill, undefined);
+  assert.equal(history.Windmill[0].setup.targetTier, 300);
+  assert.equal(history.Windmill[0].setup.size, undefined);
+  assert.deepEqual(rewards.Windmill, expectedPieces);
+  await page.waitForFunction(() => window.rewardWatch.panel?.alpha === 1
+    && window.rewardWatch.layer.getByName('Placement spark burst'));
+  const sample = await page.evaluate(() => {
+    const { panel, layer, camera } = window.rewardWatch;
+    const x = Math.round(panel.x + 18);
+    const y = Math.round(panel.y + 22);
+    const point = camera.getWorldPoint(x, y);
+    return { x, y, overArtwork: layer.getByName('Finished artwork').getBounds().contains(point.x, point.y) };
+  });
+  const screenshot = await canvas.screenshot({ scale: 'css' });
+  assert.ok(await page.evaluate(() => Boolean(window.rewardWatch.layer.getByName('Placement spark burst'))),
+    'The screenshot was taken while celebration particles were active');
+  assert.ok(sample.overArtwork, 'The sampled part of the panel overlaps the finished artwork');
+  const pixel = await pixelAt(page, screenshot, sample.x, sample.y);
+  assert.ok([48, 69, 63, 255].every((channel, index) => Math.abs(channel - pixel[index]) <= 8),
+    `Expected the translucent Forest panel surface over the artwork, got rgba(${pixel.join(', ')})`);
+  const revealed = await page.evaluate(() => {
+    const { panel, artworkAlpha, alreadySaved } = window.rewardWatch;
+    const icons = panel.list.filter(({ type }) => type === 'Image');
+    const canvas = document.createElement('canvas');
+    canvas.width = 624;
+    canvas.height = 744;
+    const context = canvas.getContext('2d');
+    context.drawImage(icons[0].texture.getSourceImage(), 0, 0);
+    const woodAlpha = (x, y) => context.getImageData(x, y, 1, 1).data[3];
+    return {
+      artworkAlpha, alreadySaved,
+      labels: panel.list.filter(({ type }) => type === 'Text').map(({ text }) => text),
+      frames: icons.map(({ frame }) => frame.name),
+      textureCount: new Set(icons.map(({ texture }) => texture)).size,
+      woodAlpha: [woodAlpha(14, 14), woodAlpha(136, 142), woodAlpha(134, 232)],
+      interactive: Boolean(panel.input),
+    };
+  });
+  assert.deepEqual(revealed, {
+    artworkAlpha: 1, alreadySaved: expectedPieces,
+    labels: ['New material pieces', 'Wood', 'Silver', 'Obsidian', 'Titanium'], frames: expectedPieces,
+    textureCount: 1, woodAlpha: [0, 255, 255], interactive: false,
+  });
+  await page.setViewportSize({ width: 300, height: 640 });
+  await page.waitForFunction(() => {
+    const { panel } = window.rewardWatch;
+    const icons = panel.list.filter(({ type }) => type === 'Image');
+    return panel.x >= 0 && panel.x + panel.getBounds().width <= 300 && icons.at(-1).y > icons[0].y;
+  });
+  await pressHeader(page, 'All puzzles');
+  await waitForPicker(page);
+  assert.equal(await page.evaluate(() => Boolean(window.rewardWatch.panel.scene)), false);
+  const pickerRewards = await page.evaluate(() => {
+    const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const [card] = panel.getElement('panel.cards').getChildren();
+    return card.getChildren().filter(({ texture }) => texture?.key === 'puzzle-reward-pieces')
+      .map(({ frame }) => frame.name);
+  });
+  assert.deepEqual(pickerRewards, expectedPieces, 'The picker shows the just-earned pieces on return');
+
+  await page.setViewportSize({ width: 1320, height: 780 });
+  await resume();
+  await page.keyboard.press('Control+Shift+F');
+  await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
+  assert.equal(await page.evaluate(() => {
+    const scene = window.puzzleArtworkScene.sys.game.scene.getScene('PlayPuzzle');
+    const name = 'New material pieces';
+    return scene.children.list.some((object) => object.name === name
+      || (object.type === 'Layer' && object.getByName(name)));
+  }), false, 'The repeat clear still celebrates, without replaying awards');
+  const repeated = await readSave(page);
+  assert.equal(repeated.history.Windmill.length, 2);
+  assert.deepEqual(repeated.rewards.Windmill, expectedPieces);
+  assert.deepEqual(errors, []);
+}, 40_000);
+
 scenario('the puzzle seed selects the celebration ripple origin', async (t) => {
   const { page, waitForText, errors, clickDialog } = await openPuzzle(t,
     { viewport: { width: 1320, height: 780 } }, '/tests/fixtures/compact-puzzle.html', undefined, true);
@@ -5585,7 +5739,7 @@ scenario('the puzzle seed selects the celebration ripple origin', async (t) => {
   ]) {
     await page.evaluate(({ seed, size, version }) => localStorage.setItem('live-jigsaw.save', JSON.stringify({
       version, progress: { Windmill: {
-        setup: { seed, size, connectorStyle: 'none', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
+        setup: { seed, size, targetTier: null, connectorStyle: 'none', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
         placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [],
       } },
     })), { seed, size: compactSize, version: saveVersion });
@@ -5737,6 +5891,7 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   assert.equal(firstSave.setup.connectorStyle, 'none');
   assert.equal(firstSave.setup.animationSpeed, 'Fast');
   assert.equal(firstSave.setup.challengeMode, 'no-guide');
+  assert.equal(firstSave.setup.targetTier, 40);
   assert.deepEqual(firstSave.setup.size, { width: 512, height: 288, columns: 4, rows: 2, snapTolerance: 28 });
   assert.ok(Number.isInteger(firstSave.setup.seed));
   const placedColor = await pixelAt(page, await canvas.screenshot(), firstTarget.x, firstTarget.y);
@@ -5790,7 +5945,9 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   assert.ok(boardEdge > 24 && boardEdge < startingEdge, 'The board should grow while the tray is still sliding away');
   await uiControl(page, { name: 'All puzzles', primary: false });
   assert.equal(await getAttempt(), undefined);
-  assert.deepEqual((await getHistory()).map(({ setup }) => setup), [firstSave.setup]);
+  const completionSetup = ({ size: _size, ...setup }) => setup;
+  assert.deepEqual((await getHistory()).map(({ setup }) => setup), [completionSetup(firstSave.setup)]);
+  assert.deepEqual((await readSave(page)).rewards.Windmill, ['wood', 'obsidian']);
   await uiControl(page, { name: 'All puzzles', primary: true }, 15_000);
   await page.waitForFunction(() => window.completionWatch.audioFinishedAt);
   const { cues, effects, originalVolume, volumeAtAudioEnd, audioFinishedAt, lastEffectEndedAt } = await page.evaluate(() => {
@@ -5857,7 +6014,8 @@ scenario('No Guide progress resumes, resets, and records each completion', async
   await page.setViewportSize({ width: 1320, height: 780 });
   await page.reload();
   await waitForText('Completed');
-  assert.deepEqual((await getHistory()).map(({ setup }) => setup), [firstSave.setup, freshSetup]);
+  assert.deepEqual((await readSave(page)).rewards.Windmill, ['wood', 'obsidian']);
+  assert.deepEqual((await getHistory()).map(({ setup }) => setup), [completionSetup(firstSave.setup), completionSetup(freshSetup)]);
   assert.ok((await getHistory()).every(({ completedAt }) => Number.isFinite(Date.parse(completedAt))));
 
   await page.evaluate((attempt) => {
@@ -5881,8 +6039,9 @@ scenario('picker tag and completion filters combine and refresh after play', asy
   });
   const setup = {
     size: { width: 512, height: 288, columns: 4, rows: 2, snapTolerance: 28 },
-    seed: 42, connectorStyle: 'none', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false,
+    targetTier: null, seed: 42, connectorStyle: 'none', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false,
   };
+  const { size: _size, ...completionSetup } = setup;
   const original = {
     version: saveVersion,
     settings: { trayFractions: { vertical: 0, horizontal: 0 }, allowLoosePiecesOnBoard: false },
@@ -5895,7 +6054,8 @@ scenario('picker tag and completion filters combine and refresh after play', asy
         parkedGroups: [],
       },
     },
-    history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
+    history: { Lighthouse: [{ setup: completionSetup, completedAt: '2025-01-01T12:00:00.000Z' }] },
+    rewards: { Lighthouse: ['wood'] },
   };
   await page.evaluate((save) => localStorage.setItem('live-jigsaw.save', JSON.stringify(save)), original);
   await page.reload();
@@ -6362,6 +6522,191 @@ scenario('compact picker ellipsis opens details with the preview and inline cred
   assert.deepEqual(errors, []);
 });
 
+scenario('mixed picker rows align artwork and title tops in Full and Compact', async (t) => {
+  const { page, errors } = await openPuzzle(t, { viewport: { width: 1320, height: 780 } },
+    '/tests/fixtures/compact-puzzle.html', async (page) => {
+      await page.addInitScript((version) => localStorage.setItem('live-jigsaw.save', JSON.stringify({
+        version, settings: { pickerPreviewSize: 'Full' }, rewards: { Windmill: ['wood'] },
+      })), saveVersion);
+    }, true);
+
+  const measure = async (compact) => {
+    const cards = await page.waitForFunction((compact) => {
+      const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+      const neighbours = panel.getElement('panel.cards').getChildren().slice(0, 2);
+      const bounds = [];
+      for (const card of neighbours) {
+        const objects = card.getChildren();
+        const artwork = objects.find(({ type }) => type === 'RenderTexture');
+        const title = objects.find(({ type, style }) => type === 'Text' && style.fontStyle === 'bold');
+        if (!artwork || !title || objects.some(({ name, visible }) => name === 'picker-more' && visible) !== compact) return;
+        bounds.push({ left: artwork.getBounds().left, artworkTop: artwork.getBounds().top,
+          titleTop: title.getBounds().top, hasRewards: objects.some(({ name }) => name === 'picker-rewards') });
+      }
+      if (bounds.length === 2) return bounds;
+    }, compact, { timeout: 4000 });
+    const [earned, unearned] = await cards.jsonValue();
+    assert.ok(earned.left < unearned.left, 'The cards should be horizontal neighbours');
+    assert.deepEqual([earned.hasRewards, unearned.hasRewards], [true, false]);
+    return { artwork: unearned.artworkTop - earned.artworkTop, title: unearned.titleTop - earned.titleTop };
+  };
+
+  const full = await measure(false);
+  await clickControl(page, { name: 'preview-size-Compact' });
+  const compact = await measure(true);
+  assert.deepEqual({ full, compact }, { full: { artwork: 0, title: 0 }, compact: { artwork: 0, title: 0 } });
+  assert.deepEqual(errors, []);
+});
+
+scenario('earned picker badges are visible in both layouts and open scroll-safe details without credits', async (t) => {
+  const pieces = ['wood', 'bronze', 'silver', 'gold', 'copper', 'glass', 'jade', 'obsidian', 'titanium'];
+  const { page, canvas, waitForText, errors } = await openPuzzle(t, {
+    viewport: { width: 1320, height: 780 }, hasTouch: true, isMobile: true,
+  }, '/tests/fixtures/compact-puzzle.html?uncreditedLighthouse', async (page) => {
+    await page.addInitScript(({ version, size, pieces }) => {
+      const key = 'live-jigsaw.save';
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, JSON.stringify({ version, settings: { pickerPreviewSize: 'Full' },
+        rewards: { Lighthouse: pieces },
+        progress: { Lighthouse: {
+          setup: { size, targetTier: 40, seed: 42, connectorStyle: 'classic', animationSpeed: 'Normal',
+            challengeMode: 'none', pieceRotation: false },
+          placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [],
+        } },
+      }));
+    }, { version: saveVersion, size: compactSize, pieces });
+  }, true);
+
+  const badgeLayout = () => page.evaluate(() => {
+    const scene = window.puzzlePickerScene;
+    const panel = scene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const cards = panel.getElement('panel.cards').getChildren();
+    const card = cards.find((card) => card.getChildren().some(({ name }) => name === 'picker-rewards'));
+    const objects = card.getChildren();
+    const action = objects.find(({ name }) => name === 'picker-rewards');
+    const icons = objects.filter(({ texture }) => texture?.key === 'puzzle-reward-pieces');
+    const [wood] = icons;
+    window.pickerBadgeIcons = icons;
+    return {
+      frames: icons.map(({ frame }) => frame.name),
+      fits: icons.every((piece) => piece.getBounds().left >= action.x - action.width - 0.01
+        && piece.getBounds().right < action.x && piece.y === action.y),
+      hasCredits: objects.some(({ name }) => name === 'picker-credits'),
+      otherCardHasRewards: cards.some((other) => other !== card
+        && other.getChildren().some(({ name }) => name === 'picker-rewards')),
+      hitHeight: action.height,
+      compact: objects.some(({ name, visible }) => visible && name === 'picker-more'),
+      badge: [Math.round(wood.x + wood.displayWidth * 0.15), Math.round(wood.y + wood.displayHeight * 0.07)],
+      artwork: [card.x + card.width / 2, card.y + 35],
+    };
+  });
+  const assertVisibleBadges = async () => {
+    const layout = await badgeLayout();
+    assert.deepEqual(layout.frames, pieces);
+    assert.equal(layout.hasCredits, false);
+    assert.equal(layout.otherCardHasRewards, false);
+    assert.ok(layout.fits && layout.hitHeight >= 44, JSON.stringify(layout));
+    const visible = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.badge);
+    await page.evaluate(() => { window.pickerBadgeIcons[0].setVisible(false); });
+    const hidden = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.badge);
+    await page.evaluate(() => { window.pickerBadgeIcons[0].setVisible(true); });
+    assert.notDeepEqual(visible, hidden, 'The earned Wood badge should be painted on the canvas');
+    return layout;
+  };
+  const assertDetails = async (point) => {
+    await page.touchscreen.tap(...point);
+    await waitForText('Earned material pieces');
+    const details = await page.evaluate(() => {
+      const dialog = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexDialog');
+      const objects = dialog.getElement('content.panel').getAllChildren();
+      window.detailsBadgeIcons = objects.filter(({ texture }) => texture?.key === 'puzzle-reward-pieces');
+      return { labels: objects.flatMap(({ text }) => text ? [text] : []),
+        frames: window.detailsBadgeIcons.map(({ frame }) => frame.name) };
+    });
+    assert.deepEqual(details.frames, pieces);
+    assert.ok(details.labels.includes('1 of 8 placed'));
+    assert.ok(details.labels.includes('Titanium'));
+    assert.ok(details.labels.some((text) => text.includes('with rotation and either Seed or No Guide in the same run')));
+    assert.ok(!details.labels.includes('Artwork credits'));
+    await pressAction(page, 'Close', true);
+    await waitForDialogClosed(page, 'SelectPuzzle');
+    assert.ok(await page.evaluate(() => window.detailsBadgeIcons.every((icon) => !icon.scene)));
+  };
+
+  const full = await assertVisibleBadges();
+  assert.equal(full.compact, false);
+  await assertDetails(full.badge);
+  await clickControl(page, { name: 'preview-size-Compact' }, true);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.waitForFunction(() => window.puzzlePickerScene.scale.width === 390);
+  const compact = await assertVisibleBadges();
+  assert.equal(compact.compact, true);
+  await assertDetails(compact.badge);
+  await page.touchscreen.tap(...compact.artwork);
+  await waitForText('Resume');
+  await page.keyboard.press('Escape');
+  await waitForDialogClosed(page, 'SelectPuzzle');
+
+  const clippedBadge = await page.evaluate(([x, y]) => {
+    const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const clippedY = panel.y - 5;
+    panel.setChildOY(clippedY - y, true);
+    return [x, clippedY];
+  }, compact.badge);
+  await page.touchscreen.tap(...clippedBadge);
+  assert.equal(await page.evaluate(() => window.puzzlePickerScene.children.list.some(({ type }) => type === 'rexDialog')), false);
+  const settleScroll = () => page.evaluate(() => new Promise((resolve) => {
+    const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    let last = panel.childOY;
+    let stableFrames = 0;
+    const check = () => {
+      if (panel.childOY === last) stableFrames++;
+      else stableFrames = 0;
+      last = panel.childOY;
+      if (stableFrames >= 10) resolve(true);
+      else requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  }));
+  const resetScroll = async () => {
+    await settleScroll();
+    await page.waitForFunction(() => {
+      const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+      if (panel.childOY !== 0) panel.setChildOY(0, true);
+      return panel.childOY === 0 && panel.getElement('panel.cards').getChildren().some((card) =>
+        card.getChildren().some(({ name }) => name === 'picker-rewards'));
+    }, undefined, { timeout: 8000, polling: 'raf' });
+  };
+  await resetScroll();
+
+  const { dispatch, moveFinger } = await touchController(page);
+  await dispatch('touchStart', compact.badge);
+  await dispatch('touchCancel');
+  await moveFinger(...compact.badge, compact.badge[0], compact.badge[1] - 100);
+  await page.waitForFunction(() => window.puzzlePickerScene.children.list
+    .find(({ type }) => type === 'rexScrollablePanel').childOY < 0);
+  assert.equal(await page.evaluate(() => window.puzzlePickerScene.children.list.some(({ type }) => type === 'rexDialog')), false);
+  await settleScroll();
+  await page.waitForFunction(() => {
+    const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    if (panel.childOY !== panel.bottomChildOY) panel.setChildOY(panel.bottomChildOY, true);
+    return panel.childOY === panel.bottomChildOY && window.pickerBadgeIcons.every((icon) => !icon.scene);
+  }, undefined, { timeout: 8000, polling: 'raf' });
+  await resetScroll();
+
+  for (let visit = 0; visit < 2; visit++) {
+    await assertVisibleBadges();
+    await clickControl(page, { name: 'Back to browse' }, true);
+    await page.waitForFunction(() => window.pickerBadgeIcons.every((icon) => !icon.scene));
+    await waitForPicker(page);
+  }
+  await page.reload();
+  await waitForPicker(page);
+  assert.equal((await readSave(page)).settings.pickerPreviewSize, 'Compact');
+  await assertDetails((await assertVisibleBadges()).badge);
+  assert.deepEqual(errors, []);
+}, 40_000);
+
 scenario('compact picker details puts saved progress in the scrolling body', async (t) => {
   const { page, errors } = await openPuzzle(t, { viewport: { width: 375, height: 640 }, hasTouch: true },
     currentSizesPuzzlePath, async (page) => {
@@ -6369,7 +6714,7 @@ scenario('compact picker details puts saved progress in the scrolling body', asy
         version,
         settings: { pickerPreviewSize: 'Compact' },
         progress: { Windmill: {
-          setup: { size, seed: 42, connectorStyle: 'classic', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
+          setup: { size, targetTier: null, seed: 42, connectorStyle: 'classic', animationSpeed: 'Normal', challengeMode: 'none', pieceRotation: false },
           placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [],
         } },
       })), { version: saveVersion, size: compactSize });

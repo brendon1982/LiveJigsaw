@@ -21,6 +21,8 @@ import { musicTrackChanged, MusicPlayerScene, openMusicPlayer } from '../music/M
 import { openSettings } from '../settings/SettingsScene';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
 import { makeUnderlinedText } from '../components/underlinedText';
+import { preloadPuzzleRewardPieces } from '../components/puzzleRewardPieces';
+import { showPuzzleRewardSummary } from './puzzleRewardSummary';
 import piecePickupAudio from './assets/piece-pickup.mp3?no-inline';
 import pieceDropAudio from './assets/piece-drop.mp3?no-inline';
 import pieceRotatedAudio from './assets/piece-rotated.mp3?no-inline';
@@ -60,6 +62,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
   }
 
   preload() {
+    preloadPuzzleRewardPieces(this);
     for (const [key, url] of Object.entries(puzzleSounds)) {
       if (!this.cache.audio.exists(key)) this.load.audio(key, url);
     }
@@ -75,6 +78,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
     });
     let board: PuzzleBoardView | undefined;
     let loading: ReturnType<typeof showPuzzleLoading> | undefined = showPuzzleLoading(this);
+    let rewardSummary: ReturnType<typeof showPuzzleRewardSummary> | undefined;
 
     // Explicit scene data prevents Phaser from replaying the filters supplied by Landing.
     const backButton = makeBackButton(this, () => this.scene.start(SelectPuzzleScene.key, {}));
@@ -165,6 +169,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
       placeLink(song, songTitle, textRight);
       headerBottom = narrow ? textTop + textHeight : puzzleSpacing + rowHeight;
       loading?.layout(workspace());
+      rewardSummary?.layout(workspace());
     };
     this.scale.on(Phaser.Scale.Events.RESIZE, layoutHeader);
     music.events.on(musicTrackChanged, layoutHeader);
@@ -197,10 +202,16 @@ export class PlayPuzzleScene extends Phaser.Scene {
       this.playGameSound('piece-placed');
       updateProgress();
       if (puzzle.isComplete) {
-        gameSave.completeAttempt(source.scene.key, { setup, completedAt: new Date().toISOString() });
+        const { size: _size, ...completedSetup } = setup;
+        const newRewards = gameSave.completeAttempt(source.scene.key, {
+          setup: completedSetup, completedAt: new Date().toISOString(),
+        });
         prepareCelebrationCue();
         board?.showCompletion(
-          startCelebrationCue,
+          (overlay) => {
+            startCelebrationCue();
+            if (newRewards.length) rewardSummary = showPuzzleRewardSummary(this, overlay, newRewards, workspace());
+          },
           () => backButton.setData('primary', true),
           puzzleSizeForSameShape(source, size, celebrationParticleReferenceCount),
         );
@@ -257,6 +268,7 @@ export class PlayPuzzleScene extends Phaser.Scene {
       music.events.off(musicTrackChanged, layoutHeader);
       releaseCelebrationCue();
       loading?.destroy();
+      rewardSummary?.destroy();
       board?.destroy();
       capture.destroy();
     });

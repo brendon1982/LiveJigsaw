@@ -1,4 +1,4 @@
-import { availablePuzzleSizes, getPieceCount, pieceShapeIds, pieceShapes, type PieceShape, type PuzzleSize } from '../domain/puzzleSizes.ts';
+import { availablePuzzleSizes, getPieceCount, pieceShapeIds, pieceShapes, puzzleTierForPreset, type PieceShape, type PuzzleSize } from '../domain/puzzleSizes.ts';
 import { hasStaticPuzzleSize, staticPuzzleSizes } from '../domain/staticPuzzleSizes.ts';
 import type { PuzzleSource } from './PuzzleSource.ts';
 
@@ -8,7 +8,9 @@ export function hasPuzzleSizeChoice({ motion, maxViewport }: Pick<PuzzleSource, 
 
 export function puzzleSizeChoices({ motion, maxViewport }: Pick<PuzzleSource, 'motion' | 'maxViewport'>) {
   if (motion === 'Static') return staticPuzzleSizes(maxViewport);
-  return availablePuzzleSizes(maxViewport).map((preset) => ({ targetCount: getPieceCount(preset.square), preset }));
+  return availablePuzzleSizes(maxViewport).map((preset) => ({
+    targetTier: puzzleTierForPreset(preset), targetCount: getPieceCount(preset.square), preset,
+  }));
 }
 
 export function puzzleSizeForSameShape(source: Pick<PuzzleSource, 'motion' | 'maxViewport'>, current: PuzzleSize, targetCount: number) {

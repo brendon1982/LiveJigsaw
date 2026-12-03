@@ -24,6 +24,10 @@
       // Keep Windmill first on screen for the fixed-coordinate gameplay scenarios.
       puzzleSources.reverse();
       const fixtureOptions = new URLSearchParams(location.search);
+      if (fixtureOptions.has('uncreditedLighthouse')) {
+        const index = puzzleSources.findIndex(({ scene }) => scene.key === 'Lighthouse');
+        puzzleSources[index] = { ...puzzleSources[index], attribution: undefined };
+      }
       if (fixtureOptions.has('musicTest')) {
         const { MusicPlayerScene } = await import('../../src/ui/music/MusicPlayerScene');
         const createMusic = MusicPlayerScene.prototype.create;

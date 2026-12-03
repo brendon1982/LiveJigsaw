@@ -1,3 +1,6 @@
+import { puzzleRewardsV18, type PuzzleRewardId } from '../domain/puzzleRewards.ts';
+import type { PuzzleTier } from '../domain/puzzleSizes.ts';
+
 type DocumentFields = Record<string, unknown>;
 type Migration = (document: DocumentFields) => DocumentFields;
 
@@ -102,6 +105,7 @@ const migrations: readonly Migration[] = [
     ...document,
     settings: { ...(isRecord(document.settings) ? document.settings : {}), settingsWizardCompleted: false },
   }),
+  backfillVersion18Rewards,
 ];
 
 function withRotationOff(value: unknown): unknown {
@@ -144,6 +148,63 @@ function removeSetupSizeLabel(value: unknown): unknown {
 function mapSaveEntries(value: unknown, transform: (entry: unknown) => unknown): unknown {
   if (!isRecord(value)) return value;
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, transform(entry)]));
+}
+
+const version17TierBands = [
+  [420, 336, 504], [300, 240, 360], [144, 116, 172], [72, 58, 86], [40, 32, 48],
+] as const;
+const version17ConnectorStyles: readonly unknown[] = ['classic', 'rounded', 'angular', 'none'];
+const version17AnimationSpeeds: readonly unknown[] = ['Slow', 'Normal', 'Fast'];
+const version17ChallengeModes = ['none', 'sequential', 'sequential-window', 'no-guide', 'seed'] as const;
+
+function backfillVersion18Rewards(document: DocumentFields): DocumentFields {
+  const rewards = new Map<string, PuzzleRewardId[]>();
+  const history = isRecord(document.history) ? Object.fromEntries(Object.entries(document.history).map(([key, entries]) => {
+    if (!Array.isArray(entries)) return [key, entries];
+    const earned = new Set<PuzzleRewardId>();
+    const completions = entries.map((entry: unknown) => migrateVersion17Completion(entry, earned));
+    if (earned.size) rewards.set(key, [...earned]);
+    return [key, completions];
+  })) : document.history;
+  const progress = mapSaveEntries(document.progress, (entry) => {
+    if (!isRecord(entry) || !isRecord(entry.setup)) return entry;
+    const targetTier = version17Tier(entry.setup.size);
+    return { ...entry, setup: { ...entry.setup, targetTier } };
+  });
+  return { ...document, progress, history, rewards: Object.fromEntries(rewards) };
+}
+
+function migrateVersion17Completion(entry: unknown, earned: Set<PuzzleRewardId>): unknown {
+  if (!isRecord(entry) || !isRecord(entry.setup)) return null;
+  const { size, ...setup } = entry.setup;
+  const targetTier = version17Tier(size);
+  const { seed, connectorStyle, animationSpeed, pieceRotation } = setup;
+  const challengeMode = version17ChallengeModes.find((mode) => mode === setup.challengeMode);
+  const { completedAt } = entry;
+  if (targetTier === undefined || typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff
+    || !version17ConnectorStyles.includes(connectorStyle) || !version17AnimationSpeeds.includes(animationSpeed)
+    || !challengeMode || typeof pieceRotation !== 'boolean'
+    || typeof completedAt !== 'string' || !Number.isFinite(Date.parse(completedAt))) {
+    // Keep a rejected slot so the strict desktop decoder detects the lost entry.
+    return null;
+  }
+  for (const reward of puzzleRewardsV18({ targetTier, challengeMode, pieceRotation })) earned.add(reward);
+  return { ...entry, setup: { ...setup, targetTier } };
+}
+
+function version17Tier(size: unknown): PuzzleTier | null | undefined {
+  if (!isRecord(size)) return;
+  const { width, height, columns, rows, snapTolerance } = size;
+  if (!isPositiveInteger(width) || !isPositiveInteger(height) || !isPositiveInteger(columns) || !isPositiveInteger(rows)
+    || width < columns || height < rows || typeof snapTolerance !== 'number'
+    || !Number.isFinite(snapTolerance) || snapTolerance < 0) return;
+  const count = columns * rows;
+  if (count > 504) return;
+  return version17TierBands.find(([, minimum, maximum]) => count >= minimum && count <= maximum)?.[0] ?? null;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 export const saveVersion = migrations.length;

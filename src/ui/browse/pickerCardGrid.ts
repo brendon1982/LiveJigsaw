@@ -1,6 +1,6 @@
 import type { UIScene } from '../components/button';
 import { puzzleSpacing } from '../components/puzzleHeader';
-import { pickerCardHeight, type makePuzzlePickerCard } from './PuzzlePickerCard';
+import { pickerCardHeight, type makePuzzlePickerCard, type PickerCardFooter } from './PuzzlePickerCard';
 
 type Card = ReturnType<typeof makePuzzlePickerCard>;
 type CardLayout = { columns: number; width: number; stackStatus: boolean; compact: boolean };
@@ -19,8 +19,7 @@ export function makePickerCardGrid(scene: UIScene, createCard: (index: number) =
     const row = rows[Math.floor(index / columns)];
     card.layout(width, stackStatus, compact);
     const x = index % columns * (width + puzzleSpacing);
-    const y = row.top + (row.height - card.container.height) / 2;
-    content.setChildLocalPosition(card.container, x, y);
+    content.setChildLocalPosition(card.container, x, row.top);
   };
   const rowAt = (offset: number) => {
     let first = 0;
@@ -42,7 +41,7 @@ export function makePickerCardGrid(scene: UIScene, createCard: (index: number) =
       mounted.clear();
       windowStart = windowEnd = -1;
     },
-    reflow(next: CardLayout, cardCount: number, hasCredits: (index: number) => boolean) {
+    reflow(next: CardLayout, cardCount: number, footerFor: (index: number) => PickerCardFooter) {
       layout = next;
       count = cardCount;
       const { columns, width, stackStatus, compact } = layout;
@@ -51,7 +50,7 @@ export function makePickerCardGrid(scene: UIScene, createCard: (index: number) =
       for (let start = 0; start < count; start += columns) {
         let height = 0;
         for (let index = start; index < Math.min(start + columns, count); index++) {
-          height = Math.max(height, pickerCardHeight(width, stackStatus, compact, !compact && hasCredits(index)));
+          height = Math.max(height, pickerCardHeight(width, stackStatus, compact, footerFor(index)));
         }
         rows.push({ top, height });
         top += height + puzzleSpacing;

@@ -1,9 +1,10 @@
 import type { Size } from './geometry.ts';
-import { getPieceCount, pieceShapeIds, pieceShapes, puzzleSizePresets, type PuzzleSize, type PuzzleSizePreset } from './puzzleSizes.ts';
+import { getPieceCount, pieceShapeIds, pieceShapes, puzzleSizePresets, puzzleTierForPreset, type PuzzleSize, type PuzzleSizePreset } from './puzzleSizes.ts';
 
 const countVariance = 0.2;
-const targetPresets = puzzleSizePresets.map(({ square }) => ({
-  count: getPieceCount(square), area: square.width * square.height, snapTolerance: square.snapTolerance,
+const targetPresets = puzzleSizePresets.map((preset) => ({
+  targetTier: puzzleTierForPreset(preset), count: getPieceCount(preset.square),
+  area: preset.square.width * preset.square.height, snapTolerance: preset.square.snapTolerance,
 }));
 export const maximumPuzzlePieceCount = Math.floor(Math.max(...targetPresets.map(({ count }) => count)) * (1 + countVariance));
 
@@ -12,7 +13,7 @@ export function hasStaticPuzzleSize(artwork: Size): boolean {
 }
 
 export function staticPuzzleSizes(artwork: Size) {
-  return targetPresets.flatMap(({ count, area, snapTolerance }) => {
+  return targetPresets.flatMap(({ targetTier, count, area, snapTolerance }) => {
     const board = fitArtworkToArea(artwork, area);
     const grids = [...candidateGrids(board, count)];
     if (!grids.length) return [];
@@ -23,7 +24,7 @@ export function staticPuzzleSizes(artwork: Size) {
       const size: PuzzleSize = { ...board, columns: grid.columns, rows: grid.rows, snapTolerance: tolerance };
       return [shape, size];
     })) as PuzzleSizePreset;
-    return [{ targetCount: count, preset }];
+    return [{ targetTier, targetCount: count, preset }];
   });
 }
 

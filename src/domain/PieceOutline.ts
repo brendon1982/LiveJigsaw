@@ -60,7 +60,7 @@ function cellCorners(board: Board, { row, column, bounds }: Cell) {
 
 function createSeamCutter(styleId: ConnectorStyleId, cellSize: Size, seed: number) {
   const { profiles, offsets, scaleBase } = connectorStyles[styleId];
-  const profileScale = Math.min(1, cellSize.width / scaleBase, cellSize.height / scaleBase);
+  const profileScale = Math.min(cellSize.width, cellSize.height) / scaleBase;
   const random = seededRandom(seed);
   let seamIndex = 0;
 

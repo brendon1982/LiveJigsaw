@@ -5,97 +5,151 @@
       V 92 Q 100 100 92 100 H 78 Q 71 100 75 105
       C 82 113 76 120 65 120 C 54 120 48 113 55 105 Q 59 100 52 100 Z"/>
     <clipPath id="contour"><use href="#piece"/></clipPath>
-    <linearGradient id="wood" x1="5%" y1="90%" x2="91%" y2="20%">
-      <stop stop-color="#844322"/><stop offset=".26" stop-color="#d69757"/><stop offset=".49" stop-color="#ebb778"/>
-      <stop offset=".64" stop-color="#af6a36"/><stop offset=".81" stop-color="#e5a968"/><stop offset="1" stop-color="#a26135"/>
+    <!-- The diagonal catches the light; the right wall and tab turn away from it. -->
+    <linearGradient id="bevel" gradientUnits="userSpaceOnUse" x1="32" y1="26" x2="84" y2="96">
+      <stop stop-color="#fff"/><stop offset=".33" stop-color="#fff" stop-opacity=".63"/>
+      <stop offset=".58" stop-color="#fff" stop-opacity=".09"/><stop offset=".73" stop-color="#140a20" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#100916" stop-opacity=".84"/>
+    </linearGradient>
+    <g id="edge" clip-path="url(#contour)" fill="none">
+      <use href="#piece" stroke="url(#bevel)" stroke-width="13"/>
+      <path d="M 16 94 L 89 21" stroke="#fff" stroke-opacity=".51" stroke-width="1.3" stroke-linecap="round"/>
+      <use href="#piece" stroke="currentColor" stroke-width="2.4"/>
+    </g>
+    <linearGradient id="wood" x1="30%" y1="10%" x2="76%" y2="100%">
+      <stop stop-color="#dca36b"/><stop offset=".32" stop-color="#b77848"/><stop offset=".58" stop-color="#92542e"/>
+      <stop offset=".78" stop-color="#b47a49"/><stop offset="1" stop-color="#6b3921"/>
     </linearGradient>
     <filter id="woodPores" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency=".11 .57" numOctaves="3" seed="14"/>
-      <feColorMatrix values="0 0 0 0 .23  0 0 0 0 .09  0 0 0 0 .03  .55 0 0 0 -.14"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".075 .62" numOctaves="3" seed="14"/>
+      <feColorMatrix values="0 0 0 0 .15  0 0 0 0 .063  0 0 0 0 .028  .75 0 0 0 -.24"/>
     </filter>
     <linearGradient id="bronze" x1="9%" y1="83%" x2="94%" y2="17%">
-      <stop stop-color="#74502e"/><stop offset=".47" stop-color="#ad7841"/><stop offset=".62" stop-color="#e5b576"/><stop offset="1" stop-color="#92623b"/>
+      <stop stop-color="#563a2a"/><stop offset=".34" stop-color="#986442"/><stop offset=".61" stop-color="#d6a776"/><stop offset="1" stop-color="#78533b"/>
     </linearGradient>
     <linearGradient id="silver" x1="14%" y1="22%" x2="86%" y2="83%">
-      <stop stop-color="#84959f"/><stop offset=".42" stop-color="#f2fbff"/><stop offset=".60" stop-color="#b9ccd4"/><stop offset="1" stop-color="#657680"/>
+      <stop stop-color="#8199ab"/><stop offset=".42" stop-color="#dfefff"/><stop offset=".53" stop-color="#f9fdff"/>
+      <stop offset=".55" stop-color="#4d6177"/><stop offset=".75" stop-color="#aebfcc"/><stop offset="1" stop-color="#e0edf5"/>
     </linearGradient>
     <linearGradient id="gold" x2="100%" y2="100%">
-      <stop stop-color="#b97916"/><stop offset=".42" stop-color="#fff2a2"/><stop offset=".62" stop-color="#edb538"/><stop offset="1" stop-color="#a96b10"/>
+      <stop stop-color="#9d5c0c"/><stop offset=".44" stop-color="#ffdb67"/><stop offset=".54" stop-color="#fff4bb"/>
+      <stop offset=".61" stop-color="#d48a15"/><stop offset=".83" stop-color="#f6bd3e"/><stop offset="1" stop-color="#96550a"/>
     </linearGradient>
     <linearGradient id="copper" x2="83%" y2="100%">
-      <stop stop-color="#934538"/><stop offset=".45" stop-color="#ffc2a0"/><stop offset=".64" stop-color="#cf795c"/><stop offset="1" stop-color="#487f72"/>
+      <stop stop-color="#7b302e"/><stop offset=".43" stop-color="#db8164"/><stop offset=".53" stop-color="#ffd0aa"/>
+      <stop offset=".67" stop-color="#bd5945"/><stop offset="1" stop-color="#682d29"/>
+    </linearGradient>
+    <linearGradient id="copperPatina" gradientUnits="userSpaceOnUse" x1="60" y1="81" x2="99" y2="104">
+      <stop stop-color="#266256" stop-opacity="0"/><stop offset=".47" stop-color="#3f8a77" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#59a694"/>
     </linearGradient>
     <linearGradient id="glass" x2="80%" y2="100%">
-      <stop stop-color="#f6ffff"/><stop offset=".42" stop-color="#afefff"/><stop offset=".73" stop-color="#5bb7d3"/><stop offset="1" stop-color="#285e8b"/>
+      <stop stop-color="#fbffff"/><stop offset=".48" stop-color="#d7f6fd"/><stop offset=".68" stop-color="#9cdbeb"/><stop offset="1" stop-color="#3c85ae"/>
     </linearGradient>
-    <radialGradient id="jade" cx="67%" cy="36%" r="73%">
-      <stop stop-color="#d5ffd4"/><stop offset=".27" stop-color="#7cdb9a"/><stop offset=".66" stop-color="#278765"/><stop offset="1" stop-color="#104138"/>
+    <radialGradient id="jade" cx="56%" cy="54%" r="57%">
+      <stop stop-color="#d3f6a8"/><stop offset=".30" stop-color="#83ce83"/><stop offset=".66" stop-color="#328b65"/><stop offset="1" stop-color="#114c44"/>
+    </radialGradient>
+    <radialGradient id="jadeCloud">
+      <stop stop-color="#edfbc6" stop-opacity=".62"/><stop offset="1" stop-color="#daf9bc" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="obsidian" x2="100%" y2="100%">
-      <stop stop-color="#141019"/><stop offset=".43" stop-color="#4b3959"/><stop offset=".64" stop-color="#251d32"/><stop offset="1" stop-color="#0b0a11"/>
+      <stop stop-color="#283248"/><stop offset=".38" stop-color="#202536"/><stop offset=".62" stop-color="#141521"/><stop offset="1" stop-color="#090a11"/>
     </linearGradient>
-    <linearGradient id="titanium" x1="95%" y1="20%" x2="34%" y2="99%">
-      <stop stop-color="#f5d47b"/><stop offset=".15" stop-color="#d78a4e"/><stop offset=".30" stop-color="#b44f84"/>
-      <stop offset=".44" stop-color="#7952b9"/><stop offset=".57" stop-color="#345cbb"/><stop offset=".72" stop-color="#54c3dd"/>
-      <stop offset=".84" stop-color="#78b4a2"/><stop offset=".95" stop-color="#e8ba66"/><stop offset="1" stop-color="#92506e"/>
+    <linearGradient id="titanium" gradientUnits="userSpaceOnUse" x1="41" y1="31" x2="84" y2="87">
+      <stop stop-color="#f6d999"/><stop offset=".15" stop-color="#e0a768"/><stop offset=".25" stop-color="#c47b9f"/>
+      <stop offset=".31" stop-color="#8055a7"/><stop offset=".35" stop-color="#354894"/><stop offset=".44" stop-color="#58a7dc"/>
+      <stop offset=".49" stop-color="#afc7d9"/><stop offset=".61" stop-color="#8e9ba9"/><stop offset=".76" stop-color="#b8c6d0"/>
+      <stop offset=".84" stop-color="#81849f"/><stop offset=".91" stop-color="#574d94"/><stop offset=".95" stop-color="#3f81be"/>
+      <stop offset="1" stop-color="#577a8c"/>
     </linearGradient>
     <linearGradient id="amethyst" x1="19%" y1="9%" x2="94%" y2="92%">
       <stop stop-color="#f8c6ff"/><stop offset=".36" stop-color="#d880fa"/><stop offset=".66" stop-color="#963bc7"/><stop offset="1" stop-color="#431574"/>
     </linearGradient>
-    <linearGradient id="reflection" x1="84%" y1="13%" x2="16%" y2="94%">
-      <stop stop-color="#fff" stop-opacity=".98"/><stop offset=".4" stop-color="#fff" stop-opacity=".62"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    <linearGradient id="glassReflection" gradientUnits="userSpaceOnUse" x1="52" y1="47" x2="75" y2="105">
+      <stop stop-color="#fff"/><stop offset=".52" stop-color="#f4ffff" stop-opacity=".75"/><stop offset="1" stop-color="#d4ffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="obsidianReflection" gradientUnits="userSpaceOnUse" x1="45" y1="50" x2="74" y2="80">
+      <stop stop-color="#d8ebff"/><stop offset=".44" stop-color="#8b9dbf"/><stop offset="1" stop-color="#343c56" stop-opacity=".2"/>
     </linearGradient>
     <linearGradient id="cobalt" x1="14%" y1="83%" x2="93%" y2="15%">
-      <stop stop-color="#142c8b"/><stop offset=".44" stop-color="#2860dc"/><stop offset=".56" stop-color="#84bdff"/><stop offset=".69" stop-color="#3266e8"/><stop offset="1" stop-color="#172b86"/>
+      <stop stop-color="#112354"/><stop offset=".35" stop-color="#254c9a"/><stop offset=".51" stop-color="#356ac6"/>
+      <stop offset=".54" stop-color="#a5d3ff"/><stop offset=".58" stop-color="#598fda"/><stop offset=".66" stop-color="#1f459d"/><stop offset="1" stop-color="#101d51"/>
     </linearGradient>
   </defs>
   <g transform="translate(2 2)">
     <use href="#piece" fill="url(#wood)"/>
     <g clip-path="url(#contour)">
+      <path fill="#582b19" opacity=".31" d="M 4 78 C 32 83 47 69 65 61 S 87 55 104 53 V 60 C 78 61 77 65 59 73 S 24 91 4 86 Z
+        M 1 102 C 32 103 48 91 65 88 C 78 85 78 77 104 75 V 81 C 86 82 86 90 68 94 S 35 109 1 108 Z
+        M 40 123 C 56 109 65 108 77 106 S 96 95 105 91 V 96 C 88 107 89 110 74 112 S 55 121 49 125 Z"/>
+      <path fill="#f6c18a" opacity=".32" d="M 22 76 C 42 74 53 61 74 57 Q 93 54 105 48 V 52 Q 89 59 74 61 C 55 65 43 80 22 80 Z
+        M 0 94 C 22 99 42 86 61 81 S 86 70 105 67 V 70 C 86 75 84 80 63 85 S 26 103 0 98 Z
+        M 46 116 C 62 102 79 105 93 94 L 106 88 V 92 C 94 96 88 104 75 107 Q 58 110 46 120 Z"/>
       <rect width="104" height="124" filter="url(#woodPores)"/>
-      <path fill="none" stroke="#733912" stroke-opacity=".34" stroke-width="3" d="M -4 84 C 19 79 34 74 51 62 S 81 44 110 42 M -2 104 C 21 98 38 95 55 86 S 83 66 109 68 M 28 125 C 64 118 78 100 111 97"/>
-      <path fill="none" stroke="#ffe1a6" stroke-opacity=".53" stroke-width="1.7" d="M 2 80 C 19 75 41 69 54 57 S 91 40 108 37 M 0 94 C 28 92 44 82 62 73 S 91 58 107 61 M 15 104 C 43 102 61 88 73 82 S 96 75 107 75 M 47 121 C 70 115 88 99 109 101"/>
-      <path fill="none" stroke="#5d2c13" stroke-opacity=".64" stroke-width="1.1" d="M 2 90 C 24 85 41 77 58 63 S 88 50 107 47 M 4 97 C 26 95 46 85 64 76 S 89 61 107 64 M 26 109 C 55 105 64 92 78 87 S 100 84 108 81 M 41 123 C 60 119 80 107 91 104 M 48 49 C 64 42 77 34 101 29 M 59 42 C 73 33 85 29 104 26 M 52 55 C 70 42 91 40 105 33"/>
-      <path fill="none" stroke="#6d351a" stroke-opacity=".65" stroke-width="1.35" d="M 63 106 C 77 96 91 84 98 89 C 105 95 85 100 63 106 Z M 77 100 C 85 96 91 90 95 91 C 100 93 85 98 77 100 Z"/>
+      <path fill="none" stroke="#572b1b" stroke-opacity=".43" stroke-width=".85" d="M 46 57 C 64 49 77 48 104 39 M 57 46 C 69 41 84 41 104 31
+        M 5 90 C 31 91 46 79 66 72 S 84 66 103 63 M 25 100 C 41 96 48 90 66 86 S 85 73 104 73
+        M 33 107 C 53 102 59 97 70 96 S 85 85 103 84 M 44 118 C 59 106 66 106 74 104 S 89 98 97 93"/>
     </g>
-    <use href="#piece" fill="none" stroke="#f2c58c" stroke-width="1.5"/>
+    <use href="#edge" color="#d3a271" opacity=".64"/>
   </g>
-  <use href="#piece" x="106" y="2" fill="url(#bronze)" stroke="#dbad77" stroke-width="1.5"/>
-  <use href="#piece" x="210" y="2" fill="url(#silver)" stroke="#e8f3f9" stroke-width="1.5"/>
-  <use href="#piece" x="2" y="126" fill="url(#gold)" stroke="#ffda79" stroke-width="1.5"/>
-  <use href="#piece" x="106" y="126" fill="url(#copper)" stroke="#ffc39d" stroke-width="1.5"/>
+  <g transform="translate(106 2)">
+    <use href="#piece" fill="url(#bronze)"/>
+    <path clip-path="url(#contour)" fill="none" stroke="#ffe2ba" stroke-opacity=".2" stroke-width=".7"
+      d="M 8 88 L 102 34 M 8 90 L 102 36 M 8 94 L 102 40 M 8 100 L 102 46 M 8 103 L 102 49 M 9 111 L 104 57 M 12 112 L 107 58"/>
+    <use href="#edge" color="#bf9268" opacity=".76"/>
+  </g>
+  <g transform="translate(210 2)">
+    <use href="#piece" fill="url(#silver)"/>
+    <use href="#edge" color="#c1d5e2"/>
+  </g>
+  <g transform="translate(2 126)">
+    <use href="#piece" fill="url(#gold)"/>
+    <use href="#edge" color="#f5cb71"/>
+  </g>
+  <g transform="translate(106 126)">
+    <use href="#piece" fill="url(#copper)"/>
+    <use href="#edge" color="#eba082"/>
+    <path clip-path="url(#contour)" fill="url(#copperPatina)" d="M 62 101 Q 70 95 84 97 T 96 87 Q 96 79 102 77 V 104 H 81 L 73 111 Z"/>
+  </g>
   <g transform="translate(210 126)">
-    <use href="#piece" fill="url(#glass)" stroke="#e8fbff" stroke-width="1.5"/>
+    <use href="#piece" fill="url(#glass)"/>
     <g clip-path="url(#contour)">
-      <path fill="url(#reflection)" d="M 104 11 L 24 99 H 44 L 104 32 Z M 104 40 L 52 100 H 58 L 104 48 Z"/>
-      <path fill="none" stroke="#f5ffff" stroke-opacity=".86" stroke-width="2" stroke-linecap="round" d="M 19 92 L 90 21 M 82 95 H 91 Q 96 95 96 89 V 71 M 54 110 Q 54 115 64 116"/>
+      <path fill="#539ebf" opacity=".37" d="M 14 99 L 95 23 L 98 16 L 95 43 L 48 90 L 93 89 L 100 76 V 101 Z"/>
+      <path fill="url(#glassReflection)" d="M 104 28 L 38 101 H 51 L 104 39 Z M 104 46 L 58 100 H 62 L 104 50 Z"/>
     </g>
+    <use href="#edge" color="#e2fcff"/>
+    <path fill="none" stroke="#f8ffff" stroke-width="2.2" stroke-linecap="round" d="M 22 88 L 82 28 M 83 96 H 91 Q 96 96 96 90 V 75 M 55 110 Q 56 114 62 115"/>
   </g>
   <g transform="translate(2 250)">
-    <use href="#piece" fill="url(#jade)" stroke="#a9e5b7" stroke-width="1.5"/>
-    <path clip-path="url(#contour)" fill="#d9f6ad" fill-opacity=".17" d="M 6 91 Q 35 61 65 69 T 106 66 V 74 Q 87 87 65 78 T 6 99 Z M 23 68 Q 60 33 104 43 V 49 Q 63 40 23 72 Z"/>
-    <path fill="url(#reflection)" d="M 43 76 C 48 63 79 32 90 29 C 96 27 97 35 93 40 C 77 58 53 79 43 76 Z"/>
+    <use href="#piece" fill="url(#jade)"/>
+    <path clip-path="url(#contour)" fill="url(#jadeCloud)" d="M 7 88 C 25 81 38 63 53 65 C 68 66 71 73 85 68 Q 98 61 109 64 L 111 78 Q 96 75 84 83 C 66 92 55 76 44 79 S 23 96 6 96 Z"/>
+    <use href="#edge" color="#91cca8" opacity=".84"/>
   </g>
   <g transform="translate(106 250)">
-    <use href="#piece" fill="url(#obsidian)" stroke="#a58ab1" stroke-width="1.5"/>
-    <path fill="#8d7eab" fill-opacity=".25" d="M 95 16 L 53 62 L 92 53 Z M 53 62 L 18 95 L 70 85 Z M 92 53 L 70 85 L 93 94 Z"/>
-    <path fill="url(#reflection)" d="M 95 17 L 51 63 L 82 51 L 95 33 Z M 47 68 L 21 94 L 38 90 Z"/>
-    <path fill="none" stroke="#f3deff" stroke-opacity=".74" stroke-width="1.5" stroke-linecap="round" d="M 71 41 L 90 22 M 79 94 H 89 Q 95 94 95 88"/>
+    <use href="#piece" fill="url(#obsidian)"/>
+    <path fill="url(#obsidianReflection)" d="M 22 92 L 91 23 L 86 42 L 47 80 Z"/>
+    <path fill="#657497" opacity=".24" d="M 87 54 L 93 91 L 68 85 Z"/>
+    <use href="#edge" color="#8b98af"/>
   </g>
   <g transform="translate(210 250)">
-    <use href="#piece" fill="url(#titanium)" stroke="#d5dbff" stroke-width="1.5"/>
-    <g clip-path="url(#contour)">
-      <path fill="url(#reflection)" opacity=".6" d="M 110 24 Q 45 54 13 94 L 7 105 Q 58 62 110 43 Z"/>
-      <path fill="none" stroke="#f2faff" stroke-opacity=".3" d="M 3 103 Q 50 61 107 40 M 11 110 Q 57 75 107 51 M 28 115 Q 70 84 109 66"/>
-      <path fill="none" stroke="#261d63" stroke-opacity=".21" d="M 12 112 Q 57 77 107 53 M 29 117 Q 72 87 109 68"/>
-    </g>
+    <use href="#piece" fill="url(#titanium)"/>
+    <path clip-path="url(#contour)" fill="none" stroke="#f0faff" stroke-opacity=".29" stroke-width=".85"
+      d="M 10 101 Q 46 73 105 49 M 17 101 Q 58 75 106 55 M 30 103 Q 70 81 106 63"/>
+    <use href="#edge" color="#bac6e4" opacity=".76"/>
   </g>
   <g transform="translate(2 374)">
-    <use href="#piece" fill="url(#amethyst)" stroke="#efb7ff" stroke-width="1.5"/>
-    <path fill="#4b147d" fill-opacity=".47" d="M 94 15 L 54 64 L 90 53 Z M 54 64 L 48 95 L 72 93 Z"/>
-    <path fill="url(#reflection)" d="M 94 16 L 54 64 L 90 52 Z M 54 64 L 17 95 L 48 93 Z M 56 65 L 72 92 L 94 94 Z"/>
-    <path fill="#fff5ff" fill-opacity=".9" d="M 75 36 L 73 44 L 80 46 L 72 47 L 70 55 L 69 47 L 62 46 L 70 44 Z"/>
+    <use href="#piece" fill="url(#amethyst)"/>
+    <g clip-path="url(#contour)">
+      <path fill="#ebc2ff" opacity=".88" d="M 93 15 L 55 62 L 73 58 Z M 55 62 L 15 95 L 47 94 Z"/>
+      <path fill="#4c1776" d="M 93 15 L 73 58 L 98 48 Z M 55 62 L 47 94 L 72 94 Z"/>
+      <path fill="#aa63db" d="M 73 58 L 55 62 L 72 94 L 86 76 Z"/>
+      <path fill="#7536a8" d="M 73 58 L 98 48 L 86 76 Z"/>
+      <path fill="#d592fa" d="M 98 48 L 86 76 L 98 95 Z M 86 76 L 72 94 L 98 95 Z"/>
+    </g>
+    <use href="#edge" color="#dcb2f3"/>
   </g>
-  <use href="#piece" x="106" y="374" fill="url(#cobalt)" stroke="#a5caff" stroke-width="1.5"/>
+  <g transform="translate(106 374)">
+    <use href="#piece" fill="url(#cobalt)"/>
+    <use href="#edge" color="#84ace5"/>
+  </g>
 </svg>

@@ -2190,7 +2190,12 @@ scenario('barsrsind static illustrations capture artwork and link to their own c
 });
 
 scenario('Folk Art Christmas Tree links to Sara Oliveira and the artwork source from short labels', async (t) => {
-  const { page, waitForText, errors } = await openPuzzle(t, { viewport: { width: 1320, height: 780 } });
+  const { page, waitForText, errors } = await openPuzzle(t, { viewport: { width: 1320, height: 780 } },
+    undefined, async (page) => {
+      await page.addInitScript((version) => {
+        localStorage.setItem('live-jigsaw.save', JSON.stringify({ version, rewards: { FolkArtChristmasTree: ['wood'] } }));
+      }, saveVersion);
+    });
   await pressHeader(page, 'Filters');
   await clickControl(page, { text: 'Christmas' });
   await pressAction(page, 'Apply');
@@ -2218,7 +2223,10 @@ scenario('Folk Art Christmas Tree links to Sara Oliveira and the artwork source 
     .find(({ type }) => type === 'rexDialog').getElement('content').getAllChildren()
     .filter(({ type }) => type === 'Text').map(({ text }) => text));
   const licenseUrl = 'https://unsplash.com/plus/license';
-  assert.deepEqual(credits.slice(credits.indexOf('Artwork credits')), ['Artwork credits', 'Sara Oliveira', 'Source', 'License', 'Unsplash+']);
+  assert.deepEqual(credits.slice(credits.indexOf('Artwork credits')), [
+    'Artwork credits', 'Sara Oliveira', 'Source', 'License', 'Unsplash+', 'Earned',
+    'Wood', 'Clear this artwork for the first time.',
+  ]);
   await assertCreditOpensNewTab(page, 'SelectPuzzle', sourceUrl, { text: 'Source' });
   await assertCreditOpensNewTab(page, 'SelectPuzzle', 'https://unsplash.com/@shireillustrations/illustrations', { text: 'Sara Oliveira' });
   await assertCreditOpensNewTab(page, 'SelectPuzzle', licenseUrl, { text: 'Unsplash+' });
@@ -5710,7 +5718,7 @@ scenario('new material pieces follow the artwork reveal and do not replay after 
   });
   assert.deepEqual(revealed, {
     artworkAlpha: 1, alreadySaved: expectedPieces,
-    labels: ['New material pieces', 'Wood', 'Silver', 'Obsidian', 'Titanium'], frames: expectedPieces,
+    labels: ['You have earned', 'Wood', 'Silver', 'Obsidian', 'Titanium'], frames: expectedPieces,
     textureCount: 1, woodAlpha: [0, 255, 255], interactive: false,
   });
   await page.setViewportSize({ width: 300, height: 640 });
@@ -6596,37 +6604,45 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
     }, { version: saveVersion, size: compactSize, pieces });
   }, true);
 
-  const badgeLayout = () => page.evaluate(() => {
-    const scene = window.puzzlePickerScene;
-    const panel = scene.children.list.find(({ type }) => type === 'rexScrollablePanel');
-    const cards = panel.getElement('panel.cards').getChildren();
-    const card = cards.find((card) => card.getChildren().some(({ name }) => name === 'picker-rewards'));
-    const objects = card.getChildren();
-    const action = objects.find(({ name }) => name === 'picker-rewards');
-    const icons = objects.filter(({ texture }) => texture?.key === 'puzzle-reward-pieces');
-    const [wood] = icons;
-    const atlas = document.createElement('canvas');
-    const source = wood.texture.getSourceImage();
-    atlas.width = source.width;
-    atlas.height = source.height;
-    const context = atlas.getContext('2d');
-    context.drawImage(source, 0, 0);
-    window.pickerBadgeIcons = icons;
-    return {
-      frames: icons.map(({ frame }) => frame.name),
-      comboColors: icons.slice(-2).map(({ frame }) =>
-        [...context.getImageData(frame.cutX + 150, frame.cutY + 145, 1, 1).data]),
-      fits: icons.every((piece) => piece.getBounds().left >= action.x - action.width - 0.01
-        && piece.getBounds().right < action.x && piece.y === action.y),
-      hasCredits: objects.some(({ name }) => name === 'picker-credits'),
-      otherCardHasRewards: cards.some((other) => other !== card
-        && other.getChildren().some(({ name }) => name === 'picker-rewards')),
-      hitHeight: action.height,
-      compact: objects.some(({ name, visible }) => visible && name === 'picker-more'),
-      badge: [Math.round(wood.x + wood.displayWidth * 0.15), Math.round(wood.y + wood.displayHeight * 0.07)],
-      artwork: [card.x + card.width / 2, card.y + 35],
-    };
-  });
+  const badgeLayout = async () => {
+    const layout = await page.waitForFunction(() => {
+      const scene = window.puzzlePickerScene;
+      const panel = scene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+      const cards = panel.getElement('panel.cards').getChildren();
+      const card = cards.find((card) => card.getChildren().some(({ name }) => name === 'picker-rewards'));
+      const objects = card?.getChildren();
+      const preview = objects?.find(({ type }) => type === 'RenderTexture')?.getBounds();
+      if (!preview) return;
+      const action = objects.find(({ name }) => name === 'picker-rewards');
+      const icons = objects.filter(({ texture }) => texture?.key === 'puzzle-reward-pieces');
+      const [wood] = icons;
+      const atlas = document.createElement('canvas');
+      const source = wood.texture.getSourceImage();
+      atlas.width = source.width;
+      atlas.height = source.height;
+      const context = atlas.getContext('2d');
+      context.drawImage(source, 0, 0);
+      window.pickerBadgeIcons = icons;
+      window.pickerBadgeGlow = objects.find(({ name }) => name === 'picker-reward-glow');
+      return {
+        frames: icons.map(({ frame }) => frame.name),
+        comboColors: icons.slice(-2).map(({ frame }) =>
+          [...context.getImageData(frame.cutX + 150, frame.cutY + 145, 1, 1).data]),
+        fits: Math.abs(action.y - action.height / 2 - preview.top - 8) < 0.01 && preview.right - action.x === 8
+          && action.y + action.height / 2 <= preview.bottom
+          && icons.every((piece) => action.getBounds().contains(piece.x, piece.y)),
+        hasCredits: objects.some(({ name }) => name === 'picker-credits'),
+        otherCardHasRewards: cards.some((other) => other !== card
+          && other.getChildren().some(({ name }) => name === 'picker-rewards')),
+        hitHeight: action.height,
+        compact: objects.some(({ name, visible }) => visible && name === 'picker-more'),
+        badge: [Math.round(wood.x + wood.displayWidth * 0.15), Math.round(wood.y + wood.displayHeight * 0.07)],
+        glow: [Math.round(action.x - 4), Math.round(action.y)],
+        artwork: [preview.centerX, preview.bottom - 10],
+      };
+    }, undefined, { timeout: 4000 });
+    return layout.jsonValue();
+  };
   const assertVisibleBadges = async () => {
     const layout = await badgeLayout();
     assert.deepEqual(layout.frames, pieces);
@@ -6641,11 +6657,16 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
     const hidden = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.badge);
     await page.evaluate(() => { window.pickerBadgeIcons[0].setVisible(true); });
     assert.notDeepEqual(visible, hidden, 'The earned Wood badge should be painted on the canvas');
+    const glow = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.glow);
+    await page.evaluate(() => { window.pickerBadgeGlow.setVisible(false); });
+    const noGlow = await pixelAt(page, await canvas.screenshot({ scale: 'css' }), ...layout.glow);
+    await page.evaluate(() => { window.pickerBadgeGlow.setVisible(true); });
+    assert.notDeepEqual(glow, noGlow, 'The badge glow should be painted over the artwork');
     return layout;
   };
   const assertDetails = async (point) => {
     await page.touchscreen.tap(...point);
-    await waitForText('Earned material pieces');
+    await waitForText('Earned');
     const details = await page.evaluate(() => {
       const dialog = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexDialog');
       const objects = dialog.getElement('content.panel').getAllChildren();
@@ -6655,6 +6676,7 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
     });
     assert.deepEqual(details.frames, pieces);
     assert.ok(details.labels.includes('1 of 8 placed'));
+    assert.ok(details.labels.includes('Clear this artwork at the 144 piece target.'));
     assert.ok(details.labels.includes('Titanium'));
     assert.ok(details.labels.some((text) => text.includes('with rotation and either Seed or No Guide in the same run')));
     assert.ok(details.labels.includes('Amethyst'));

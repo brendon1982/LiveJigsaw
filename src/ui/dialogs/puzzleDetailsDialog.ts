@@ -76,7 +76,18 @@ export function showArtworkDetails(
   if (subtitle) addLine(subtitle, { ...metadataTextStyle, color: palette.mutedText });
   if (status) addLine(status, { ...metadataTextStyle, color: palette.text });
 
-  if (rewards.length) addLabel(makeDialogSubheading(scene, 'Earned material pieces'), 4);
+  const addCreditSection = (heading: string, lines: readonly CreditLine[]) => {
+    if (!lines.length) return;
+    addLabel(makeDialogSubheading(scene, heading), 4);
+    const plainTextStyle = { ...metadataTextStyle, fontSize: '17px', color: palette.text };
+    for (const credit of lines) {
+      addLabel(makeCreditText(scene, credit, (pointer) => scroll.containsTap(pointer), plainTextStyle));
+    }
+  };
+  addCreditSection('Artwork credits', credits);
+  if (license) addCreditSection('License', licenseCreditLinks(license));
+
+  if (rewards.length) addLabel(makeDialogSubheading(scene, 'Earned'), 4);
   const rewardRows = rewards.map((id) => {
     const gap = 10;
     const piece = makePuzzleRewardPiece(scene, id, 30).setDepth(pickerControlDepth);
@@ -92,17 +103,6 @@ export function showArtworkDetails(
     content.add(row, { align: 'left' });
     return { nameLabel, requirementLabel, inset: piece.displayWidth + gap };
   });
-
-  const addCreditSection = (heading: string, lines: readonly CreditLine[]) => {
-    if (!lines.length) return;
-    addLabel(makeDialogSubheading(scene, heading), 4);
-    const plainTextStyle = { ...metadataTextStyle, fontSize: '17px', color: palette.text };
-    for (const credit of lines) {
-      addLabel(makeCreditText(scene, credit, (pointer) => scroll.containsTap(pointer), plainTextStyle));
-    }
-  };
-  addCreditSection('Artwork credits', credits);
-  if (license) addCreditSection('License', licenseCreditLinks(license));
 
   const scroll = makeScrollableDialogBody(scene, content, pickerControlDepth);
   return showPickerDialog(scene, header, scroll.body,

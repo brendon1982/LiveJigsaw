@@ -4,16 +4,16 @@ import rewardPieceUrl from './assets/rewardPiece.svg?no-inline';
 
 export const puzzleRewardPieces = {
   wood: { name: 'Wood', requirement: 'Clear this artwork for the first time.' },
-  bronze: { name: 'Bronze', requirement: 'Clear this artwork at the 144-piece target.' },
-  silver: { name: 'Silver', requirement: 'Clear this artwork at the 300-piece target.' },
-  gold: { name: 'Gold', requirement: 'Clear this artwork at the 420-piece target.' },
+  bronze: { name: 'Bronze', requirement: 'Clear this artwork at the 144 piece target.' },
+  silver: { name: 'Silver', requirement: 'Clear this artwork at the 300 piece target.' },
+  gold: { name: 'Gold', requirement: 'Clear this artwork at the 420 piece target.' },
   copper: { name: 'Copper', requirement: 'Clear this artwork with Sequential Window at any size.' },
   glass: { name: 'Glass', requirement: 'Clear this artwork with Sequential at any size.' },
   jade: { name: 'Jade', requirement: 'Clear this artwork with Seed at any size.' },
   obsidian: { name: 'Obsidian', requirement: 'Clear this artwork with No Guide at any size.' },
-  titanium: { name: 'Titanium', requirement: 'Clear this artwork at the 300- or 420-piece target with rotation and either Seed or No Guide in the same run.' },
-  amethyst: { name: 'Amethyst', requirement: 'Clear this artwork at the 300- or 420-piece target with rotation and Sequential in the same run.' },
-  cobalt: { name: 'Cobalt', requirement: 'Clear this artwork at the 300- or 420-piece target with rotation and Sequential Window in the same run.' },
+  titanium: { name: 'Titanium', requirement: 'Clear this artwork at the 300 or 420 piece target with rotation and either Seed or No Guide in the same run.' },
+  amethyst: { name: 'Amethyst', requirement: 'Clear this artwork at the 300 or 420 piece target with rotation and Sequential in the same run.' },
+  cobalt: { name: 'Cobalt', requirement: 'Clear this artwork at the 300 or 420 piece target with rotation and Sequential Window in the same run.' },
 } satisfies Record<PuzzleRewardId, { name: string; requirement: string }>;
 
 const textureKey = 'puzzle-reward-pieces';

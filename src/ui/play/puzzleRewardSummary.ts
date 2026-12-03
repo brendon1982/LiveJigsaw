@@ -13,7 +13,7 @@ export function showPuzzleRewardSummary(
   const panel = scene.add.container().setName('New material pieces').setDepth(4);
   overlay.add(panel);
   const background = scene.add.graphics();
-  const heading = scene.add.text(0, 0, rewards.length === 1 ? 'New material piece' : 'New material pieces', {
+  const heading = scene.add.text(0, 0, 'You have earned', {
     fontFamily: 'system-ui', fontSize: '16px', fontStyle: 'bold',
   }).setOrigin(0.5, 0);
   panel.add([background, heading]);

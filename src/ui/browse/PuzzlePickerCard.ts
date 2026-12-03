@@ -147,7 +147,7 @@ export function makePuzzlePickerCard(
     container.addLocal([glow, ...pieces, action]);
 
     const inset = 8;
-    const padding = 9;
+    const padding = 4.5;
     const pieceWidth = pieces[0].displayWidth;
     const cellWidth = pieceWidth + rewardPieceGap;
     let width = 0;
@@ -155,7 +155,7 @@ export function makePuzzlePickerCard(
     const paint = (colors: typeof palette) => {
       glow.clear();
       for (const spread of [4, 2, 0]) {
-        glow.fillStyle(colors.primaryButton, spread ? 0.08 : 0.22)
+        glow.fillStyle(colors.primaryButton, spread ? 0.05 : 0.15)
           .fillRoundedRect(-width - spread, -height / 2 - spread, width + 2 * spread, height + 2 * spread, 12 + spread);
       }
     };
@@ -171,12 +171,14 @@ export function makePuzzlePickerCard(
       const rowHeight = rewardPieceHeight + rewardPieceGap;
       const stripHeight = (rows * rowHeight - rewardPieceGap) * scale;
       const right = cardWidth - inset;
-      width = Math.max(footerActionHeight, stripWidth * scale + 2 * padding);
-      height = Math.max(footerActionHeight, stripHeight + 2 * padding);
+      width = stripWidth * scale + 2 * padding;
+      height = stripHeight + 2 * padding;
       const centerY = inset + height / 2;
-      action.setSize(width, height);
-      action.input!.hitArea.setSize(width, height);
-      container.setChildLocalPosition(action, right, centerY);
+      const hitWidth = Math.max(footerActionHeight, width);
+      const hitHeight = Math.max(footerActionHeight, height);
+      action.setSize(hitWidth, hitHeight);
+      action.input!.hitArea.setSize(hitWidth, hitHeight);
+      container.setChildLocalPosition(action, right, inset + hitHeight / 2);
       container.setChildLocalPosition(glow, right, centerY);
       pieces.forEach((piece, index) => {
         const row = Math.floor(index / columns);

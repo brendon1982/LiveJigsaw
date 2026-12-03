@@ -3,7 +3,7 @@ import type { AssetLicense } from '../licenses/licenseCatalog';
 export type MusicTrack = Readonly<{
   id: string;
   title: string;
-  audioUrl: string;
+  audioUrls: readonly string[];
 }>;
 
 export type MusicAlbum = Readonly<{

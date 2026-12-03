@@ -14,6 +14,7 @@ const contentTypes = new Map([
   ['.jpg', 'image/jpeg'],
   ['.webp', 'image/webp'],
   ['.mp3', 'audio/mpeg'],
+  ['.ogg', 'audio/ogg'],
   ['.txt', 'text/plain; charset=utf-8'],
 ]);
 const contentSecurityPolicy = [

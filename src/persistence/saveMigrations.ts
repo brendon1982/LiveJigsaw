@@ -106,6 +106,10 @@ const migrations: readonly Migration[] = [
     settings: { ...(isRecord(document.settings) ? document.settings : {}), settingsWizardCompleted: false },
   }),
   backfillVersion18Rewards,
+  (document) => ({
+    ...document,
+    settings: { ...(isRecord(document.settings) ? document.settings : {}), showEarnedBadgesOnPuzzleCard: true },
+  }),
 ];
 
 function withRotationOff(value: unknown): unknown {

@@ -7,7 +7,8 @@ import { maximumPuzzlePieceCount } from '../domain/staticPuzzleSizes.ts';
 import { puzzleAnimationSpeeds, type PuzzleAnimationSpeed } from '../puzzles/PuzzleSource.ts';
 import {
   defaultAllowLoosePiecesOnBoard, defaultFrameRateLimit, defaultGameSounds, defaultMusic, defaultPickerPreviewSize,
-  defaultPiecePlacementEffect, defaultTrayFractions, frameRateLimits, hasProgress, pickerPreviewSizes, piecePlacementEffects, trayPositions,
+  defaultPiecePlacementEffect, defaultShowEarnedBadgesOnPuzzleCard, defaultTrayFractions,
+  frameRateLimits, hasProgress, pickerPreviewSizes, piecePlacementEffects, trayPositions,
   type PuzzleCompletion, type PuzzleOptions, type PuzzleProgress, type SaveData,
 } from './GameSave.ts';
 import { isRecord, migrateSave, saveVersion } from './saveMigrations.ts';
@@ -17,6 +18,7 @@ export const emptySave: SaveData = {
     settingsWizardCompleted: false,
     frameRateLimit: defaultFrameRateLimit,
     pickerPreviewSize: defaultPickerPreviewSize,
+    showEarnedBadgesOnPuzzleCard: defaultShowEarnedBadgesOnPuzzleCard,
     trayFractions: defaultTrayFractions,
     allowLoosePiecesOnBoard: defaultAllowLoosePiecesOnBoard,
     piecePlacementEffect: defaultPiecePlacementEffect,
@@ -64,7 +66,7 @@ export function parseSaveJson(value: string): unknown {
 
 function readSave(data: Record<string, unknown>): SaveData {
   const settings = isRecord(data.settings) ? data.settings : {};
-  const { allowLoosePiecesOnBoard } = settings;
+  const { allowLoosePiecesOnBoard, showEarnedBadgesOnPuzzleCard } = settings;
   const trayFractions = isRecord(settings.trayFractions) ? settings.trayFractions : {};
   const gameSounds = isRecord(settings.gameSounds) ? settings.gameSounds : {};
   const music = isRecord(settings.music) ? settings.music : {};
@@ -75,6 +77,8 @@ function readSave(data: Record<string, unknown>): SaveData {
       frameRateLimit: frameRateLimits.find((limit) => limit === settings.frameRateLimit) ?? defaultFrameRateLimit,
       filter: typeof settings.filter === 'string' ? settings.filter : undefined,
       pickerPreviewSize: pickerPreviewSizes.find((size) => size === settings.pickerPreviewSize) ?? defaultPickerPreviewSize,
+      showEarnedBadgesOnPuzzleCard: typeof showEarnedBadgesOnPuzzleCard === 'boolean'
+        ? showEarnedBadgesOnPuzzleCard : defaultShowEarnedBadgesOnPuzzleCard,
       trayPosition: trayPositions.find((position) => position === settings.trayPosition),
       allowLoosePiecesOnBoard: typeof allowLoosePiecesOnBoard === 'boolean'
         ? allowLoosePiecesOnBoard : defaultAllowLoosePiecesOnBoard,

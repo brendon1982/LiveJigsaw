@@ -148,7 +148,7 @@ export class SelectPuzzleScene extends Phaser.Scene {
           if (dialogOpen) return;
           openDialog();
           showPuzzleDetails(this, source, status, copyPreview(), closeDialog, footer.rewards);
-        }, footer);
+        }, gameSave.settings.showEarnedBadgesOnPuzzleCard ? footer : { ...footer, rewards: [] });
     });
     const previews = makePickerPreviews(this, listBounds, grid.mountedCards);
     const list = this.rexUI.add.sizer({ orientation: 'y', space: { bottom: puzzleSpacing } })
@@ -169,7 +169,13 @@ export class SelectPuzzleScene extends Phaser.Scene {
     const settings = makeSettingsButton(this, () => {
       if (dialogOpen) return;
       openDialog();
-      openSettings(this, { onClose: closeDialog });
+      const showedBadges = gameSave.settings.showEarnedBadgesOnPuzzleCard;
+      openSettings(this, { onClose: () => {
+        closeDialog();
+        if (showedBadges === gameSave.settings.showEarnedBadgesOnPuzzleCard) return;
+        grid.clear();
+        layoutPicker(panel?.childOY ?? 0);
+      } });
     });
     const filtersButton = makeFiltersButton(this, () => {
       if (dialogOpen) return;

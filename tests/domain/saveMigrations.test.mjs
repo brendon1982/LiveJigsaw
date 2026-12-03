@@ -7,6 +7,7 @@ import { migrateSave, saveVersion } from '../../src/persistence/saveMigrations.t
 const gameSounds = { enabled: true, volume: 1 };
 const music = { autoplay: false, volume: 0.35 };
 const frameRateLimit = 0;
+const showEarnedBadgesOnPuzzleCard = true;
 
 function tieredFixtures(original, targetTier, rewards) {
   const progress = { Windmill: { ...original.progress.Windmill, setup: { ...original.progress.Windmill.setup, targetTier } } };
@@ -32,7 +33,7 @@ test('version 8 keeps loose pieces disabled without changing a saved layout, pro
   assert.deepEqual(migrateSave(original), {
     ...original,
     version: saveVersion,
-    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
+    settings: { ...original.settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard },
     ...tieredFixtures({ ...original, progress: { Windmill: { ...progress, parkedGroups: [] } } }, 420, ['wood', 'gold']),
   });
 });
@@ -54,7 +55,7 @@ test('version 9 keeps either loose-piece preference, parked groups and completio
     assert.deepEqual(migrateSave({ ...original, settings: { theme: 'Slate', missedDropMode } }), {
       ...original, version: saveVersion,
       ...tieredFixtures(original, null, ['wood']),
-      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
+      settings: { theme: 'Slate', allowLoosePiecesOnBoard, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard },
     });
   }
 });
@@ -73,7 +74,7 @@ test('version 10 defaults the picker layout without changing settings, progress 
   assert.deepEqual(migrateSave(original), {
     ...original, version: saveVersion,
     ...tieredFixtures(original, null, ['wood']),
-    settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
+    settings: { ...original.settings, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard },
   });
 });
 
@@ -92,7 +93,7 @@ test('version 11 renames either picker layout without changing settings, progres
     assert.deepEqual(migrateSave(original), {
       ...original, version: saveVersion,
       ...tieredFixtures(original, null, ['wood']),
-      settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
+      settings: { ...original.settings, pickerPreviewSize: currentSize, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard },
     });
   }
 });
@@ -109,7 +110,7 @@ test('version 12 defaults to Classic and preserves the rest of the save', () => 
     history: { Lighthouse: [{ setup, completedAt: '2025-01-01T12:00:00.000Z' }] },
   };
   assert.deepEqual(migrateSave(original), {
-    ...original, version: saveVersion, settings: { ...original.settings, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false },
+    ...original, version: saveVersion, settings: { ...original.settings, piecePlacementEffect: 'Classic', gameSounds, music, frameRateLimit, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard },
     ...tieredFixtures(original, null, ['wood']),
   });
 });
@@ -132,7 +133,7 @@ test('version 14 adds music defaults without changing existing settings, progres
   };
 
   const { version, ...expected } = {
-    ...original, version: saveVersion, settings: { ...original.settings, music, frameRateLimit, settingsWizardCompleted: false },
+    ...original, version: saveVersion, settings: { ...original.settings, music, frameRateLimit, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard },
     ...tieredFixtures(original, null, ['wood']),
   };
   assert.deepEqual(decodeSave(original, { requireSections: true }), { data: expected, migrated: { version, ...expected } });
@@ -141,7 +142,7 @@ test('version 14 adds music defaults without changing existing settings, progres
 
   const version15 = { ...original, version: 15, settings: { ...original.settings, music: { autoplay: true, volume: 0.7 } } };
   const version16 = { ...version15, version: 16, settings: { ...version15.settings, frameRateLimit } };
-  const migrated = { ...expected, settings: { ...version16.settings, settingsWizardCompleted: false } };
+  const migrated = { ...expected, settings: { ...version16.settings, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard } };
   for (const prior of [version15, version16]) {
     assert.deepEqual(decodeSave(prior, { requireSections: true }), { data: migrated, migrated: { version, ...migrated } });
   }
@@ -174,7 +175,7 @@ test('version 17 uses frozen inclusive bands, prioritizing the highest tier at o
   const tierRewards = { 144: 'bronze', 300: 'silver', 420: 'gold' };
   const history = Object.fromEntries(cases.map(([count]) => [count, [version17Clear(count)]]));
   const { data, migrated } = decodeSave({ version: 17, settings: {}, progress: {}, history }, { requireSections: true });
-  assert.equal(migrated.version, 18);
+  assert.equal(migrated.version, saveVersion);
   for (const [count, targetTier] of cases) {
     assert.deepEqual(data.history[count], [{ completedAt: history[count][0].completedAt, setup: { ...version17Options, seed: 42, targetTier } }], `${count} pieces`);
     const tierReward = tierRewards[targetTier];
@@ -241,10 +242,10 @@ test('malformed v17 completions do not earn rewards, even if their other fields 
   assert.deepEqual(decodeSave(JSON.parse(JSON.stringify(migrated))).data.rewards, data.rewards);
 });
 
-test('v18 validates tier and reward IDs without recomputing rewards from history', () => {
+test('the current save validates tier and reward IDs without recomputing rewards from history', () => {
   const setup = { ...version17Options, seed: 42, targetTier: 420 };
   const clear = { setup, completedAt: '2025-01-01T12:00:00.000Z' };
-  const original = { version: 18, ...emptySave, history: { Windmill: [clear] }, rewards: { Lighthouse: ['bronze'] } };
+  const original = { version: saveVersion, ...emptySave, history: { Windmill: [clear] }, rewards: { Lighthouse: ['bronze'] } };
   const { data, migrated } = decodeSave(original, { requireSections: true });
   assert.equal(migrated, undefined);
   assert.deepEqual(data.rewards, { Lighthouse: ['bronze'] });
@@ -256,6 +257,29 @@ test('v18 validates tier and reward IDs without recomputing rewards from history
   const malformed = { ...original, rewards: { Lighthouse: ['bronze', 'bronze', 'invalid'] } };
   assert.equal(decodeSave(malformed, { requireSections: true }), undefined);
   assert.deepEqual(decodeSave(malformed).data.rewards, { Lighthouse: ['bronze'] });
+});
+
+test('v18 enables picker badges without changing progress, history, or earned rewards', () => {
+  const clear = version17Clear(32);
+  const { size, ...setup } = clear.setup;
+  const settings = { theme: 'Slate' };
+  const original = {
+    version: 18, settings,
+    progress: { Windmill: { setup: { ...setup, size, targetTier: 40 }, placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [] } },
+    history: { Lighthouse: [{ ...clear, setup: { ...setup, targetTier: 40 } }] },
+    rewards: { Lighthouse: ['wood'] },
+  };
+  const { migrated } = decodeSave(original, { requireSections: true });
+  assert.deepEqual(migrated, { ...original, version: saveVersion, settings: { ...settings, showEarnedBadgesOnPuzzleCard: true } });
+});
+
+test('picker badges default to visible and an explicit No survives serialization', () => {
+  assert.equal(emptySave.settings.showEarnedBadgesOnPuzzleCard, true);
+  for (const value of [undefined, 'false', true, false]) {
+    const settings = { ...emptySave.settings, showEarnedBadgesOnPuzzleCard: value };
+    const { data } = decodeSave(parseSaveJson(encodeSave({ ...emptySave, settings })));
+    assert.equal(data.settings.showEarnedBadgesOnPuzzleCard, value !== false);
+  }
 });
 
 test('a selected tier survives resume and completion even when the same legacy grid infers a different tier', () => {

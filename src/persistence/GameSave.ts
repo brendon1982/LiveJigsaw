@@ -11,6 +11,7 @@ export type TrayPosition = typeof trayPositions[number];
 export const pickerPreviewSizes = ['Compact', 'Full'] as const;
 export type PickerPreviewSize = typeof pickerPreviewSizes[number];
 export const defaultPickerPreviewSize: PickerPreviewSize = 'Full';
+export const defaultShowEarnedBadgesOnPuzzleCard = true;
 
 export const frameRateLimits = [20, 30, 60, 0] as const;
 export type FrameRateLimit = typeof frameRateLimits[number];
@@ -37,6 +38,7 @@ export type SavedSettings = Readonly<{
   frameRateLimit: FrameRateLimit;
   filter?: string;
   pickerPreviewSize: PickerPreviewSize;
+  showEarnedBadgesOnPuzzleCard: boolean;
   trayPosition?: TrayPosition;
   trayFractions: TrayFractions;
   allowLoosePiecesOnBoard: boolean;

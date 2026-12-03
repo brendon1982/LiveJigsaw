@@ -151,6 +151,12 @@ export class SettingsScene extends Phaser.Scene {
           onAllowLoosePiecesOnBoardChange?.(allow);
         }, () => gameSave.settings.allowLoosePiecesOnBoard === allow));
       }
+      const badgeChoices = wrappingChoices();
+      for (const show of [true, false]) {
+        badgeChoices.add(choice(show ? 'Yes' : 'No', 145, () => {
+          gameSave.updateSettings({ showEarnedBadgesOnPuzzleCard: show });
+        }, () => gameSave.settings.showEarnedBadgesOnPuzzleCard === show).setName(`show-earned-badges-${show ? 'yes' : 'no'}`));
+      }
       const preview = makePlacementEffectPreview(this);
       const placementEffectChoices = wrappingChoices();
       for (const effect of piecePlacementEffects) {
@@ -165,7 +171,8 @@ export class SettingsScene extends Phaser.Scene {
         .add(preview.view, { align: 'center' });
       return [
         ['Puzzle filter', filterChoices], ['Puzzle tray', trayChoices],
-        ['Allow loose pieces on board', loosePiecesChoices], ['Piece placement effect', placementEffectControls],
+        ['Allow loose pieces on board', loosePiecesChoices], ['Show earned badges on puzzle card', badgeChoices],
+        ['Piece placement effect', placementEffectControls],
       ];
     });
   }

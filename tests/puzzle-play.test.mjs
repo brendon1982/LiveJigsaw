@@ -427,7 +427,7 @@ scenario('settings wizard customizes a returning player save and previews every 
   const choose = (name) => clickControl(page, { sceneKey, name }, true);
   await uiControl(page, { sceneKey, text: 'Keep settings', action: true });
   const migrated = {
-    ...prior, version: saveVersion, settings: { ...prior.settings, settingsWizardCompleted: false },
+    ...prior, version: saveVersion, settings: { ...prior.settings, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard: true },
     progress: { Windmill: { ...prior.progress.Windmill, setup: { ...setup, targetTier: null } } },
     history: { Lighthouse: [{ ...prior.history.Lighthouse[0], setup: { ...completionSetup, targetTier: null } }] },
     rewards: { Lighthouse: ['wood'] },
@@ -3030,6 +3030,16 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   await move(dropX, dropY);
   await page.mouse.wheel(0, 200);
   const second = (await playLayout(page)).tray.find(({ id }) => id === 'piece-0-1');
+  const { size, connectorStyle, seed } = (await readSave(page)).progress.Windmill.setup;
+  const [firstPiece] = createPuzzle(size, connectorStyle, seed).pieces;
+  const zoom = (secondX - dropX) / (size.width / size.columns);
+  const seamPoints = firstPiece.outline.edges.right
+    .filter(({ y }) => Math.abs(y - firstPiece.target.y) < 16)
+    .map(({ x, y }) => [
+      Math.round(dropX + (x - firstPiece.target.x) * zoom),
+      Math.round(dropY + (y - firstPiece.target.y) * zoom),
+    ]);
+  assert.ok(seamPoints.length > 0, 'The fixture should have a connector to sample');
   await move(second.x, second.y);
   await page.mouse.down();
   await move(secondX, secondY, 8);
@@ -3056,11 +3066,10 @@ scenario('live pieces scroll, reflow, and snap to the pannable board', async (t)
   const outlines = await page.evaluate(() => window.joinedPlacementOutlines);
   assert.equal(outlines.length, 1, 'The shared edge should not be drawn separately from the piece outline');
   assert.ok(outlines[0].every((alpha) => alpha > 128), `All four edges should light up together: ${outlines[0]}`);
-  const seamPoints = [[63, -11], [67, -9], [76, -6], [80, 0], [74, 9]];
   const seamColors = (screenshot) => {
     const { width, data } = PNG.sync.read(screenshot);
-    return seamPoints.map(([dx, dy]) => {
-      const offset = (Math.round(dropY + dy) * width + Math.round(dropX + dx)) * 4;
+    return seamPoints.map(([x, y]) => {
+      const offset = (y * width + x) * 4;
       return [...data.subarray(offset, offset + 4)];
     });
   };
@@ -3773,6 +3782,7 @@ scenario('picker Settings remembers the theme and filter on a narrow touch scree
     theme: 'Slate', filter: 'sepia', trayFractions: { vertical: 0, horizontal: 0 }, allowLoosePiecesOnBoard: false,
     pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic', gameSounds: { enabled: true, volume: 1 },
     music: { autoplay: false, volume: 0.35 }, frameRateLimit: 0, settingsWizardCompleted: false,
+    showEarnedBadgesOnPuzzleCard: true,
   });
   assert.deepEqual(await pixelAt(page, await canvas.screenshot(), 5, 105), [39, 51, 68, 255]);
   assert.deepEqual(errors, []);
@@ -3800,7 +3810,7 @@ scenario('older saves migrate with settings, options, progress, and history inta
   const frameRateLimit = 0;
   const migratedSettings = {
     ...settings, allowLoosePiecesOnBoard: false, pickerPreviewSize: 'Full', piecePlacementEffect: 'Classic',
-    gameSounds, music, frameRateLimit, settingsWizardCompleted: false,
+    gameSounds, music, frameRateLimit, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard: true,
   };
   const sequentialCompletion = {
     setup: { ...setup, challengeMode: 'sequential' }, completedAt: '2025-01-02T12:00:00.000Z',
@@ -3971,7 +3981,7 @@ scenario('older saves migrate with settings, options, progress, and history inta
       ...version13, version: saveVersion,
       settings: {
         ...version13.settings, gameSounds: previous.settings.gameSounds ?? gameSounds,
-        music: previous.settings.music ?? music, frameRateLimit, settingsWizardCompleted: false,
+        music: previous.settings.music ?? music, frameRateLimit, settingsWizardCompleted: false, showEarnedBadgesOnPuzzleCard: true,
       },
       progress: rotatedProgress, history: legacyHistory, rewards: legacyRewards,
     });
@@ -3981,11 +3991,12 @@ scenario('older saves migrate with settings, options, progress, and history inta
   await storeSave(version17);
   await page.reload();
   await waitForText('1 of 8 placed');
-  const version18 = { ...version17, version: saveVersion, progress: rotatedProgress, history: legacyHistory, rewards: legacyRewards };
-  assert.deepEqual(await readSave(page), version18);
+  const migrated = { ...version17, version: saveVersion, settings: { ...version17.settings, showEarnedBadgesOnPuzzleCard: true },
+    progress: rotatedProgress, history: legacyHistory, rewards: legacyRewards };
+  assert.deepEqual(await readSave(page), migrated);
   await page.reload();
   await waitForText('1 of 8 placed');
-  assert.deepEqual(await readSave(page), version18);
+  assert.deepEqual(await readSave(page), migrated);
 
   const future = { ...original, version: 99, futureField: { keep: true } };
   await storeSave(future);
@@ -5770,7 +5781,7 @@ scenario('new material pieces follow the artwork reveal and do not replay after 
   const pickerRewards = await page.evaluate(() => {
     const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
     const [card] = panel.getElement('panel.cards').getChildren();
-    return card.getChildren().filter(({ texture }) => texture?.key === 'puzzle-reward-pieces')
+    return card.getChildren().filter(({ texture, frame }) => texture?.key === 'puzzle-reward-pieces' && frame.name !== 'halo')
       .map(({ frame }) => frame.name);
   });
   assert.deepEqual(pickerRewards, expectedPieces, 'The picker shows the just-earned pieces on return');
@@ -6619,6 +6630,59 @@ scenario('mixed picker rows align artwork and title tops in Full and Compact', a
   await clickControl(page, { name: 'preview-size-Compact' });
   const compact = await measure(true);
   assert.deepEqual({ full, compact }, { full: { artwork: 0, title: 0 }, compact: { artwork: 0, title: 0 } });
+  assert.deepEqual(errors, []);
+});
+
+scenario('Game settings can hide earned picker badges without removing rewards from Details', async (t) => {
+  const rewards = { Windmill: ['wood'] };
+  const { page, waitForText, errors } = await openPuzzle(t, { viewport: { width: 1320, height: 780 } },
+    '/tests/fixtures/compact-puzzle.html', async (page) => {
+      await page.addInitScript(({ version, rewards }) => {
+        if (localStorage.getItem('live-jigsaw.save')) return;
+        localStorage.setItem('live-jigsaw.save', JSON.stringify({ version, settings: {}, progress: {}, history: {}, rewards }));
+      }, { version: 18, rewards });
+    }, true);
+
+  const expectBadges = (show) => page.waitForFunction((show) => {
+    const panel = window.puzzlePickerScene?.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const [first] = panel?.getElement('panel.cards').getChildren() ?? [];
+    const children = first?.getChildren();
+    if (!children?.some(({ type }) => type === 'RenderTexture')) return;
+    return children.some(({ name }) => name === 'picker-rewards') === show
+      && children.some(({ texture }) => texture?.key === 'puzzle-reward-pieces') === show;
+  }, show);
+  const setBadges = async (option) => {
+    await openGameSettings(page);
+    await waitForText('Show earned badges on puzzle card');
+    await clickControl(page, { sceneKey: 'Settings', name: `show-earned-badges-${option}` });
+    await pressSetting(page, 'Done');
+    await waitForDialogClosed(page, 'Settings');
+    assert.equal((await readSave(page)).settings.showEarnedBadgesOnPuzzleCard, option === 'yes');
+  };
+
+  await expectBadges(true);
+  assert.equal((await readSave(page)).settings.showEarnedBadgesOnPuzzleCard, true);
+  await setBadges('no');
+  await expectBadges(false);
+  await clickControl(page, { name: 'preview-size-Compact' });
+  assert.equal((await readSave(page)).settings.pickerPreviewSize, 'Compact');
+  await page.reload();
+  await waitForPicker(page);
+  await expectBadges(false);
+  assert.deepEqual((await readSave(page)).rewards, rewards);
+  const more = await page.waitForFunction(() => {
+    const panel = window.puzzlePickerScene?.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const [first] = panel?.getElement('panel.cards').getChildren() ?? [];
+    const button = first?.getChildren().find(({ name, visible }) => name === 'picker-more' && visible);
+    if (button) return [button.getBounds().centerX, button.getBounds().centerY];
+  }, undefined, { timeout: 4000 });
+  await page.mouse.click(...await more.jsonValue());
+  await waitForText('Earned');
+  await waitForText('Wood');
+  await pressAction(page, 'Close');
+  await waitForDialogClosed(page, 'SelectPuzzle');
+  await setBadges('yes');
+  await expectBadges(true);
   assert.deepEqual(errors, []);
 });
 

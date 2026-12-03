@@ -6,13 +6,13 @@
       C 82 113 76 120 65 120 C 54 120 48 113 55 105 Q 59 100 52 100 Z"/>
     <clipPath id="contour"><use href="#piece"/></clipPath>
     <!-- The diagonal catches the light; the right wall and tab turn away from it. -->
-    <linearGradient id="bevel" gradientUnits="userSpaceOnUse" x1="32" y1="26" x2="84" y2="96">
+    <linearGradient id="bevel" gradientUnits="userSpaceOnUse" x1="32" y1="26" x2="84" y2="113">
       <stop stop-color="#fff"/><stop offset=".33" stop-color="#fff" stop-opacity=".63"/>
-      <stop offset=".58" stop-color="#fff" stop-opacity=".09"/><stop offset=".73" stop-color="#140a20" stop-opacity=".18"/>
-      <stop offset="1" stop-color="#100916" stop-opacity=".84"/>
+      <stop offset=".58" stop-color="#fff" stop-opacity=".09"/><stop offset=".73" stop-color="#140a20" stop-opacity=".09"/>
+      <stop offset="1" stop-color="#140a20" stop-opacity=".28"/>
     </linearGradient>
     <g id="edge" clip-path="url(#contour)" fill="none">
-      <use href="#piece" stroke="url(#bevel)" stroke-width="13"/>
+      <use href="#piece" stroke="url(#bevel)" stroke-width="10"/>
       <path d="M 16 94 L 89 21" stroke="#fff" stroke-opacity=".51" stroke-width="1.3" stroke-linecap="round"/>
       <use href="#piece" stroke="currentColor" stroke-width="2.4"/>
     </g>

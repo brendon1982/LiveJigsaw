@@ -12,6 +12,8 @@ export const puzzleRewardPieces = {
   jade: { name: 'Jade', requirement: 'Clear this artwork with Seed at any size.' },
   obsidian: { name: 'Obsidian', requirement: 'Clear this artwork with No Guide at any size.' },
   titanium: { name: 'Titanium', requirement: 'Clear this artwork at the 300- or 420-piece target with rotation and either Seed or No Guide in the same run.' },
+  amethyst: { name: 'Amethyst', requirement: 'Clear this artwork at the 300- or 420-piece target with rotation and Sequential in the same run.' },
+  cobalt: { name: 'Cobalt', requirement: 'Clear this artwork at the 300- or 420-piece target with rotation and Sequential Window in the same run.' },
 } satisfies Record<PuzzleRewardId, { name: string; requirement: string }>;
 
 const textureKey = 'puzzle-reward-pieces';

@@ -6559,7 +6559,7 @@ scenario('mixed picker rows align artwork and title tops in Full and Compact', a
 });
 
 scenario('earned picker badges are visible in both layouts and open scroll-safe details without credits', async (t) => {
-  const pieces = ['wood', 'bronze', 'silver', 'gold', 'copper', 'glass', 'jade', 'obsidian', 'titanium'];
+  const pieces = ['wood', 'bronze', 'silver', 'gold', 'copper', 'glass', 'jade', 'obsidian', 'titanium', 'amethyst', 'cobalt'];
   const { page, canvas, waitForText, errors } = await openPuzzle(t, {
     viewport: { width: 1320, height: 780 }, hasTouch: true, isMobile: true,
   }, '/tests/fixtures/compact-puzzle.html?uncreditedLighthouse', async (page) => {
@@ -6586,9 +6586,17 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
     const action = objects.find(({ name }) => name === 'picker-rewards');
     const icons = objects.filter(({ texture }) => texture?.key === 'puzzle-reward-pieces');
     const [wood] = icons;
+    const atlas = document.createElement('canvas');
+    const source = wood.texture.getSourceImage();
+    atlas.width = source.width;
+    atlas.height = source.height;
+    const context = atlas.getContext('2d');
+    context.drawImage(source, 0, 0);
     window.pickerBadgeIcons = icons;
     return {
       frames: icons.map(({ frame }) => frame.name),
+      comboColors: icons.slice(-2).map(({ frame }) =>
+        [...context.getImageData(frame.cutX + 150, frame.cutY + 145, 1, 1).data]),
       fits: icons.every((piece) => piece.getBounds().left >= action.x - action.width - 0.01
         && piece.getBounds().right < action.x && piece.y === action.y),
       hasCredits: objects.some(({ name }) => name === 'picker-credits'),
@@ -6603,6 +6611,9 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
   const assertVisibleBadges = async () => {
     const layout = await badgeLayout();
     assert.deepEqual(layout.frames, pieces);
+    const [[violetRed, violetGreen, violetBlue, violetAlpha], [blueRed, blueGreen, blueBlue, blueAlpha]] = layout.comboColors;
+    assert.ok(violetRed > violetGreen && violetBlue > violetRed && violetAlpha === 255, 'Amethyst is solid violet');
+    assert.ok(blueBlue > blueGreen && blueGreen > blueRed && blueAlpha === 255, 'Cobalt is solid blue');
     assert.equal(layout.hasCredits, false);
     assert.equal(layout.otherCardHasRewards, false);
     assert.ok(layout.fits && layout.hitHeight >= 44, JSON.stringify(layout));
@@ -6627,6 +6638,10 @@ scenario('earned picker badges are visible in both layouts and open scroll-safe 
     assert.ok(details.labels.includes('1 of 8 placed'));
     assert.ok(details.labels.includes('Titanium'));
     assert.ok(details.labels.some((text) => text.includes('with rotation and either Seed or No Guide in the same run')));
+    assert.ok(details.labels.includes('Amethyst'));
+    assert.ok(details.labels.includes('Cobalt'));
+    assert.ok(details.labels.some((text) => text.includes('with rotation and Sequential in the same run')));
+    assert.ok(details.labels.some((text) => text.includes('with rotation and Sequential Window in the same run')));
     assert.ok(!details.labels.includes('Artwork credits'));
     await pressAction(page, 'Close', true);
     await waitForDialogClosed(page, 'SelectPuzzle');

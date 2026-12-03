@@ -76,7 +76,38 @@ test('saved pieces are never replayed and split clears cannot combine for Titani
   const save = reload();
   assert.deepEqual(save.completeAttempt('Windmill', clear(420, 'no-guide', false)), ['gold', 'obsidian']);
   assert.deepEqual(save.completeAttempt('Windmill', clear(144, 'seed', true)), ['jade']);
-  assert.deepEqual(save.completeAttempt('Windmill', clear(300, 'sequential', true)), ['silver', 'glass']);
+  assert.deepEqual(save.completeAttempt('Windmill', clear(300, 'sequential', false)), ['silver', 'glass']);
   assert.deepEqual(reload().earnedRewards('Windmill'), ['wood', 'bronze', 'gold', 'obsidian', 'jade', 'silver', 'glass']);
   assert.deepEqual(reload().completeAttempt('Windmill', clear(300, 'no-guide', true)), ['titanium']);
+});
+
+test('Amethyst and Cobalt stack with their size and challenge pieces at either large tier', () => {
+  for (const [tier, sizeReward] of [[300, 'silver'], [420, 'gold']]) {
+    for (const [mode, challengeReward, combo] of [
+      ['sequential', 'glass', 'amethyst'], ['sequential-window', 'copper', 'cobalt'],
+    ]) {
+      const { reload } = savedGame();
+      const attempt = clear(tier, mode, true);
+      const expected = ['wood', sizeReward, challengeReward, combo];
+      assert.deepEqual(reload().completeAttempt('Windmill', attempt), expected);
+      const save = reload();
+      assert.deepEqual(save.earnedRewards('Windmill'), expected);
+      assert.deepEqual(save.completeAttempt('Windmill', attempt), []);
+      assert.deepEqual(save.earnedRewards('Lighthouse'), []);
+    }
+  }
+});
+
+test('Amethyst and Cobalt require rotation, a large tier, and the matching mode in one clear', () => {
+  for (const [mode, challengeReward, combo] of [
+    ['sequential', 'glass', 'amethyst'], ['sequential-window', 'copper', 'cobalt'],
+  ]) {
+    const { reload } = savedGame();
+    const save = reload();
+    assert.deepEqual(save.completeAttempt('Windmill', clear(300, mode, false)), ['wood', 'silver', challengeReward]);
+    assert.deepEqual(save.completeAttempt('Windmill', clear(144, mode, true)), ['bronze']);
+    assert.deepEqual(save.completeAttempt('Windmill', clear(420, 'none', true)), ['gold']);
+    assert.deepEqual(save.completeAttempt('Windmill', clear(null, mode, true)), []);
+    assert.deepEqual(save.completeAttempt('Windmill', clear(420, mode, true)), [combo]);
+  }
 });

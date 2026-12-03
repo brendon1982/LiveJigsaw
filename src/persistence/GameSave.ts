@@ -1,7 +1,7 @@
 import type { ChallengeMode } from '../domain/challengeModes';
 import type { ConnectorStyleId } from '../domain/connectorStyles';
 import type { PuzzlePlaySnapshot } from '../domain/PuzzlePlay';
-import { puzzleRewardsV18, type PuzzleRewardId } from '../domain/puzzleRewards.ts';
+import { puzzleRewardsForClear, type PuzzleRewardId } from '../domain/puzzleRewards.ts';
 import type { PieceShape, PuzzleSize, PuzzleTier } from '../domain/puzzleSizes';
 import type { PuzzleAnimationSpeed } from '../puzzles/PuzzleSource';
 
@@ -127,7 +127,7 @@ export class GameSave {
     const prior = Object.hasOwn(this.data.history, sourceKey) ? this.data.history[sourceKey] : [];
     const history = { ...this.data.history, [sourceKey]: [...prior, completion] };
     const earned = this.earnedRewards(sourceKey);
-    const newRewards = puzzleRewardsV18(completion.setup).filter((id) => !earned.includes(id));
+    const newRewards = puzzleRewardsForClear(completion.setup).filter((id) => !earned.includes(id));
     const rewards = newRewards.length
       ? { ...this.data.rewards, [sourceKey]: [...earned, ...newRewards] }
       : this.data.rewards;

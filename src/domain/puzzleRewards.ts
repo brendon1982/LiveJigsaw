@@ -3,6 +3,7 @@ import type { PuzzleTier } from './puzzleSizes.ts';
 
 export const puzzleRewardIds = [
   'wood', 'bronze', 'silver', 'gold', 'copper', 'glass', 'jade', 'obsidian', 'titanium',
+  'amethyst', 'cobalt',
 ] as const;
 export type PuzzleRewardId = typeof puzzleRewardIds[number];
 
@@ -24,5 +25,14 @@ export function puzzleRewardsV18({ targetTier, challengeMode, pieceRotation }: R
   if (challengeMode === 'no-guide') rewards.push('obsidian');
   if ((targetTier === 300 || targetTier === 420) && pieceRotation
     && (challengeMode === 'seed' || challengeMode === 'no-guide')) rewards.push('titanium');
+  return rewards;
+}
+
+export function puzzleRewardsForClear(clear: RewardClear): readonly PuzzleRewardId[] {
+  const rewards = puzzleRewardsV18(clear);
+  const { targetTier, challengeMode, pieceRotation } = clear;
+  if (!pieceRotation || (targetTier !== 300 && targetTier !== 420)) return rewards;
+  if (challengeMode === 'sequential') return [...rewards, 'amethyst'];
+  if (challengeMode === 'sequential-window') return [...rewards, 'cobalt'];
   return rewards;
 }

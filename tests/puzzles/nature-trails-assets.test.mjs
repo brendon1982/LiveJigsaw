@@ -3,12 +3,12 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { seededRandom } from '../../src/domain/seededRandom.ts';
-import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
-import { placeRidgeDecorations } from '../../src/puzzles/waterfallRidge/ridgeAssetRules.ts';
-import { generateWaterfallRidge } from '../../src/puzzles/waterfallRidge/ridgeLayout.ts';
+import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
+import { placeRidgeDecorations } from '../../src/puzzles/natureTrails/ridgeAssetRules.ts';
+import { generateNatureTrails } from '../../src/puzzles/natureTrails/ridgeLayout.ts';
 import {
   projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep,
-} from '../../src/puzzles/waterfallRidge/ridgeModules.ts';
+} from '../../src/puzzles/natureTrails/ridgeModules.ts';
 
 const origin = { column: 0, row: 0 };
 const key = ridgePointKey;
@@ -82,7 +82,7 @@ test('seeded routes use both south-facing cascade and stair orientations', () =>
   const cascades = [];
   const stairs = [];
   for (let seed = 0; seed < 64; seed += 1) {
-    const { cells, features } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed, { operationBudget: 0 });
+    const { cells, features } = generateNatureTrails({ width: 1920, height: 1080 }, seed, { operationBudget: 0 });
     const board = new Map(cells.map(cell => [ridgePointKey(cell), cell]));
     assert.ok(ridgeHasCanonicalFill(cells, at => board.get(ridgePointKey(at)), features), `Seed ${seed}`);
     cascades.push(...features.filter(feature => feature.feature === 'cascade').map(feature => feature.orientation));
@@ -132,7 +132,7 @@ test('large logs clear cliff feet without excluding small logs or open ground', 
 test('hanging moss is only drawn on matching front cliff rims', () => {
   const seen = new Set();
   for (let seed = 0; seed < 16; seed += 1) {
-    const { placements } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed);
+    const { placements } = generateNatureTrails({ width: 1920, height: 1080 }, seed);
     for (const [index, moss] of placements.entries()) {
       if (!moss.frame.startsWith('hanging_moss_')) continue;
       const facing = { hanging_moss_SE: 'SE', hanging_moss_SW: 'SW' }[moss.frame];
@@ -154,11 +154,11 @@ test('hanging moss is only drawn on matching front cliff rims', () => {
 });
 
 test('pond lilies fit on the painted water, clear of the bank', () => {
-  const atlasPath = new URL('../../src/puzzles/waterfallRidge/assets/', import.meta.url);
+  const atlasPath = new URL('../../src/puzzles/natureTrails/assets/', import.meta.url);
   const pages = new Map();
   const shores = new Set();
   for (const seed of [9, 14, 18, 19, 43, 49, 87, 89, 106]) {
-    const { placements } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed);
+    const { placements } = generateNatureTrails({ width: 1920, height: 1080 }, seed);
     const terrain = new Map(placements.filter(art => art.layer === 'terrain').map(art => [key(art), art.frame]));
     for (const lily of placements.filter(art => art.frame.startsWith('lily_'))) {
       const frame = terrain.get(key(lily));

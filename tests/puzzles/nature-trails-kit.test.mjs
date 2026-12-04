@@ -4,13 +4,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { PNG } from 'pngjs';
-import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
+import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
 import {
   fitRidgeModule, ridgeCanonicalTile, ridgeDirections, ridgeEdgesJoin, ridgeHasCanonicalFill, ridgeModules,
   ridgeOpening, ridgeOpposite, ridgePointKey, ridgeShoreCorners, ridgeStep, ridgeTerrainPlacements, ridgeTileVariants,
-} from '../../src/puzzles/waterfallRidge/ridgeModules.ts';
+} from '../../src/puzzles/natureTrails/ridgeModules.ts';
 
-const assets = new URL('../../src/puzzles/waterfallRidge/assets/', import.meta.url);
+const assets = new URL('../../src/puzzles/natureTrails/assets/', import.meta.url);
 const asset = name => readFileSync(new URL(name, assets));
 const atlasFiles = readdirSync(assets).filter(name => /^ridge-\d+\.(png|xml)$/.test(name));
 const pages = atlasFiles.filter(name => name.endsWith('.xml'))

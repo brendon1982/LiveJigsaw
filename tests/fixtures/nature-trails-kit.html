@@ -6,8 +6,8 @@
 <div id="game"></div>
 <script type="module">
   import Phaser from 'phaser';
-  import { WaterfallRidgeScene, ridgeAtlasPageKey } from '../../src/puzzles/waterfallRidge/WaterfallRidgeScene.ts';
-  import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
+  import { NatureTrailsScene, ridgeAtlasPageKey } from '../../src/puzzles/natureTrails/NatureTrailsScene.ts';
+  import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
   import { dryRidgeFixture, frameRidgeFixture, ridgeHeightJoinFixture, ridgePageProbe, ridgeTreeCliffFixture,
     ridgeTreeCornerFixture, ridgeTreeSeamFixture, visibleRidgeFrames, wetRidgeFixture } from './nature-trails-kit.mjs';
 
@@ -25,7 +25,7 @@
       : params.has('treeCorner') ? ridgeTreeCornerFixture() : params.has('treeSeam') ? ridgeTreeSeamFixture()
       : params.has('wet') ? wetRidgeFixture() : dryRidgeFixture();
   const pageKeys = [...new Set(Object.values(ridgeFrameAnchors).map(({ page }) => ridgeAtlasPageKey(page)))];
-  class KitFixtureScene extends WaterfallRidgeScene {
+  class KitFixtureScene extends NatureTrailsScene {
     compose(viewport) {
       const layout = generated ? super.compose(viewport)
         : pageProbe ? ridgePageProbe(viewport) : frameRidgeFixture(artwork, viewport);
@@ -36,9 +36,9 @@
   }
   const game = new Phaser.Game({ type: Phaser.WEBGL, parent: 'game', width, height, audio: { noAudio: true } });
   game.events.once(Phaser.Core.Events.READY, () => {
-    const key = WaterfallRidgeScene.key;
+    const key = NatureTrailsScene.key;
     const scene = game.scene.add(key, KitFixtureScene, false);
-    const loadedPages = () => game.textures.getTextureKeys().filter(key => /^waterfall-ridge-atlas-\d+$/.test(key));
+    const loadedPages = () => game.textures.getTextureKeys().filter(key => /^nature-trails-atlas-\d+$/.test(key));
     function start(seed) {
       window.ridgeFixture = undefined;
       scene.events.once(Phaser.Scenes.Events.CREATE, () => {

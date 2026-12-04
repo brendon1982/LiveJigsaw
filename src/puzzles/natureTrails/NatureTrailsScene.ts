@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Size } from '../../domain/geometry';
 import { puzzleAnimationRates, type PuzzleSourceSceneData } from '../PuzzleSource';
 import { ridgeFrameAnchors } from './assets/ridgeFrameAnchors';
-import { generateWaterfallRidge } from './ridgeLayout';
+import { generateNatureTrails } from './ridgeLayout';
 import type { RidgeEffectAnchor, RidgeFraming, RidgeLayout } from './ridgeLayout';
 import { projectRidge, ridgePointKey } from './ridgeModules';
 import type { RidgePlacement } from './ridgeModules';
@@ -10,7 +10,7 @@ import type { RidgePlacement } from './ridgeModules';
 const atlasUrls = import.meta.glob<string>('./assets/ridge-*.{png,xml}', {
   eager: true, query: '?url&no-inline', import: 'default',
 });
-export const ridgeAtlasPageKey = (page: number) => `waterfall-ridge-atlas-${page}`;
+export const ridgeAtlasPageKey = (page: number) => `nature-trails-atlas-${page}`;
 type RidgeArtwork = Pick<RidgeLayout, 'placements' | 'framing'> & Partial<Pick<RidgeLayout, 'effects'>>;
 type FrameAnchor = Readonly<{ page: number; x: number; y: number; width: number; height: number }>;
 const frameAnchors: Readonly<Partial<Record<string, FrameAnchor>>> = ridgeFrameAnchors;
@@ -35,7 +35,7 @@ function visibleRidgeArtwork({ placements, framing, effects = [] }: RidgeArtwork
   for (const placement of placements) {
     const { frame, tint, elevation, scatter, trimCliffRim } = placement;
     const anchor = frameAnchors[frame];
-    if (!anchor) throw new Error(`Missing Waterfall Ridge manifest frame: ${frame}`);
+    if (!anchor) throw new Error(`Missing Nature Trails manifest frame: ${frame}`);
     const projected = projectRidge(placement, elevation);
     const x = framing.x + (projected.x + (scatter?.x ?? 0)) * framing.scale;
     const y = framing.y + (projected.y + (scatter?.y ?? 0)) * framing.scale;
@@ -107,8 +107,8 @@ function readGlintTracks() {
   };
 }
 
-export class WaterfallRidgeScene extends Phaser.Scene {
-  static readonly key = 'WaterfallRidge';
+export class NatureTrailsScene extends Phaser.Scene {
+  static readonly key = 'NatureTrails';
   private artwork: FramedPlacement[] = [];
   private framing!: RidgeFraming;
   private pages: number[] = [];
@@ -118,7 +118,7 @@ export class WaterfallRidgeScene extends Phaser.Scene {
   private animationRate = 1;
 
   constructor() {
-    super(WaterfallRidgeScene.key);
+    super(NatureTrailsScene.key);
   }
 
   init(viewport: PuzzleSourceSceneData) {
@@ -131,7 +131,7 @@ export class WaterfallRidgeScene extends Phaser.Scene {
   }
 
   protected compose(viewport: PuzzleSourceSceneData): RidgeArtwork {
-    return generateWaterfallRidge(viewport, viewport.seed);
+    return generateNatureTrails(viewport, viewport.seed);
   }
 
   preload() {
@@ -142,7 +142,7 @@ export class WaterfallRidgeScene extends Phaser.Scene {
       if (this.textures.exists(key)) continue;
       const image = atlasUrls[`./assets/ridge-${page}.png`];
       const xml = atlasUrls[`./assets/ridge-${page}.xml`];
-      if (!image || !xml) throw new Error(`Missing Waterfall Ridge atlas files for page ${page}`);
+      if (!image || !xml) throw new Error(`Missing Nature Trails atlas files for page ${page}`);
       this.load.atlasXML(key, image, xml);
       this.ownedAtlasKeys.add(key);
     }
@@ -162,7 +162,7 @@ export class WaterfallRidgeScene extends Phaser.Scene {
     for (const placement of this.artwork) {
       const { frame, tint, anchor, x, y, scale, rootLine, trimCliffRim, effect } = placement;
       const texture = this.textures.get(ridgeAtlasPageKey(anchor.page));
-      if (!texture.has(frame)) throw new Error(`Missing Waterfall Ridge frame ${frame} in atlas page ${anchor.page}`);
+      if (!texture.has(frame)) throw new Error(`Missing Nature Trails frame ${frame} in atlas page ${anchor.page}`);
       const image = this.add.image(x, y, texture, frame)
         .setDisplayOrigin(anchor.x, rootLine ?? anchor.y)
         .setScale(scale);

@@ -9,7 +9,7 @@ import { build, preview } from 'vite';
 import { createPuzzle, puzzleSizePresets } from '../src/domain/puzzleSizes.ts';
 import { seededRandom } from '../src/domain/seededRandom.ts';
 import { saveVersion } from '../src/persistence/saveMigrations.ts';
-import { generateWaterfallRidge } from '../src/puzzles/waterfallRidge/ridgeLayout.ts';
+import { generateNatureTrails } from '../src/puzzles/natureTrails/ridgeLayout.ts';
 import { visibleRidgeFrames } from './fixtures/nature-trails-kit.mjs';
 
 const scenarios = [];
@@ -695,9 +695,9 @@ scenario('Nature Trails loads only its thumbnail in the picker and animates afte
   assert.deepEqual(await page.evaluate(() => {
     const { textures, scene } = window.fixtureGame;
     const { width, height } = textures.get('nature-trails-preview').source[0];
-    return { width, height, sourceActive: scene.isActive('WaterfallRidge'),
+    return { width, height, sourceActive: scene.isActive('NatureTrails'),
       gameplayTextures: textures.getTextureKeys().filter(key =>
-        key.startsWith('waterfall-ridge-atlas-') || key === 'live-puzzle-output') };
+        key.startsWith('nature-trails-atlas-') || key === 'live-puzzle-output') };
   }), { width: 640, height: 360, sourceActive: false, gameplayTextures: [] });
   assert.deepEqual(atlasRequests, [], 'The picker must not fetch any Nature Trails gameplay artwork');
 
@@ -709,27 +709,27 @@ scenario('Nature Trails loads only its thumbnail in the picker and animates afte
     const { x, y } = await pickerCard();
     const requestStart = atlasRequests.length;
     await page.mouse.click(x, y);
-    if ((await readSave(page))?.progress?.WaterfallRidge) await pressAction(page, 'Reset');
+    if ((await readSave(page))?.progress?.NatureTrails) await pressAction(page, 'Reset');
     await seedNextAttempt(page, seed);
     await playSelection({ size: 8, animationSpeed });
     await waitForPuzzleArtwork(page);
 
     const state = await page.evaluate(() => {
       const { scene, textures } = window.fixtureGame;
-      const source = scene.getScene('WaterfallRidge');
+      const source = scene.getScene('NatureTrails');
       return {
         data: source.sys.settings.data,
         capturing: source.sys.isActive() && !source.sys.isVisible() && textures.exists('live-puzzle-output'),
-        frames: source.children.list.filter(({ texture }) => texture?.key.startsWith('waterfall-ridge-atlas-'))
+        frames: source.children.list.filter(({ texture }) => texture?.key.startsWith('nature-trails-atlas-'))
           .map(({ frame, texture }) => ({ frame: frame.name, page: Number(texture.key.split('-').at(-1)) })),
-        pages: textures.getTextureKeys().filter(key => key.startsWith('waterfall-ridge-atlas-'))
+        pages: textures.getTextureKeys().filter(key => key.startsWith('nature-trails-atlas-'))
           .map(key => Number(key.split('-').at(-1))),
       };
     });
     const { width, height } = compactSize;
     assert.deepEqual(state.data, { width, height, seed, animationSpeed });
     assert.equal(state.capturing, true);
-    const layout = generateWaterfallRidge({ width, height }, seed);
+    const layout = generateNatureTrails({ width, height }, seed);
     assert.equal(Boolean(layout.waterway), wet);
     const expected = visibleRidgeFrames(layout, { width, height });
     assert.deepEqual(state.frames, expected, 'Draw only visible placements, from their manifest pages, in layout order');
@@ -740,7 +740,7 @@ scenario('Nature Trails loads only its thumbnail in the picker and animates afte
       requiredPages.flatMap(page => [`${page}.png`, `${page}.xml`]).sort());
 
     const animation = await page.evaluate(() => {
-      const source = window.fixtureGame.scene.getScene('WaterfallRidge');
+      const source = window.fixtureGame.scene.getScene('NatureTrails');
       const effects = [...new Set(source.children.list.map(({ name }) => name).filter(name => name.startsWith('ridge-effect-')))];
       const before = source.elapsed;
       source.update(0, 100);
@@ -751,8 +751,8 @@ scenario('Nature Trails loads only its thumbnail in the picker and animates afte
 
     const resources = await page.evaluateHandle(() => {
       const { scene, textures } = window.fixtureGame;
-      const source = scene.getScene('WaterfallRidge');
-      const sources = textures.getTextureKeys().filter(key => key.startsWith('waterfall-ridge-atlas-')
+      const source = scene.getScene('NatureTrails');
+      const sources = textures.getTextureKeys().filter(key => key.startsWith('nature-trails-atlas-')
         || key === 'live-puzzle-output').map(key => textures.get(key).source[0]);
       return { objects: [...source.children.list], sources, glTextures: sources.map(source => source.glTexture.webGLTexture) };
     });
@@ -772,9 +772,9 @@ scenario('Nature Trails loads only its thumbnail in the picker and animates afte
     assert.deepEqual(await resources.evaluate(({ objects, sources, glTextures }) => {
       const { scene, textures, renderer: { gl } } = window.fixtureGame;
       return {
-        sourceActive: scene.isActive('WaterfallRidge'),
+        sourceActive: scene.isActive('NatureTrails'),
         gameplayTextures: textures.getTextureKeys().filter(key =>
-          key.startsWith('waterfall-ridge-atlas-') || key === 'live-puzzle-output'),
+          key.startsWith('nature-trails-atlas-') || key === 'live-puzzle-output'),
         previewRetained: textures.exists('nature-trails-preview'),
         objectsDestroyed: objects.every(object => !object.scene),
         texturesReleased: sources.every(source => !source.glTexture) && glTextures.every(texture => !gl.isTexture(texture)),

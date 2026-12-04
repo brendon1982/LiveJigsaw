@@ -273,6 +273,32 @@ test('v18 enables picker badges without changing progress, history, or earned re
   assert.deepEqual(migrated, { ...original, version: saveVersion, settings: { ...settings, showEarnedBadgesOnPuzzleCard: true } });
 });
 
+test('v19 moves Nature Trails progress, completions, and rewards to the renamed puzzle', () => {
+  const clear = version17Clear(32);
+  const { size, ...metadata } = clear.setup;
+  const setup = { ...metadata, targetTier: 40 };
+  const progress = { setup: { ...setup, size }, placedPieceIds: ['piece-0-0'], trayOrientations: {}, parkedGroups: [] };
+  const completion = { ...clear, setup };
+  const original = {
+    ...emptySave,
+    version: 19,
+    progress: { WaterfallRidge: progress, Windmill: progress },
+    history: { WaterfallRidge: [completion], Windmill: [completion] },
+    rewards: { WaterfallRidge: ['wood'], Windmill: ['wood'] },
+  };
+  const { data, migrated } = decodeSave(original, { requireSections: true });
+  const expected = {
+    ...emptySave,
+    progress: { NatureTrails: progress, Windmill: progress },
+    history: { NatureTrails: [completion], Windmill: [completion] },
+    rewards: { NatureTrails: ['wood'], Windmill: ['wood'] },
+  };
+  assert.deepEqual(data.progress, expected.progress);
+  assert.deepEqual(data.history, expected.history);
+  assert.deepEqual(data.rewards, expected.rewards);
+  assert.deepEqual(migrated, { ...expected, version: saveVersion });
+});
+
 test('picker badges default to visible and an explicit No survives serialization', () => {
   assert.equal(emptySave.settings.showEarnedBadgesOnPuzzleCard, true);
   for (const value of [undefined, 'false', true, false]) {

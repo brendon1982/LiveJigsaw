@@ -584,7 +584,7 @@ function collectEffects(grid: Grid, board: Board, waterway?: Waterway): RidgeEff
   return effects;
 }
 
-export function generateWaterfallRidge(viewport: Size, seed: number, options?: RidgeTransitionOptions): RidgeLayout {
+export function generateNatureTrails(viewport: Size, seed: number, options?: RidgeTransitionOptions): RidgeLayout {
   const random = seededRandom(seed);
   const outlineRandom = seededRandom((seed ^ 0x6a09e667) >>> 0);
   const grid = buildGrid(viewport);

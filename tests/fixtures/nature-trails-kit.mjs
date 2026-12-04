@@ -1,9 +1,9 @@
-import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
-import { placeRidgeCliffArtwork } from '../../src/puzzles/waterfallRidge/ridgeCliffArtwork.ts';
+import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
+import { placeRidgeCliffArtwork } from '../../src/puzzles/natureTrails/ridgeCliffArtwork.ts';
 import {
   fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeModules,
   ridgeOpening, ridgePointKey, ridgeShoreCorners, ridgeStep, ridgeTerrainPlacements,
-} from '../../src/puzzles/waterfallRidge/ridgeModules.ts';
+} from '../../src/puzzles/natureTrails/ridgeModules.ts';
 
 const point = (column, row) => ({ column, row });
 const near = (at, offset) => point(at.column + offset.column, at.row + offset.row);

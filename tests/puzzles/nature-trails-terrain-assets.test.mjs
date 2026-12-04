@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
+import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
 import { seededRandom } from '../../src/domain/seededRandom.ts';
-import { generateWaterfallRidge } from '../../src/puzzles/waterfallRidge/ridgeLayout.ts';
+import { generateNatureTrails } from '../../src/puzzles/natureTrails/ridgeLayout.ts';
 import {
   fitRidgeModule, ridgeCanonicalTile, ridgeDirections, ridgeEdgesJoin, ridgeHasCanonicalFill, ridgeModules,
   ridgePointKey, ridgeStep, ridgeTerrainPlacements, ridgeTileVariants, varyRidgeModuleArtwork,
-} from '../../src/puzzles/waterfallRidge/ridgeModules.ts';
-import { solveRidgeTransitions } from '../../src/puzzles/waterfallRidge/ridgeWfc.ts';
+} from '../../src/puzzles/natureTrails/ridgeModules.ts';
+import { solveRidgeTransitions } from '../../src/puzzles/natureTrails/ridgeWfc.ts';
 
 const origin = { column: 0, row: 0 };
 const key = ridgePointKey;
@@ -106,7 +106,7 @@ test('ordinary seeds generate legal sites for every ground transition', () => {
   const expected = new Set(inventory(/^ground_/).map(seamSafeTerrainFrame));
   const reached = new Set();
   for (let seed = 0; seed < 768 && reached.size < expected.size; seed++) {
-    const { cells } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed);
+    const { cells } = generateNatureTrails({ width: 1920, height: 1080 }, seed);
     for (const cell of cells) for (const { frame } of ridgeTileVariants(cell)) if (expected.has(frame)) reached.add(frame);
   }
   assert.deepEqual(reached, expected);

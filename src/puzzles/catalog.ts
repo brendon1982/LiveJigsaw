@@ -49,7 +49,7 @@ import { twilightRidgeSource } from './twilightRidge/twilightRidgeSource';
 import { twinPlanetsSource } from './twinPlanets/twinPlanetsSource';
 import { verdigrisFrontierSource } from './verdigrisFrontier/verdigrisFrontierSource';
 import { violetNebulaSource } from './violetNebula/violetNebulaSource';
-import { waterfallRidgeSource } from './waterfallRidge/waterfallRidgeSource';
+import { natureTrailsSource } from './natureTrails/natureTrailsSource';
 import { windmillSource } from './windmill/windmillSource';
 import { witchlightHearthSource } from './witchlightHearth/witchlightHearthSource';
 import { palmshoreSource } from './palmshore/palmshoreSource';
@@ -139,7 +139,7 @@ export const puzzleSources: readonly PuzzleSource[] = [
   forestSource,
   medievalVillageSource,
   hexCoastSource,
-  waterfallRidgeSource,
+  natureTrailsSource,
   canyonDriftSource,
   twilightRidgeSource,
   pineHighlandsSource,

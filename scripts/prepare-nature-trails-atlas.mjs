@@ -4,7 +4,7 @@ import { constants as compression } from 'node:zlib';
 import { PNG } from 'pngjs';
 
 const source = process.argv[2] ?? join('tmp', 'Puzzle', 'Isometric');
-const output = join('src', 'puzzles', 'waterfallRidge', 'assets');
+const output = join('src', 'puzzles', 'natureTrails', 'assets');
 const pageLimit = 2048;
 const padding = 2;
 const directions = ['NE', 'SE', 'SW', 'NW'];

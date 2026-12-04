@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
-import { placeRidgeCliffArtwork } from '../../src/puzzles/waterfallRidge/ridgeCliffArtwork.ts';
-import { generateWaterfallRidge } from '../../src/puzzles/waterfallRidge/ridgeLayout.ts';
+import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
+import { placeRidgeCliffArtwork } from '../../src/puzzles/natureTrails/ridgeCliffArtwork.ts';
+import { generateNatureTrails } from '../../src/puzzles/natureTrails/ridgeLayout.ts';
 import {
   fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeHasCanonicalFill,
   ridgeEdgesJoin, ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep, ridgeTerrainPlacements,
   ridgeTileVariants,
-} from '../../src/puzzles/waterfallRidge/ridgeModules.ts';
+} from '../../src/puzzles/natureTrails/ridgeModules.ts';
 
 const roomy = { width: 1920, height: 1080 };
 const compact = { width: 500, height: 320 };
@@ -153,7 +153,7 @@ function canonicalPlacements({ cells, features, placements }) {
 test('seeded ridges retain legal terrain, continuous water and reachable landmarks across viewport shapes', () => {
   for (const viewport of viewports) {
     for (const seed of seeds.slice(0, 24)) {
-      const layout = generateWaterfallRidge(viewport, seed);
+      const layout = generateNatureTrails(viewport, seed);
       const cells = new Map(layout.cells.map(cell => [key(cell), cell]));
       const find = at => cells.get(key(at));
       assert.equal(cells.size, layout.cells.length);
@@ -174,8 +174,8 @@ test('seeded ridges retain legal terrain, continuous water and reachable landmar
 
 test('same seed and viewport repeat the ordered artwork, topology and effect anchors', () => {
   for (const seed of [0, 2, 5, 0xffffffff]) {
-    const first = generateWaterfallRidge(roomy, seed);
-    assert.deepEqual(first, generateWaterfallRidge({ ...roomy }, seed));
+    const first = generateNatureTrails(roomy, seed);
+    assert.deepEqual(first, generateNatureTrails({ ...roomy }, seed));
     assert.deepEqual(first.placements, orderRidgeArtwork(first.placements));
   }
 });
@@ -258,7 +258,7 @@ test('trail art ends at the ramp while the trail edges remain connected', () => 
 test('each grass elevation has one tint, with variation across terraces and seeds', () => {
   const palette = new Set();
   for (const seed of seeds.slice(0, 12)) {
-    const { cells, features } = generateWaterfallRidge(roomy, seed);
+    const { cells, features } = generateNatureTrails(roomy, seed);
     const tints = new Map();
     for (const { elevation, tint } of cells) {
       if (tints.has(elevation)) assert.equal(tint, tints.get(elevation));
@@ -277,7 +277,7 @@ test('each grass elevation has one tint, with variation across terraces and seed
 test('seeded dry ridgelines descend from the north, northwest or northeast', () => {
   const headings = new Set();
   for (const seed of seeds) {
-    const { cells, waterway } = generateWaterfallRidge(roomy, seed, { operationBudget: 0 });
+    const { cells, waterway } = generateNatureTrails(roomy, seed, { operationBudget: 0 });
     if (waterway) continue;
     const board = new Map(cells.map(cell => [key(cell), cell]));
     const rim = cells.filter(cell => cell.elevation > 0 && ['SE', 'SW'].some(direction =>
@@ -297,7 +297,7 @@ test('ramps are spaced apart and raised dry tiles are supported by a terrace', (
   let slopes = 0;
   for (const viewport of [roomy, compact]) {
     for (const seed of seeds) {
-      const { cells } = generateWaterfallRidge(viewport, seed, { operationBudget: 0 });
+      const { cells } = generateNatureTrails(viewport, seed, { operationBudget: 0 });
       const grid = new Map(cells.map(cell => [key(cell), cell]));
       for (const cell of cells) {
         const sides = ridgeDirections.map(direction => grid.get(key(near(cell, direction))));
@@ -325,7 +325,7 @@ test('terraces limit crossings and can narrow locally into a double-height cliff
   let singleHeight = 0;
   let broadLandings = 0;
   for (const seed of seeds.slice(0, 32)) {
-    const layout = generateWaterfallRidge(roomy, seed, { operationBudget: 0 });
+    const layout = generateNatureTrails(roomy, seed, { operationBudget: 0 });
     const board = new Map(layout.cells.map(cell => [key(cell), cell]));
     const crossings = new Map();
     for (const cell of layout.cells) {
@@ -494,7 +494,7 @@ test('double-height cliffs use one continuous face with optional relief on unres
 test('seeded ridges fit grassy ledges, corners and textured faces to exposed drops', () => {
   const shapes = new Set();
   for (const seed of seeds.slice(0, 16)) {
-    const { cells, features, placements } = generateWaterfallRidge(roomy, seed);
+    const { cells, features, placements } = generateNatureTrails(roomy, seed);
     const grid = new Map(cells.map(cell => [key(cell), cell]));
     for (const art of placements.filter(art => /^cliff_(?:top(?:Diagonal)?|corner(?:Inner)?Top)_/.test(art.frame))) {
       assert.equal(art.layer, 'ledge', art.frame);
@@ -533,7 +533,7 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
 test('WFC solves seeded ridges with distinct noncanonical surface fills', () => {
   const fills = new Set();
   for (const seed of [5, 12, 17]) {
-    const layout = generateWaterfallRidge(roomy, seed);
+    const layout = generateNatureTrails(roomy, seed);
     assert.equal(layout.transitionStatus, 'solved', `Seed ${seed}`);
     const cells = new Map(layout.cells.map(cell => [key(cell), cell]));
     const find = at => cells.get(key(at));
@@ -550,7 +550,7 @@ for (const { seed, water, landmarks } of [
   { seed: 6, water: 'creek', landmarks: ['bridge', 'camp', 'cascade'] },
 ]) {
   test(`WFC exhaustion and contradiction preserve the canonical ${water ?? 'dry'} ridge`, () => {
-    const solved = generateWaterfallRidge(roomy, seed);
+    const solved = generateNatureTrails(roomy, seed);
     const { placements: solvedPlacements, transitionStatus: solvedStatus, ...topology } = solved;
     assert.equal(solvedStatus, 'solved');
     assert.equal(solved.waterway?.kind, water);
@@ -565,7 +565,7 @@ for (const { seed, water, landmarks } of [
       { options: { operationBudget: 0 }, status: 'exhausted' },
       { options: { domainFilter: () => false }, status: 'contradiction' },
     ]) {
-      const { placements, transitionStatus, ...fallbackTopology } = generateWaterfallRidge(roomy, seed, options);
+      const { placements, transitionStatus, ...fallbackTopology } = generateNatureTrails(roomy, seed, options);
       assert.equal(transitionStatus, status);
       assert.deepEqual(fallbackTopology, topology, status);
       assert.deepEqual(placements, expectedPlacements, status);
@@ -577,7 +577,7 @@ test('roomy seeds route connected trails with capped ramp landings between camps
   const rampFrames = new Set();
   let linkedCamps = 0;
   for (const seed of seeds) {
-    const layout = generateWaterfallRidge(roomy, seed);
+    const layout = generateNatureTrails(roomy, seed);
     const cells = new Map(layout.cells.map(cell => [key(cell), cell]));
     const lookup = at => cells.get(key(at));
     const camps = layout.features.filter(feature => feature.feature === 'camp');
@@ -592,7 +592,7 @@ test('roomy seeds route connected trails with capped ramp landings between camps
     }
     if (new Set(camps.map(camp => lookup(camp.origin).elevation)).size < 2) continue;
     checkLandmarks(layout, lookup);
-    assert.deepEqual(layout, generateWaterfallRidge(roomy, seed));
+    assert.deepEqual(layout, generateNatureTrails(roomy, seed));
     linkedCamps += 1;
   }
   for (const direction of ['SE', 'SW']) assert.ok(rampFrames.has(`cliff_blockSlope_rock_${direction}`), direction);
@@ -600,7 +600,7 @@ test('roomy seeds route connected trails with capped ramp landings between camps
 });
 
 test('roomy seeds change elevation and focal regions and can omit or repeat each landmark', () => {
-  const scenes = seeds.map(seed => generateWaterfallRidge(roomy, seed));
+  const scenes = seeds.map(seed => generateNatureTrails(roomy, seed));
   assert.ok(new Set(scenes.map(layout => layout.cells.map(cell => cell.elevation).join(''))).size > 40);
   assert.ok(new Set(scenes.map(layout => key(layout.focalRegions[0]))).size > 30);
   assert.ok(scenes.some(layout => !layout.waterway && layout.features.filter(feature => feature.feature === 'camp').length > 1));
@@ -618,7 +618,7 @@ test('roomy seeds change elevation and focal regions and can omit or repeat each
 });
 
 test('compact framing scales uniformly and budgets fewer landmarks without giving up scenery', () => {
-  const scenes = seeds.slice(0, 20).map(seed => generateWaterfallRidge(compact, seed));
+  const scenes = seeds.slice(0, 20).map(seed => generateNatureTrails(compact, seed));
   for (const layout of scenes) {
     const { x, y, scale } = layout.framing;
     assert.ok(scale > 0 && scale < 1);

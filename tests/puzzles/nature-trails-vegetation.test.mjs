@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { seededRandom } from '../../src/domain/seededRandom.ts';
-import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
-import { placeRidgeDecorations } from '../../src/puzzles/waterfallRidge/ridgeAssetRules.ts';
-import { generateWaterfallRidge } from '../../src/puzzles/waterfallRidge/ridgeLayout.ts';
-import { projectRidge, ridgePointKey as key, ridgeProjection } from '../../src/puzzles/waterfallRidge/ridgeModules.ts';
+import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
+import { placeRidgeDecorations } from '../../src/puzzles/natureTrails/ridgeAssetRules.ts';
+import { generateNatureTrails } from '../../src/puzzles/natureTrails/ridgeLayout.ts';
+import { projectRidge, ridgePointKey as key, ridgeProjection } from '../../src/puzzles/natureTrails/ridgeModules.ts';
 
 const variety = ({ frame }) => frame.replace(/_(?:NE|NW|SE|SW)$/, '');
 const understory = ({ frame }) => /^(?:flower|grass|plant|mushroom|cactus)_/.test(frame);
@@ -110,7 +110,7 @@ test('woodland grows mixed, connected forests as well as solitary trees and unde
 
 test('generated ridge layouts keep forests on grove terraces and leave open meadow', () => {
   for (let seed = 0; seed < 8; seed++) {
-    const { cells, placements } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed, { operationBudget: 0 });
+    const { cells, placements } = generateNatureTrails({ width: 1920, height: 1080 }, seed, { operationBudget: 0 });
     const board = new Map(cells.map(cell => [key(cell), cell]));
     const trees = placements.filter(canopy);
     for (const tree of trees) {

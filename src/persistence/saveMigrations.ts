@@ -110,6 +110,17 @@ const migrations: readonly Migration[] = [
     ...document,
     settings: { ...(isRecord(document.settings) ? document.settings : {}), showEarnedBadgesOnPuzzleCard: true },
   }),
+  (document) => {
+    const renamed = { ...document };
+    for (const section of ['progress', 'history', 'rewards']) {
+      const entries = document[section];
+      if (!isRecord(entries) || !Object.hasOwn(entries, 'WaterfallRidge')) continue;
+      const { WaterfallRidge: legacyEntry, ...remaining } = entries;
+      if (!Object.hasOwn(remaining, 'NatureTrails')) remaining.NatureTrails = legacyEntry;
+      renamed[section] = remaining;
+    }
+    return renamed;
+  },
 ];
 
 function withRotationOff(value: unknown): unknown {

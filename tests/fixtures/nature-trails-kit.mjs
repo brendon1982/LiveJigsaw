@@ -79,6 +79,18 @@ export function ridgeHeightJoinFixture(mirror) {
     ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1)];
 }
 
+export function ridgeTreeCliffFixture(mirror) {
+  const grass = { ground: 'grass', openings: 0, elevation: 1, cliff: 'stone' };
+  const receiving = { ...point(0, 0), ...grass };
+  const root = { ...(mirror ? point(-1, 0) : point(0, -1)), ...grass };
+  const wall = { ...(mirror ? point(0, -1) : point(-1, 0)), ...grass, elevation: 3 };
+  const cells = [receiving, root, wall];
+  const find = at => cells.find(cell => ridgePointKey(at) === ridgePointKey(cell));
+  const tree = { ...root, layer: 'prop', frame: 'tree_fat_darkh_NE', scatter: { x: mirror ? 29 : -29, y: 9, scale: 1 } };
+  return [...cells.flatMap(cell => ridgeTerrainPlacements(point(cell.column, cell.row), cell)),
+    ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1), tree];
+}
+
 function patch(columns, rows, elevationAt) {
   const cells = new Map();
   const put = (at, cell) => cells.set(ridgePointKey(at), { ...at, ...cell });

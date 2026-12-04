@@ -42,7 +42,7 @@ export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
     artworkDiagonal(a) - artworkDiagonal(b) || layers[a.layer] - layers[b.layer] ||
     a.elevation - b.elevation || propGroundDepth(a) - propGroundDepth(b) ||
     Number(isDoubleLedge(b)) - Number(isDoubleLedge(a)) || a.column - b.column || ledgeSide(a) - ledgeSide(b));
-  return drawSceneryInFrontOfCorners(drawGrassBeforePlants(ordered));
+  return drawSceneryInFrontOfCliffs(drawGrassBeforePlants(ordered));
 }
 
 function drawGrassBeforePlants(ordered: readonly RidgePlacement[]) {
@@ -96,10 +96,15 @@ function overlapsGrass(plant: RidgePlacement, grass: RidgePlacement) {
   return gapX / halfWidth + gapY / halfHeight <= 1 + 1 / halfHeight;
 }
 
-function drawSceneryInFrontOfCorners(ordered: RidgePlacement[]) {
-  const corners = ordered.flatMap((art, index) => art.layer === 'ledge' &&
-    /^(?:derived_double_)?cliff_cornerTop_\w+_SE$/.test(art.frame) ? [{ art, index, bounds: artworkBounds(art) }] : []);
-  if (!corners.length) return ordered;
+function drawSceneryInFrontOfCliffs(ordered: RidgePlacement[]) {
+  const cliffs = ordered.flatMap((art, index) => {
+    if (art.layer !== 'ledge') return [];
+    const face = /^(?:derived_double_)?cliff_(?:(corner(?:Inner)?)(?:Top)?_|top_)?(?:rock|stone)_(SE|SW)$/.exec(art.frame);
+    if (!face || (face[1] && face[2] !== 'SE')) return [];
+    const bounds = artworkBounds(art);
+    return bounds ? [{ art, index, bounds, shape: face[1], facing: face[2] }] : [];
+  });
+  if (!cliffs.length) return ordered;
 
   const delayed = new Map<number, RidgePlacement[]>();
   const lastPropSlot = new Map<number, number>();
@@ -111,11 +116,11 @@ function drawSceneryInFrontOfCorners(ordered: RidgePlacement[]) {
       slot = Math.max(slot, lastPropSlot.get(art.elevation) ?? index);
       const bounds = artworkBounds(art);
       if (bounds) {
-        for (const corner of corners) {
-          if (corner.index <= slot || corner.art.elevation !== art.elevation || !corner.bounds) continue;
-          if (bounds.left >= corner.bounds.right || bounds.right <= corner.bounds.left ||
-              bounds.top >= corner.bounds.bottom || bounds.bottom <= corner.bounds.top) continue;
-          if (isInFrontOfCorner(art, corner.art)) slot = corner.index;
+        for (const cliff of cliffs) {
+          if (cliff.index <= slot || cliff.art.elevation !== art.elevation) continue;
+          if (bounds.left >= cliff.bounds.right || bounds.right <= cliff.bounds.left ||
+              bounds.top >= cliff.bounds.bottom || bounds.bottom <= cliff.bounds.top) continue;
+          if (isInFrontOfCliff(art, cliff.art, cliff.shape, cliff.facing)) slot = cliff.index;
         }
       }
       lastPropSlot.set(art.elevation, slot);
@@ -131,13 +136,15 @@ function drawSceneryInFrontOfCorners(ordered: RidgePlacement[]) {
   return result;
 }
 
-function isInFrontOfCorner(prop: RidgePlacement, corner: RidgePlacement) {
+function isInFrontOfCliff(prop: RidgePlacement, cliff: RidgePlacement, shape: string | undefined, facing: string) {
   const { halfWidth, halfHeight } = ridgeProjection;
   const root = projectRidge(prop, prop.elevation);
-  const receivingTile = projectRidge(corner, corner.elevation);
-  // The convex front corner sits at the back vertex of its receiving tile.
-  const sideways = Math.abs(root.x + (prop.scatter?.x ?? 0) - receivingTile.x);
-  const cliffFoot = receivingTile.y - halfHeight - Math.min(sideways / halfWidth, 1) * halfHeight;
+  const receivingTile = projectRidge(cliff, cliff.elevation);
+  const sideways = root.x + (prop.scatter?.x ?? 0) - receivingTile.x;
+  // Front cliff feet meet at the back vertex of the receiving tile.
+  const run = shape === 'corner' ? -Math.abs(sideways) : shape === 'cornerInner' ? Math.abs(sideways)
+    : Math.max(0, facing === 'SE' ? -sideways : sideways);
+  const cliffFoot = receivingTile.y - halfHeight + Math.max(-1, Math.min(run / halfWidth, 1)) * halfHeight;
   return root.y + (prop.scatter?.y ?? 0) > cliffFoot;
 }
 

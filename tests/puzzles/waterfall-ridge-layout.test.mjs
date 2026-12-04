@@ -232,6 +232,16 @@ test('a projecting cliff corner draws behind scenery rooted in front of its foot
   }
 });
 
+test('a tall straight cliff does not clip a tree rooted beside its front foot', () => {
+  for (const [facing, side] of [['SE', 1], ['SW', -1]]) {
+    const cliff = { column: 0, row: 0, elevation: 1, layer: 'ledge', frame: `derived_double_cliff_top_stone_${facing}` };
+    const tree = { column: side === 1 ? 0 : -1, row: side === 1 ? -1 : 0, elevation: 1, layer: 'prop',
+      frame: 'tree_fat_darkh_NE', scatter: { x: -56 * side, y: 4, scale: 1 } };
+    const behind = { ...tree, scatter: { ...tree.scatter, y: -4 } };
+    assert.deepEqual(orderRidgeArtwork([tree, cliff, behind]), [behind, cliff, tree]);
+  }
+});
+
 test('trail art ends at the ramp while the trail edges remain connected', () => {
   const before = ridgeOpening('NW'), after = ridgeOpening('SE');
   const route = { ground: 'trail', openings: before | after, elevation: 0 };

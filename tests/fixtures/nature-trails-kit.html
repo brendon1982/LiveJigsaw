@@ -8,8 +8,8 @@
   import Phaser from 'phaser';
   import { WaterfallRidgeScene, ridgeAtlasPageKey } from '../../src/puzzles/waterfallRidge/WaterfallRidgeScene.ts';
   import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
-  import { dryRidgeFixture, frameRidgeFixture, ridgeHeightJoinFixture, ridgePageProbe, ridgeTreeCornerFixture, ridgeTreeSeamFixture,
-    visibleRidgeFrames, wetRidgeFixture } from './nature-trails-kit.mjs';
+  import { dryRidgeFixture, frameRidgeFixture, ridgeHeightJoinFixture, ridgePageProbe, ridgeTreeCliffFixture,
+    ridgeTreeCornerFixture, ridgeTreeSeamFixture, visibleRidgeFrames, wetRidgeFixture } from './nature-trails-kit.mjs';
 
   const params = new URLSearchParams(location.search);
   const generated = params.has('seed');
@@ -20,6 +20,7 @@
   const height = compact ? 320 : generated ? 432 : 560;
   const artwork = generated || pageProbe ? undefined
     : params.has('heightJoin') ? ridgeHeightJoinFixture(params.has('mirror'))
+      : params.has('treeCliff') ? ridgeTreeCliffFixture(params.has('mirror'))
       : params.has('treeCorner') ? ridgeTreeCornerFixture() : params.has('treeSeam') ? ridgeTreeSeamFixture()
       : params.has('wet') ? wetRidgeFixture() : dryRidgeFixture();
   const pageKeys = [...new Set(Object.values(ridgeFrameAnchors).map(({ page }) => ridgeAtlasPageKey(page)))];

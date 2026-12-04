@@ -529,6 +529,21 @@ scenario('Nature Trails keeps a tree visible in front of a cliff corner', async 
   assert.deepEqual(errors, []);
 });
 
+scenario('Nature Trails keeps tree foliage visible in front of tall cliff faces', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  for (const [side, dx] of [['SE', 9], ['SW', 59]]) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?treeCliff${side === 'SW' ? '&mirror' : ''}`);
+    const { frames, bounds } = await readRidgeRender(page, errors);
+    assert.ok(frames.some(({ frame }) => frame === `derived_double_cliff_top_stone_${side}`));
+    const tree = bounds[frames.findIndex(({ frame }) => frame === 'tree_fat_darkh_NE')];
+    const image = PNG.sync.read(await canvas.screenshot());
+    const offset = ((tree.y + 43) * image.width + tree.x + dx) * 4;
+    const [r, g, b] = image.data.subarray(offset, offset + 3);
+    assert.ok(r < 65 && g > 100 && b > 100, `${side}: foliage over cliff face, got ${[r, g, b]}`);
+  }
+  assert.deepEqual(errors, []);
+});
+
 scenario('Nature Trails joins single- and double-height cliff feet', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const joins = [

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { PNG } from 'pngjs';
 import { seededRandom } from '../../src/domain/seededRandom.ts';
 import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
 import { placeRidgeDecorations } from '../../src/puzzles/waterfallRidge/ridgeAssetRules.ts';
@@ -107,6 +109,42 @@ test('every decoration frame has a positive seeded choice on a legal site', () =
   }
   assert.deepEqual(decorationInventory.filter(frame => !seen.has(frame)), [], 'Unreachable frames');
   assert.deepEqual([...seen].filter(frame => !decorationInventory.includes(frame)), [], 'Non-decoration frames');
+});
+
+test('pond lilies fit on the painted water, clear of the bank', () => {
+  const atlasPath = new URL('../../src/puzzles/waterfallRidge/assets/', import.meta.url);
+  const pages = new Map();
+  const shores = new Set();
+  for (const seed of [9, 14, 18, 19, 43, 49, 87, 89, 106]) {
+    const { placements } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed);
+    const terrain = new Map(placements.filter(art => art.layer === 'terrain').map(art => [key(art), art.frame]));
+    for (const lily of placements.filter(art => art.frame.startsWith('lily_'))) {
+      const frame = terrain.get(key(lily));
+      shores.add(frame.replace(/^derived_/, ''));
+      const anchor = ridgeFrameAnchors[frame];
+      if (!pages.has(anchor.page)) {
+        const image = PNG.sync.read(readFileSync(new URL(`ridge-${anchor.page}.png`, atlasPath)));
+        const xml = readFileSync(new URL(`ridge-${anchor.page}.xml`, atlasPath), 'utf8');
+        pages.set(anchor.page, { image, xml });
+      }
+      const { image, xml } = pages.get(anchor.page);
+      const [, left, top] = xml.match(new RegExp(`name="${frame}" x="(\\d+)" y="(\\d+)"`)).map(Number);
+      const { x, y } = lily.scatter ?? { x: 0, y: 0 };
+      const sprite = ridgeFrameAnchors[lily.frame];
+      for (let dy = -sprite.y - 1; dy <= sprite.height - sprite.y + 1; dy++) {
+        for (let dx = -sprite.x - 1; dx <= sprite.width - sprite.x + 1; dx++) {
+          const offset = ((top + anchor.y + y + dy) * image.width + left + anchor.x + x + dx) * 4;
+          const [r, g, b, alpha] = image.data.subarray(offset, offset + 4);
+          assert.ok(alpha >= 250 && r > 120 && g > 200 && b > 185 && g - r > 35 && g - b < 35,
+            `${frame}: ${lily.frame} at (${x}, ${y}) overlaps the bank`);
+        }
+      }
+    }
+  }
+  for (const direction of ridgeDirections) {
+    assert.ok(shores.has(`ground_riverCorner_${direction}`), `sample includes a ${direction} pond corner lily`);
+    assert.ok(shores.has(`ground_riverSide_${direction}`), `sample includes a ${direction} pond side lily`);
+  }
 });
 
 test('canoes align to straight creek reaches and stay off bends, ends, and reserved water', () => {

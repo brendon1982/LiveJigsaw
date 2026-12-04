@@ -603,6 +603,8 @@ export function generateWaterfallRidge(viewport: Size, seed: number, options?: R
   const cells = [...board.cells.values()];
   const transitions = solveRidgeTransitions(cells, board.reserved, (seed ^ 0x85ebca6b) >>> 0, options);
   const terrain = cells.flatMap((cell, index) => ridgeTerrainPlacements(point(cell), cell, transitions.tiles[index]));
+  const pondFrames = new Map(cells.flatMap((cell, index) => cell.ground === 'pond'
+    ? [[key(cell), transitions.tiles[index].frame] as const] : []));
   const ledges = placeRidgeCliffArtwork(cells, board.find, board.reserved, seededRandom((seed ^ 0x3c6ef372) >>> 0), grid.inFrame);
   const landmarkRandom = seededRandom((seed ^ 0xc2b2ae35) >>> 0);
   const features = board.features.map(feature => varyRidgeModuleArtwork(feature, landmarkRandom));
@@ -611,7 +613,7 @@ export function generateWaterfallRidge(viewport: Size, seed: number, options?: R
   for (const ledge of ledges) {
     if (/^cliff_(?:cornerLarge|steps)/.test(ledge.frame)) decorationExclusions.add(key(ledge));
   }
-  const props = placeRidgeDecorations(cells, decorationExclusions, seededRandom((seed ^ 0x9e3779b9) >>> 0), grid.inFrame);
+  const props = placeRidgeDecorations(cells, decorationExclusions, seededRandom((seed ^ 0x9e3779b9) >>> 0), grid.inFrame, pondFrames);
   return {
     framing: grid.framing, transitionStatus: transitions.status, cells,
     placements: orderRidgeArtwork([...terrain, ...ledges, ...structures, ...props]), features,

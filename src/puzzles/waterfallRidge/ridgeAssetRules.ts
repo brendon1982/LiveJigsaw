@@ -1,5 +1,5 @@
 import { ridgeFrameAnchors } from './assets/ridgeFrameAnchors.ts';
-import { projectRidge, ridgeDirections, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep } from './ridgeModules.ts';
+import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep } from './ridgeModules.ts';
 import type { RidgeCell, RidgeDirection, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 
 type DecorationCell = RidgePoint & RidgeCell & { cover: 'grove' | 'scree' | 'meadow' };
@@ -196,6 +196,21 @@ function fitsFrame(cell: DecorationCell, frame: Frame, inFrame: InFrame, scatter
   const marginX = Math.max(x * scale - scatter.x, (width - x) * scale + scatter.x);
   const marginY = Math.max(y * scale - scatter.y, (height - y) * scale + scatter.y);
   return inFrame(cell, cell.elevation, marginX, marginY);
+}
+
+// Atlas-relative centers with room for the lily sprite and a pixel of shoreline clearance.
+const lilyWaterCenters: Readonly<Partial<Record<string, readonly [number, number]>>> = {
+  Corner_NE: [0, 16], Corner_NW: [19, 4], Corner_SE: [-20, 4], Corner_SW: [0, -7],
+  Side_NE: [-1, 5], Side_NW: [2, 4], Side_SE: [-1, 3], Side_SW: [0, 3],
+};
+
+function lilyScatter(surface: string | undefined, frame: Frame): RidgePlacement['scatter'] {
+  const shore = surface?.replace(/^(?:derived_)?ground_river/, '');
+  if (!shore || (shore === 'Corner_SW' && frame.startsWith('lily_large_'))) return;
+  const center = lilyWaterCenters[shore] ?? (/^(?:Open|SideOpen|CornerSmall)_/.test(shore) ? [0, 4] : undefined);
+  if (!center) return;
+  const [x, y] = center;
+  return { x, y, scale: 1 };
 }
 
 function vegetationScatter(board: ReadonlyMap<string, DecorationCell>, reserved: ReadonlySet<string>,
@@ -434,7 +449,7 @@ function placeCanopy(sites: readonly DecorationCell[], board: ReadonlyMap<string
 }
 
 export function placeRidgeDecorations(cells: readonly DecorationCell[], reserved: ReadonlySet<string>,
-  random: Random, inFrame: InFrame): RidgePlacement[] {
+  random: Random, inFrame: InFrame, pondFrames?: ReadonlyMap<string, string>): RidgePlacement[] {
   const board = new Map(cells.map(cell => [key(cell), cell]));
   const sites = shuffled(cells, random);
   const fenced = new Set<string>();
@@ -474,6 +489,11 @@ export function placeRidgeDecorations(cells: readonly DecorationCell[], reserved
       const plant = scatter(cell, frame);
       if (!plant) continue;
       placements.push(plant);
+    } else if (frame.startsWith('lily_')) {
+      const surface = pondFrames?.get(key(cell)) ?? ridgeCanonicalTile(cell)?.frame;
+      const position = lilyScatter(surface, frame);
+      if (!position || !fitsFrame(cell, frame, inFrame, position)) continue;
+      placements.push({ column, row, elevation, layer: 'prop', frame, scatter: position });
     } else {
       if (!fitsFrame(cell, frame, inFrame)) continue;
       placements.push({ column, row, elevation, layer: 'prop', frame });

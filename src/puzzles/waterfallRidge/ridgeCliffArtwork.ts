@@ -15,6 +15,18 @@ function neighbor(at: RidgePoint, direction: RidgeDirection): RidgePoint {
   return { column: at.column + step.column, row: at.row + step.row };
 }
 
+function hasCliffRim(wall: CliffSite, elevation: number) {
+  return !wall.slope && wall.elevation === elevation + 1;
+}
+
+function stairFlank(left: CliffSite, right: CliffSite, elevation: number) {
+  // At the front corner, cap the bank that meets the high end of the staircase.
+  const isStair = (cell: CliffSite, downhill: RidgeDirection) =>
+    cell.ground === 'trail' && cell.slope === downhill && cell.elevation === elevation;
+  if (isStair(left, 'SW') && hasCliffRim(right, elevation)) return right;
+  if (isStair(right, 'SE') && hasCliffRim(left, elevation)) return left;
+}
+
 export function placeRidgeCliffArtwork(
   cells: readonly CliffSite[], find: (at: RidgePoint) => CliffSite | undefined,
   reserved: ReadonlySet<string>, random: () => number,
@@ -34,7 +46,7 @@ export function placeRidgeCliffArtwork(
       const cell = find(neighbor(ledge, direction));
       const edge = edgesAt(ledge)?.[index];
       const opposite = cell && edgesAt(cell)?.[(index + 2) % 4];
-      const wall = cell && !cell.slope && edge?.medium === 'bank' && opposite?.medium === 'bank' ? cell : undefined;
+      const wall = cell && edge?.medium === 'bank' && opposite?.medium === 'bank' ? cell : undefined;
       const base = edge && Math.min(edge.elevation, edge.endElevation ?? edge.elevation);
       return { direction, cell, wall, base };
     });
@@ -59,7 +71,6 @@ export function placeRidgeCliffArtwork(
       ...corners.map(({ diagonal }) => diagonal.elevation));
     const faces: Face[] = [];
     for (let elevation = ledge.elevation; elevation < highest; elevation += 1) {
-      const isRim = (wall: CliffSite) => wall.elevation === elevation + 1;
       const covered = new Set<number>();
       for (const { index, next, firstHeight, secondHeight, diagonal, base, top, facing } of corners) {
         if (elevation < base || top <= elevation) continue;
@@ -67,9 +78,13 @@ export function placeRidgeCliffArtwork(
         const second = sides[next].wall;
         if (firstHeight <= elevation && secondHeight <= elevation) {
           faces.push({ wall: diagonal, facing, shape: 'outer', elevation });
-        } else if (first && second && !covered.has(index) && !covered.has(next) &&
-          firstHeight > elevation && secondHeight > elevation &&
-          isRim(first) === isRim(second)) {
+          continue;
+        }
+        if (!first || !second || firstHeight <= elevation || secondHeight <= elevation) continue;
+        const flank = facing === 'SE' ? stairFlank(first, second, elevation) : undefined;
+        if (flank) faces.push({ wall: flank, facing, shape: 'outer', elevation });
+        if (!first.slope && !second.slope && !covered.has(index) && !covered.has(next) &&
+            hasCliffRim(first, elevation) === hasCliffRim(second, elevation)) {
           const wall = facing === 'SE' ? second : first;
           faces.push({ wall, facing, shape: 'inner', elevation });
           covered.add(index);
@@ -87,8 +102,8 @@ export function placeRidgeCliffArtwork(
     for (const face of faces) {
       if (joined.has(face)) continue;
       const { wall, facing, shape, elevation } = face;
-      const rim = wall.elevation === elevation + 1;
-      const upper = wall.elevation === elevation + 2 && faces.find(next => next.elevation === elevation + 1 &&
+      const rim = hasCliffRim(wall, elevation);
+      const upper = !wall.slope && wall.elevation === elevation + 2 && faces.find(next => next.elevation === elevation + 1 &&
         next.wall === wall && next.facing === facing && next.shape === shape);
       if (upper) joined.add(upper);
       const material = wall.cliff ?? 'rock';

@@ -353,7 +353,43 @@ test('stairs cover their supporting cliff face without interrupting the adjoinin
     const ordered = orderRidgeArtwork([...ridgeTerrainPlacements(stair, stair), ...backing]);
     assert.equal(ordered.at(-2), backing[0]);
     assert.match(ordered.at(-1).frame, /^cliff_steps_/);
-    assert.ok(ledges.some(art => key(art) === key(lower) && art.frame.startsWith('cliff_cornerTop_stone_')));
+    const farCorner = ledges.find(art => key(art) === key(lower) && art.frame.startsWith('cliff_cornerTop_stone_'));
+    assert.ok(farCorner);
+    const stairArt = ordered.at(-1);
+    const foreground = { ...farCorner, ...near(lower, downhill) };
+    assert.deepEqual(orderRidgeArtwork([foreground, stairArt, farCorner]), [farCorner, stairArt, foreground]);
+  }
+});
+
+test('the cliff beside a stair has a corner cap where it meets the uphill end', () => {
+  for (const [downhill, front] of [['SE', 'SW'], ['SW', 'SE']]) {
+    const uphill = ridgeOpposite(downhill);
+    const stair = { column: 0, row: 0, ground: 'trail', elevation: 0, slope: downhill,
+      openings: ridgeOpening(uphill) | ridgeOpening(downhill) };
+    const landing = { ...stair, ...near(stair, uphill), elevation: 1, openings: ridgeOpening(downhill), slope: undefined };
+    const lowBank = { ...near(stair, front), ground: 'grass', elevation: 0, openings: 0 };
+    const highBank = { ...lowBank, ...near(lowBank, uphill), elevation: 1, cliff: 'stone' };
+    const cells = [stair, landing, lowBank, highBank];
+    const find = at => cells.find(cell => key(at) === key(cell));
+    const ledges = placeRidgeCliffArtwork(cells, find, new Set(), () => 1).filter(art => key(art) === key(lowBank));
+    const ordered = orderRidgeArtwork([...ridgeTerrainPlacements(stair, stair), ...ledges]);
+    assert.deepEqual(ordered.slice(1).map(art => art.frame), [
+      `cliff_top_stone_${downhill}`, 'cliff_cornerTop_stone_SE', `cliff_steps_rock_${downhill}`,
+    ]);
+  }
+});
+
+test('a raised stair has a textured foundation below its side but not across its trail exit', () => {
+  for (const [downhill, front] of [['SE', 'SW'], ['SW', 'SE']]) {
+    const stair = { column: 0, row: 0, ground: 'trail', elevation: 1, slope: downhill, cliff: 'stone', tint: 0xbee5c8,
+      openings: ridgeOpening(ridgeOpposite(downhill)) | ridgeOpening(downhill) };
+    const side = { ...near(stair, front), ground: 'grass', elevation: 0, openings: 0 };
+    const landing = { ...near(stair, downhill), ground: 'trail', elevation: 1, openings: ridgeOpening(ridgeOpposite(downhill)) };
+    const cells = [stair, side, landing];
+    const find = at => cells.find(cell => key(at) === key(cell));
+    assert.deepEqual(placeRidgeCliffArtwork(cells, find, new Set(), () => 1), [
+      { column: side.column, row: side.row, elevation: 0, frame: `cliff_stone_${front}`, layer: 'ledge', tint: stair.tint },
+    ]);
   }
 });
 
@@ -410,7 +446,13 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
       const diagonal = near(near(art, side), next);
       const inner = shape.startsWith('cornerInner');
       const outer = /^corner(?:Top)?$/.test(shape);
-      const supports = inner ? [near(art, side), near(art, next), diagonal] : outer ? [diagonal] : [near(art, side)];
+      const sideA = near(art, side), sideB = near(art, next);
+      const a = grid.get(key(sideA)), b = grid.get(key(sideB));
+      const rimBesideStair = (stair, bank, downhill) => stair?.ground === 'trail' && stair.slope === downhill &&
+        stair.elevation === art.elevation && !bank?.slope && bank?.elevation === art.elevation + 1;
+      const flank = shape === 'cornerTop' && facing === 'SE' && !double && (
+        rimBesideStair(a, b, 'SW') ? sideB : rimBesideStair(b, a, 'SE') ? sideA : undefined);
+      const supports = inner ? [sideA, sideB, diagonal] : outer ? [flank || diagonal] : [sideA];
       if (!inner && !outer) {
         const edge = (at, direction) => ridgeCanonicalTile(grid.get(key(at))).edges[ridgeDirections.indexOf(direction)];
         assert.equal(edge(art, ridgeOpposite(facing)).medium, 'bank');
@@ -425,7 +467,7 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
           assert.equal(wall.cliff, material);
           assert.equal(art.tint, wall.tint, art.frame);
         }
-        assert.equal(wall.elevation === art.elevation + (double ? 2 : 1), /top/i.test(shape), art.frame);
+        assert.equal(!wall.slope && wall.elevation === art.elevation + (double ? 2 : 1), /top/i.test(shape), art.frame);
       }
     }
   }

@@ -34,13 +34,21 @@ export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
 
 export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
   return [...placements].sort((a, b) => Number(b.layer === 'underlay') - Number(a.layer === 'underlay') ||
-    (a.column + a.row) - (b.column + b.row) || layers[a.layer] - layers[b.layer] ||
+    artworkDiagonal(a) - artworkDiagonal(b) || layers[a.layer] - layers[b.layer] ||
     a.elevation - b.elevation || (a.scatter?.y ?? 0) - (b.scatter?.y ?? 0) ||
     a.column - b.column || ledgeSide(a) - ledgeSide(b));
 }
 
+function artworkDiagonal(art: RidgePlacement) {
+  // South-facing treads reach into the next diagonal, beyond the cliff rims anchored there.
+  const forwardStair = art.layer === 'slope' && /^cliff_steps_\w+_S[EW]$/.test(art.frame);
+  return art.column + art.row + Number(forwardStair);
+}
+
 function ledgeSide(art: RidgePlacement) {
   if (art.layer !== 'ledge') return 0;
+  // Put the front corner cap over the ends of both straight faces.
+  if (/^cliff_cornerTop_\w+_SE$/.test(art.frame)) return 2;
   // When two banks share a receiving tile, paint its right-hand face over the left-hand face.
   return art.frame.endsWith('_SW') || art.frame.endsWith('_NW') ? 1 : 0;
 }

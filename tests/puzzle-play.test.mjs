@@ -578,6 +578,16 @@ scenario('Nature Trails joins single- and double-height cliff feet', async (t) =
   assert.deepEqual(errors, []);
 });
 
+scenario('Nature Trails renders recessed ramps in both downhill directions', async (t) => {
+  const { page, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  for (const [seed, direction] of [[0, 'SW'], [4, 'SE']]) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}`);
+    const { frames } = await readRidgeRender(page, errors);
+    assert.ok(frames.some(({ frame }) => new RegExp(`^cliff_blockSlopeWalls_(rock|stone)_${direction}$`).test(frame)));
+  }
+  assert.deepEqual(errors, []);
+});
+
 scenario('Nature Trails uses a single grassy inside corner beside a raised ramp', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   for (const mirror of [false, true]) {

@@ -4,7 +4,7 @@ import { placeRidgeDecorations } from './ridgeAssetRules.ts';
 import { placeRidgeCliffArtwork, placeRidgeCliffMoss } from './ridgeCliffArtwork.ts';
 import {
   fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeHasCanonicalFill,
-  ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep, ridgeTerrainPlacements,
+  ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeRampBase, ridgeStep, ridgeTerrainPlacements,
   varyRidgeModuleArtwork,
 } from './ridgeModules.ts';
 import { solveRidgeTransitions } from './ridgeWfc.ts';
@@ -189,9 +189,9 @@ function buildTerrain(grid: Grid, random: Random, shapeRandom: Random) {
     const nextCrossings = [...crossings];
     for (const [id, cell] of edits) {
       const previous = cells.get(id);
-      if (previous?.slope) nextCrossings[previous.elevation]--;
+      if (previous?.slope) nextCrossings[ridgeRampBase(previous)]--;
       if (cell.slope && hasNearbySlope(cell, next)) return false;
-      if (cell.slope) nextCrossings[cell.elevation]++;
+      if (cell.slope) nextCrossings[ridgeRampBase(cell)]++;
     }
     if (nextCrossings.some(count => count > maxCrossingsPerTier)) return false;
     if (!ridgeHasCanonicalFill(edits.values(), next, footprints)) return false;
@@ -560,6 +560,23 @@ function addTerrainRamps(grid: Grid, board: Board, random: Random) {
   }
 }
 
+function addRecessedRamp(grid: Grid, board: Board, random: Random) {
+  for (const at of ranked(grid.interior, random)) {
+    const cell = board.find(at)!;
+    const base = cell.elevation - 1;
+    if (base < 0 || board.crossings[base] >= maxCrossingsPerTier || cell.ground !== 'grass' || cell.slope ||
+        board.reserved.has(key(at)) || !grid.inFrame(at, base, 70, 115) || hasNearbySlope(at, board.find)) continue;
+    for (const downhill of ranked(downhillDirections, random)) {
+      const fits = ridgeDirections.every(direction => {
+        const landing = board.find(near(at, direction));
+        const elevation = direction === downhill ? base : cell.elevation;
+        return landing?.ground === 'grass' && !landing.slope && landing.elevation === elevation && !board.reserved.has(key(landing));
+      });
+      if (fits && board.commit(new Map([[key(at), { ...cell, slope: downhill, recessedRamp: true }]]))) return;
+    }
+  }
+}
+
 function collectEffects(grid: Grid, board: Board, waterway?: Waterway): RidgeEffectAnchor[] {
   const effects: RidgeEffectAnchor[] = [];
   for (const cell of board.cells.values()) {
@@ -599,6 +616,7 @@ export function generateNatureTrails(viewport: Size, seed: number, options?: Rid
   if (waterway?.kind === 'creek') addTributaries(grid, board, waterway, outlineRandom);
   placeTrailClearing(grid, board, outlineRandom);
   addTerrainRamps(grid, board, random);
+  addRecessedRamp(grid, board, seededRandom((seed ^ 0x1f83d9ab) >>> 0));
 
   const cells = [...board.cells.values()];
   const transitions = solveRidgeTransitions(cells, board.reserved, (seed ^ 0x85ebca6b) >>> 0, options);

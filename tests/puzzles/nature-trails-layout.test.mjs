@@ -5,7 +5,7 @@ import { placeRidgeCliffArtwork } from '../../src/puzzles/natureTrails/ridgeClif
 import { generateNatureTrails } from '../../src/puzzles/natureTrails/ridgeLayout.ts';
 import {
   fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeHasCanonicalFill,
-  ridgeEdgesJoin, ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep, ridgeTerrainPlacements,
+  ridgeEdgesJoin, ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeRampBase, ridgeStep, ridgeTerrainPlacements,
   ridgeTileVariants,
 } from '../../src/puzzles/natureTrails/ridgeModules.ts';
 import { ridgeRampCornerCells } from '../fixtures/nature-trails-kit.mjs';
@@ -135,7 +135,7 @@ function checkSurfaces({ cells, placements }, find) {
   for (const surface of surfaces) {
     const cell = find(surface);
     assert.ok(cell, `Missing terrain cell at ${key(surface)}`);
-    assert.equal(surface.elevation, cell.elevation);
+    assert.equal(surface.elevation, ridgeRampBase(cell));
     assert.ok(ridgeTileVariants(cell).some(tile => tile.frame === surface.frame),
       `Illegal surface ${surface.frame} at ${key(surface)}`);
     assert.equal(surface.tint, cell.tint, surface.frame);
@@ -334,7 +334,10 @@ test('terraces limit crossings and can narrow locally into a double-height cliff
     const board = new Map(layout.cells.map(cell => [key(cell), cell]));
     const crossings = new Map();
     for (const cell of layout.cells) {
-      if (cell.slope) crossings.set(cell.elevation, (crossings.get(cell.elevation) ?? 0) + 1);
+      if (cell.slope) {
+        const base = ridgeRampBase(cell);
+        crossings.set(base, (crossings.get(base) ?? 0) + 1);
+      }
       const { x, y } = projectRidge(cell, cell.elevation);
       if (Math.abs(x) > 840 || Math.abs(y) > 420) continue;
       for (const direction of ['SE', 'SW']) {
@@ -352,6 +355,34 @@ test('terraces limit crossings and can narrow locally into a double-height cliff
   }
   assert.ok(doubleHeight > 0 && doubleHeight < singleHeight);
   assert.ok(broadLandings > doubleHeight);
+});
+
+test('recessed ramps keep high shoulders and open onto the next terrace down', () => {
+  const directions = new Set();
+  for (const seed of seeds.slice(0, 20)) {
+    const { cells, placements } = generateNatureTrails({ width: 1170, height: 624 }, seed);
+    const grid = new Map(cells.map(cell => [key(cell), cell]));
+    for (const ramp of cells.filter(cell => cell.recessedRamp)) {
+      directions.add(ramp.slope);
+      const base = ridgeRampBase(ramp);
+      const tile = ridgeCanonicalTile(ramp);
+      for (const [index, direction] of ridgeDirections.entries()) {
+        const neighbor = grid.get(key(near(ramp, direction)));
+        const height = direction === ramp.slope ? base : base + 1;
+        assert.equal(neighbor.elevation, height);
+        assert.equal(neighbor.ground, 'grass');
+        assert.equal(neighbor.slope, undefined);
+        assert.equal(tile.edges[index].elevation, height);
+      }
+      const surface = placements.find(art => key(art) === key(ramp) && art.layer === 'slope');
+      assert.match(surface.frame, new RegExp(`^cliff_blockSlopeWalls_(?:rock|stone)_${ramp.slope}$`));
+      assert.equal(surface.elevation, base);
+      const exit = near(ramp, ramp.slope);
+      assert.ok(!placements.some(art => key(art) === key(exit) && art.layer === 'ledge' &&
+        new RegExp(`^cliff_top_(?:rock|stone)_${ramp.slope}$`).test(art.frame)));
+    }
+  }
+  assert.deepEqual(directions, new Set(['SE', 'SW']));
 });
 
 test('side-facing convex and concave corners fit their matching rotations', () => {

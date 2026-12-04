@@ -64,7 +64,8 @@ export function placeRidgeCliffArtwork(
       const cell = find(neighbor(ledge, direction));
       const edge = edgesAt(ledge)?.[index];
       const opposite = cell && edgesAt(cell)?.[(index + 2) % 4];
-      const wall = cell && edge?.medium === 'bank' && opposite?.medium === 'bank' ? cell : undefined;
+      const rampExit = cell?.recessedRamp && cell.slope === ridgeOpposite(direction);
+      const wall = cell && !rampExit && edge?.medium === 'bank' && opposite?.medium === 'bank' ? cell : undefined;
       const base = edge && Math.min(edge.elevation, edge.endElevation ?? edge.elevation);
       return { direction, cell, wall, base };
     });

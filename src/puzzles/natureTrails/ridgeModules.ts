@@ -12,6 +12,8 @@ export type RidgeCell = {
   tint?: number;
   crossing?: 'NE' | 'SE';
   slope?: RidgeDirection;
+  // A recessed ramp belongs to the upper terrace and opens one level below it.
+  recessedRamp?: boolean;
   // Trail links that carry foot traffic but stop the dirt artwork at a grassy ramp.
   trailEnds?: number;
   // Land corners of a pond tile, clockwise from the back vertex. Defaults to the corners along closed edges.
@@ -341,12 +343,18 @@ function terraces(cell: RidgeCell): TileArt[] {
   return [grassArt, { ...grassArt, wallFrame: `derived_cliff_block_${cell.cliff ?? 'rock'}_SE`, weight: 1.4 }];
 }
 
-function slopeTile(downhill: RidgeDirection, elevation: number, frame: RidgeFrame, carriesTrail = false): RidgeTile {
+export function ridgeRampBase(cell: RidgeCell) {
+  return cell.elevation - Number(cell.recessedRamp === true);
+}
+
+function slopeTile(downhill: RidgeDirection, base: number, frame: RidgeFrame, carriesTrail: boolean, recessed: boolean): RidgeTile {
   const low = ridgeDirections.indexOf(downhill);
   // Clockwise from the back vertex; the two vertices on the downhill edge stay at the base.
-  const corners = ridgeDirections.map((_, index) => elevation + Number(index !== low && index !== (low + 1) % 4));
+  const corners = ridgeDirections.map((_, index) => base + Number(index !== low && index !== (low + 1) % 4));
   const edges = ridgeDirections.map((direction, index): RidgeEdge => {
-    if (carriesTrail && (axis(downhill) & ridgeOpening(direction))) return { medium: 'trail', elevation: corners[index] };
+    const landing = direction === downhill || direction === ridgeOpposite(downhill);
+    if (recessed && !landing) return { medium: 'bank', elevation: base + 1 };
+    if (carriesTrail && landing) return { medium: 'trail', elevation: corners[index] };
     return { medium: 'bank', elevation: corners[index], endElevation: corners[(index + 1) % 4] };
   }) as Edges;
   return { frame, weight: 1, edges };
@@ -359,11 +367,13 @@ export function ridgeTileVariants(cell: RidgeCell): RidgeTile[] {
   if (pathCorners !== undefined && (ground !== 'trail' || slope)) return [];
   if (trailEnds && (ground !== 'trail' || slope || pathCorners !== undefined || (openings & trailEnds) !== trailEnds)) return [];
   if (crossing && (ground !== 'river' || openings !== (allEdges ^ axis(crossing)))) return [];
+  if (cell.recessedRamp && (ground !== 'grass' || !slope || elevation === 0)) return [];
   if (slope) {
     const carriesTrail = ground === 'trail' && openings === axis(slope);
     if (carriesTrail || (ground === 'grass' && openings === 0)) {
+      const shape = cell.recessedRamp ? 'blockSlopeWalls' : 'blockSlope';
       return (['rock', 'stone'] as const).map(material =>
-        slopeTile(slope, elevation, `cliff_blockSlope_${material}_${slope}`, carriesTrail));
+        slopeTile(slope, ridgeRampBase(cell), `cliff_${shape}_${material}_${slope}`, carriesTrail, cell.recessedRamp === true));
     }
     return [];
   }
@@ -411,19 +421,20 @@ export function ridgeCanonicalTile(cell: RidgeCell): RidgeTile | undefined {
 export function ridgeTerrainPlacements(point: RidgePoint, cell: RidgeCell, tile = ridgeCanonicalTile(cell)): RidgePlacement[] {
   if (!tile) throw new Error(`Unsupported Nature Trails terrain at ${ridgePointKey(point)}`);
   const placements: RidgePlacement[] = [];
-  for (let elevation = 0; elevation < cell.elevation; elevation += 1) {
+  const surfaceElevation = ridgeRampBase(cell);
+  for (let elevation = 0; elevation < surfaceElevation; elevation += 1) {
     const frame = tile.wallFrame ?? `derived_cliff_block_${cell.cliff ?? 'rock'}_NE`;
     placements.push({ ...point, elevation, frame, layer: 'cliff', tint: cell.tint });
   }
   if (cell.slope) {
-    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_grass_NE', layer: 'underlay', tint: cell.tint });
+    placements.push({ ...point, elevation: surfaceElevation, frame: 'derived_ground_grass_NE', layer: 'underlay', tint: cell.tint });
   // A solid bed supports recessed trail grooves, including where they meet bridges.
   } else if (cell.ground === 'trail' || cell.crossing || (cell.ground !== 'grass' && !tile.frame.startsWith('derived_'))) {
     // Raised clearing seams need their dirt backing above the cliff supports on that diagonal.
     const layer = cell.elevation > 0 && cell.pathCorners !== undefined ? 'clearingBed' : 'underlay';
     placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer, tint: cell.tint });
   }
-  placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: cell.slope ? 'slope' : 'terrain', tint: cell.tint });
+  placements.push({ ...point, elevation: surfaceElevation, frame: tile.frame, layer: cell.slope ? 'slope' : 'terrain', tint: cell.tint });
   return placements;
 }
 

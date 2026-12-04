@@ -82,6 +82,22 @@ function buildGrid(viewport: Size) {
   return { points, interior, width, height, inFrame, framing };
 }
 
+function isolatedTileBase(cell: TerrainCell, find: (at: RidgePoint) => TerrainCell | undefined) {
+  if (!cell.elevation || (cell.ground !== 'grass' && cell.ground !== 'trail')) return;
+  const highestNeighbor = Math.max(...ridgeDirections.map(direction => find(near(cell, direction))?.elevation ?? cell.elevation));
+  if (highestNeighbor < cell.elevation) return highestNeighbor;
+}
+
+function sharesEdgeOrCorner(a: RidgePoint, b: RidgePoint) {
+  const columns = Math.abs(a.column - b.column);
+  const rows = Math.abs(a.row - b.row);
+  return Math.max(columns, rows) === 1;
+}
+
+function hasNearbySlope(at: RidgePoint, find: (at: RidgePoint) => TerrainCell | undefined) {
+  return rectangleAround(at, 3, 3).some(neighbor => sharesEdgeOrCorner(at, neighbor) && find(neighbor)?.slope);
+}
+
 function buildTerrain(grid: Grid, random: Random) {
   const focalSites = grid.interior.length ? grid.interior : [{ column: 0, row: 0 }];
   const sites = ranked(focalSites, random);
@@ -98,7 +114,8 @@ function buildTerrain(grid: Grid, random: Random) {
     ...at, columnRadius: between(random, 3, 10), rowRadius: between(random, 3, 10), relief: 1.1 + random() * 1.9,
     skew: random() - 0.5,
   }));
-  const ridgeTint = random() < 0.5 ? 0xd6efd2 : 0xeaffce;
+  const grassTints = [0xe1ffed, 0xf5f4e4, 0xe7f7ff];
+  const tint = grassTints[between(random, 0, grassTints.length - 1)];
   const cells = new Map<string, TerrainCell>();
   for (const at of grid.points) {
     const height = Math.max(0, ...ridges.map(ridge => {
@@ -111,16 +128,36 @@ function buildTerrain(grid: Grid, random: Random) {
     const region = focalRegions.reduce((closest, next) =>
       distance(at, next) / next.radius < distance(at, closest) / closest.radius ? next : closest);
     const cover = region.kind;
-    const tint = cover === 'grove' ? 0xbee5c8 : cover === 'scree' ? ridgeTint : 0xf6ffd5;
     cells.set(key(at), { ...at, ground: 'grass', openings: 0, elevation, cover, tint, cliff: cover === 'scree' ? 'stone' : 'rock' });
   }
   const features: RidgeFeatureInstance[] = [];
   const reserved = new Set<string>();
   const find = (at: RidgePoint) => cells.get(key(at));
   const preview = (edits: Edits) => (at: RidgePoint) => edits.get(key(at)) ?? find(at);
+  for (const cell of cells.values()) {
+    const elevation = isolatedTileBase(cell, find);
+    if (elevation !== undefined) cells.set(key(cell), { ...cell, elevation });
+  }
 
   function commit(edits: Edits, additions: RidgeFeatureInstance[] = []) {
-    if (!ridgeHasCanonicalFill(edits.values(), preview(edits), [...features, ...additions])) return false;
+    const next = preview(edits);
+    const footprints = [...features, ...additions];
+    const changedHeights = [...edits.values()].filter(cell => cell.elevation !== find(cell)?.elevation);
+    for (const changed of changedHeights) {
+      for (const at of [changed, ...ridgeDirections.map(direction => near(changed, direction))]) {
+        const cell = next(at);
+        if (!cell) continue;
+        const elevation = isolatedTileBase(cell, next);
+        if (elevation === undefined) continue;
+        if (cell.ground !== 'grass' || cell.slope || reserved.has(key(cell)) ||
+            additions.some(feature => feature.reserved.some(at => key(at) === key(cell)))) return false;
+        edits.set(key(cell), { ...cell, elevation });
+      }
+    }
+    for (const cell of edits.values()) {
+      if (cell.slope && hasNearbySlope(cell, next)) return false;
+    }
+    if (!ridgeHasCanonicalFill(edits.values(), next, footprints)) return false;
     for (const [id, cell] of edits) cells.set(id, cell);
     for (const feature of additions) {
       features.push(feature);
@@ -396,7 +433,8 @@ function trailApproach(grid: Grid, board: Board, start: RidgePoint, blocked: Rea
       if (next.elevation === landing.elevation) enqueue(next, route);
 
       // A stair occupies the lower cell and must continue straight onto a flat landing at each end.
-      if (next.ground !== 'grass' || route.some(step => key(step) === key(next))) continue;
+      if (next.ground !== 'grass' || hasNearbySlope(next, board.find) ||
+          route.some(step => key(step) === key(next) || (step.slope && sharesEdgeOrCorner(step, next)))) continue;
       const far = walkable(near(next, direction));
       if (!far || Math.abs(landing.elevation - far.elevation) !== 1 ||
           next.elevation !== Math.min(landing.elevation, far.elevation)) continue;
@@ -501,7 +539,7 @@ function placeTrailClearing(grid: Grid, board: Board, random: Random) {
 function softenTerraces(grid: Grid, board: Board, random: Random) {
   for (const at of ranked(grid.points, random).slice(0, Math.ceil(grid.points.length / 3))) {
     const cell = board.find(at)!;
-    if (cell.ground !== 'grass' || board.reserved.has(key(at))) continue;
+    if (cell.ground !== 'grass' || cell.slope || board.reserved.has(key(at)) || hasNearbySlope(at, board.find)) continue;
     for (const downhill of ranked(ridgeDirections, random)) {
       const low = board.find(near(at, downhill));
       const high = board.find(near(at, ridgeOpposite(downhill)));

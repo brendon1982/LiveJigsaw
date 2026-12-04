@@ -11,10 +11,10 @@ import {
 const origin = { column: 0, row: 0 };
 const key = ridgePointKey;
 const onlyOrigin = at => key(at) === key(origin);
-const grassRim = /^cliff_(?:top(?:Diagonal)?|corner(?:Inner)?Top)_/;
 const terrainOrLandmark = /^(?:ground_|cliff_(?:block_|blockSlope_|steps_)|bridge_|bed(?:_|$)|campfire_|tent_|cliff_waterfall)/;
+const raisedTerrainProp = /^(?:cliff_|platform_|statue_block_)/;
 const decorationInventory = Object.keys(ridgeFrameAnchors)
-  .filter(frame => !terrainOrLandmark.test(frame.replace(/^derived_/, '')) && !grassRim.test(frame));
+  .filter(frame => !terrainOrLandmark.test(frame.replace(/^derived_/, '')) && !raisedTerrainProp.test(frame));
 
 function clearing(cover, surface = () => ({})) {
   const cells = [];
@@ -122,7 +122,7 @@ test('canoes align to straight creek reaches and stay off bends, ends, and reser
   assert.equal(sample(crossing, 500).size, 0);
 });
 
-test('gardens and cliff outcrops leave room for routes, terrace slopes, and landmarks', () => {
+test('gardens and statues leave room for routes, terrace slopes, and landmarks', () => {
   const trail = straight('trail', 'NE', { column: 1, row: 0 });
   const sloped = clearing('scree', at => onlyOrigin(at) ? { slope: 'SE' } : undefined);
   assert.equal(sample(sloped, 500).size, 0);
@@ -136,10 +136,13 @@ test('gardens and cliff outcrops leave room for routes, terrace slopes, and land
   }
 });
 
-test('grass-trimmed cliff faces are never scattered on flat ground as outcrops', () => {
-  const seen = [...sample(clearing('scree'), 24000)];
-  assert.ok(seen.some(frame => frame.startsWith('cliff_')), 'Exercise the outcrop choices');
-  assert.deepEqual(seen.filter(frame => grassRim.test(frame)), []);
+test('cliff blocks, platforms and bare plinths are never scattered as props', () => {
+  const shore = clearing('grove', at => key(at) === key(ridgeStep('NE')) ? { ground: 'pond' } : undefined);
+  for (const cells of [clearing('scree'), clearing('meadow'), shore]) {
+    const seen = [...sample(cells, 3000)];
+    assert.ok(seen.length > 0);
+    assert.deepEqual(seen.filter(frame => raisedTerrainProp.test(frame)), []);
+  }
 });
 
 test('decoration placement is repeatable and keeps the whole sprite in frame', () => {

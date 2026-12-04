@@ -210,12 +210,11 @@ export function ridgeTerrainPlacements(point: RidgePoint, cell: RidgeCell, tile 
   }
   // A solid bed supports recessed trail grooves, including where they meet stairs and bridges.
   if (cell.ground === 'trail' || cell.crossing || (cell.ground !== 'grass' && !tile.frame.startsWith('derived_'))) {
-    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay' });
+    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay', tint: cell.tint });
   } else if (cell.slope || tile.frame.startsWith('ground_grass')) {
     placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_grass_NE', layer: 'underlay', tint: cell.tint });
   }
-  placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: 'terrain',
-    tint: cell.ground === 'grass' ? cell.tint : undefined });
+  placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: 'terrain', tint: cell.tint });
   return placements;
 }
 
@@ -382,6 +381,8 @@ export function fitRidgeModule(
     const target = to && ridgeCanonicalTile(to)?.edges[ridgeDirections.indexOf(ridgeOpposite(direction))];
     if (!source || !target || source.medium !== medium || !ridgeEdgesJoin(source, target)) return;
   }
-  const placements = recipe.sprites.map(art => ({ ...art, ...add(at, art), elevation: base + art.elevation }));
+  const placements = recipe.sprites.map(art => ({ ...art, ...add(at, art), elevation: base + art.elevation,
+    ...(art.layer === 'cascade' ? { tint: first.tint } : {}),
+  }));
   return { feature: recipe.feature, orientation: recipe.orientation, origin: at, reserved, connections, placements };
 }

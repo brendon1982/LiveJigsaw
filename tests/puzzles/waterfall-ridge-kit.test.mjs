@@ -222,18 +222,20 @@ test('trail steps join both approaches only at their authored heights and orient
   for (const downhill of ['SE', 'SW']) {
     const uphill = ridgeOpposite(downhill);
     const low = ridgeStep(downhill), high = ridgeStep(uphill);
-    const stair = { ground: 'trail', openings: ridgeOpening(downhill) | ridgeOpening(uphill), elevation: 0, slope: downhill };
+    const tint = 0xe1ffed;
+    const stair = { ground: 'trail', openings: ridgeOpening(downhill) | ridgeOpening(uphill), elevation: 0, slope: downhill, tint };
     const cells = new Map([
       [ridgePointKey(site), stair],
-      [ridgePointKey(low), { ground: 'trail', openings: ridgeOpening(uphill), elevation: 0 }],
+      [ridgePointKey(low), { ground: 'trail', openings: ridgeOpening(uphill), elevation: 0, tint }],
       [ridgePointKey(high), { ground: 'trail', openings: ridgeOpening(downhill), elevation: 1 }],
     ]);
     const find = at => cells.get(ridgePointKey(at));
     assert.equal(ridgeCanonicalTile(stair).frame, `cliff_steps_rock_${downhill}`);
     for (const at of [site, low]) {
       const [bed, surface] = ridgeTerrainPlacements(at, find(at));
-      assert.deepEqual(bed, { ...at, elevation: surface.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay' });
+      assert.deepEqual(bed, { ...at, elevation: surface.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay', tint });
       assert.equal(surface.layer, 'terrain');
+      assert.equal(surface.tint, tint);
     }
     assert.ok(ridgeHasCanonicalFill([site], find));
     cells.set(ridgePointKey(high), { ...find(high), elevation: 0 });

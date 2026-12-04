@@ -17,16 +17,12 @@ const canopy = frames(/^tree_(?!palm)/);
 const palms = frames(/^tree_palm/);
 const looseStone = frames(/^(?:rock|stone)_/);
 const cacti = frames(/^cactus_/);
-// Grass rims belong to real terrace edges, not freestanding outcrops.
-const outcrops = frames(/^cliff_(?!corner(?:Inner)?Top_)(?:block(?:Cave|Diagonal|Half|Quarter|Slope(?:Half)?Walls)|(?:corner|half|stepsCorner)\w*|cave|diagonal|large|rock|stone)_/);
 const tilledSoil = frames(/^crops_dirt/);
 const crops = frames(/^(?:crop_|crops_(?:bamboo|corn|leafs|wheat))/);
 const fences = frames(/^fence_/);
 const steppingStones = frames(/^path_/);
 const waymarkers = frames(/^(?:pot|sign)_/);
-const stoneShrine = frames(/^(?:platform_stone|statue)_/);
-const meadowPlatform = frames(/^platform_grass_/);
-const beachPlatform = frames(/^platform_beach_/);
+const statues = frames(/^statue_(?!block_)/);
 const lilies = frames(/^lily_/);
 const canoes = frames(/^canoe_(?:NE|SE|SW|NW)$/);
 const paddles = frames(/^canoe_paddle_/);
@@ -78,7 +74,7 @@ function landChoices(cell: DecorationCell, edges: EdgeNeighbors, clearing: boole
   const shore = nearby.some(next => isWater(next) && next?.elevation === cell.elevation);
   const trailSide = nearby.some(next => next?.ground === 'trail' && !next.slope && next.elevation === cell.elevation);
   const choices: Choice[] = [{ frames: flowersAndBrush, weight: cell.cover === 'meadow' ? 10 : 5 }];
-  if (shore) choices.push({ frames: beachPlatform, weight: 2 }, { frames: paddles, weight: 1 },
+  if (shore) choices.push({ frames: paddles, weight: 1 },
     { frames: palms, weight: 4, spaced: true });
   if (trailSide) choices.push({ frames: waymarkers, weight: 3 });
   const moss = ridgeDirections.filter(direction => {
@@ -94,11 +90,11 @@ function landChoices(cell: DecorationCell, edges: EdgeNeighbors, clearing: boole
       break;
     case 'scree':
       choices.push({ frames: looseStone, weight: 10 }, { frames: cacti, weight: 2 });
-      if (clearing) choices.push({ frames: outcrops, weight: 7, spaced: true }, { frames: stoneShrine, weight: 4, spaced: true });
+      if (clearing) choices.push({ frames: statues, weight: 4, spaced: true });
       break;
     case 'meadow':
       if (clearing) choices.push({ frames: tilledSoil, weight: 2 }, { frames: crops, weight: 5 },
-        { frames: fences, weight: 3 }, { frames: meadowPlatform, weight: 2 }, { frames: steppingStones, weight: 3 });
+        { frames: fences, weight: 3 }, { frames: steppingStones, weight: 3 });
       break;
   }
   return choices;

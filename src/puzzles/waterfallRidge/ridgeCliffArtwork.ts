@@ -4,6 +4,7 @@ import type { RidgeCell, RidgeDirection, RidgePlacement, RidgePoint } from './ri
 type CliffSite = RidgePoint & RidgeCell;
 type FaceShape = keyof typeof faceDesigns;
 type Face = { wall: CliffSite; facing: RidgeDirection; shape: FaceShape; elevation: number };
+type CliffFaces = { ledge: CliffSite; faces: Face[] };
 const faceDesigns = {
   edge: { rim: 'top_', wall: '' },
   outer: { rim: 'cornerTop_', wall: 'corner_' },
@@ -19,20 +20,36 @@ function hasCliffRim(wall: CliffSite, elevation: number) {
   return !wall.slope && wall.elevation === elevation + 1;
 }
 
-function stairFlank(left: CliffSite, right: CliffSite, elevation: number) {
-  // At the front corner, cap the bank that meets the high end of the staircase.
-  const isStair = (cell: CliffSite, downhill: RidgeDirection) =>
-    cell.ground === 'trail' && cell.slope === downhill && cell.elevation === elevation;
-  if (isStair(left, 'SW') && hasCliffRim(right, elevation)) return right;
-  if (isStair(right, 'SE') && hasCliffRim(left, elevation)) return left;
+function fitStairOutcrop(sites: readonly CliffFaces[], reserved: ReadonlySet<string>, random: () => number,
+  inFrame: (at: RidgePoint, elevation: number, marginX: number, marginY: number) => boolean) {
+  const bySite = new Map(sites.map(site => [ridgePointKey(site.ledge), site]));
+  const fits = (cell: CliffSite) => cell.ground === 'grass' && !cell.slope && !reserved.has(ridgePointKey(cell)) &&
+    inFrame(cell, cell.elevation, 70, 115);
+  for (const { ledge, faces } of sites) {
+    if (!fits(ledge)) continue;
+    const corner = faces.find(face => face.facing === 'SE' && face.shape === 'outer' &&
+      face.elevation === ledge.elevation && hasCliffRim(face.wall, face.elevation) && fits(face.wall));
+    if (!corner) continue;
+    const wings = (['SE', 'SW'] as const).map(facing => {
+      const site = bySite.get(ridgePointKey(neighbor(corner.wall, facing)));
+      if (!site || site.ledge.elevation !== corner.elevation || !fits(site.ledge)) return;
+      return site.faces.find(face => face.wall === corner.wall && face.facing === facing &&
+        face.shape === 'edge' && face.elevation === corner.elevation);
+    });
+    const [right, left] = wings;
+    if (right && left && random() < 0.45) return new Set([corner, right, left]);
+  }
+  return new Set<Face>();
 }
 
 export function placeRidgeCliffArtwork(
   cells: readonly CliffSite[], find: (at: RidgePoint) => CliffSite | undefined,
   reserved: ReadonlySet<string>, random: () => number,
+  inFrame: (at: RidgePoint, elevation: number, marginX: number, marginY: number) => boolean = () => true,
 ): RidgePlacement[] {
   const placements: RidgePlacement[] = [];
   const buttresses = new Set<string>();
+  const sites: CliffFaces[] = [];
   const profiles = new Map(cells.map(cell => [ridgePointKey(cell), ridgeCanonicalTile(cell)?.edges]));
   const edgesAt = (cell: CliffSite) => profiles.get(ridgePointKey(cell));
   const landHeightAt = (cell: CliffSite, vertex: number) => {
@@ -59,7 +76,7 @@ export function placeRidgeCliffArtwork(
       const { direction: otherDirection, cell: second } = sides[next];
       const diagonal = find(neighbor(neighbor(ledge, direction), otherDirection));
       if (!first || !second || !diagonal || diagonal.slope) return [];
-      // Four tiles meet at this vertex. The stair can be low here even when its other end is high.
+      // Four tiles meet at this vertex. A ramp can be low here even when its other end is high.
       const base = landHeightAt(ledge, index + 1);
       const firstHeight = landHeightAt(first, index + 2);
       const secondHeight = landHeightAt(second, index);
@@ -81,8 +98,6 @@ export function placeRidgeCliffArtwork(
           continue;
         }
         if (!first || !second || firstHeight <= elevation || secondHeight <= elevation) continue;
-        const flank = facing === 'SE' ? stairFlank(first, second, elevation) : undefined;
-        if (flank) faces.push({ wall: flank, facing, shape: 'outer', elevation });
         if (!first.slope && !second.slope && !covered.has(index) && !covered.has(next) &&
             hasCliffRim(first, elevation) === hasCliffRim(second, elevation)) {
           const wall = facing === 'SE' ? second : first;
@@ -97,7 +112,11 @@ export function placeRidgeCliffArtwork(
         }
       }
     }
+    if (faces.length) sites.push({ ledge, faces });
+  }
 
+  const outcrop = fitStairOutcrop(sites, reserved, random, inFrame);
+  for (const { ledge, faces } of sites) {
     const joined = new Set<Face>();
     for (const face of faces) {
       if (joined.has(face)) continue;
@@ -108,7 +127,9 @@ export function placeRidgeCliffArtwork(
       if (upper) joined.add(upper);
       const material = wall.cliff ?? 'rock';
       const design = faceDesigns[shape][rim || upper ? 'rim' : 'wall'];
-      const frame = `${upper ? 'derived_double_' : ''}cliff_${design}${material}_${facing}`;
+      const steps = shape === 'outer' ? 'stepsCorner_' : 'steps_';
+      const frame = outcrop.has(face) ? `cliff_${steps}${material}_${facing}` :
+        `${upper ? 'derived_double_' : ''}cliff_${design}${material}_${facing}`;
       placements.push({ column: ledge.column, row: ledge.row, elevation, frame, layer: 'ledge', tint: wall.tint });
       if (upper && shape === 'edge' && (facing === 'SE' || facing === 'SW') && ledge.ground === 'grass' && !ledge.slope &&
           wall.ground === 'grass' && !reserved.has(ridgePointKey(ledge)) && !reserved.has(ridgePointKey(wall)) &&

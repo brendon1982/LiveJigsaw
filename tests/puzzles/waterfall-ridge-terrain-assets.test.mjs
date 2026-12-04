@@ -12,7 +12,7 @@ import { solveRidgeTransitions } from '../../src/puzzles/waterfallRidge/ridgeWfc
 const origin = { column: 0, row: 0 };
 const key = ridgePointKey;
 const inventory = pattern => Object.keys(ridgeFrameAnchors).filter(frame => pattern.test(frame));
-const terrainInventory = /^(?:ground_|cliff_(?:block_|blockSlope_|steps_))/;
+const terrainInventory = /^(?:ground_|cliff_(?:block_|blockSlope_))/;
 const featureInventory = /^(?:bridge_|bed(?:_|$)|campfire_|tent_|cliff_waterfall)/;
 
 function seamSafeTerrainFrame(frame) {

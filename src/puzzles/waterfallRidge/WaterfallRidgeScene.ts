@@ -15,12 +15,19 @@ type RidgeArtwork = Pick<RidgeLayout, 'placements' | 'framing'> & Partial<Pick<R
 type FrameAnchor = Readonly<{ page: number; x: number; y: number; width: number; height: number }>;
 const frameAnchors: Readonly<Partial<Record<string, FrameAnchor>>> = ridgeFrameAnchors;
 type FramedPlacement = Pick<RidgePlacement, 'frame' | 'tint'> & {
-  anchor: FrameAnchor; x: number; y: number; scale: number; effect?: RidgeEffectAnchor;
+  anchor: FrameAnchor; x: number; y: number; scale: number; rootLine?: number; effect?: RidgeEffectAnchor;
 };
 type GlintTrack = { x: number; y: number; distance: number };
 type RidgeMotion = (elapsed: number) => void;
 const effectSite = (at: Pick<RidgePlacement, 'column' | 'row' | 'elevation' | 'layer'>) =>
   `${ridgePointKey(at)}:${at.elevation}:${at.layer}`;
+
+function buriedRootLine(frame: string) {
+  const root = /^crop_(carrot|turnip)_(NE|SE|NW|SW)$/.exec(frame);
+  if (!root) return;
+  if (root[2].endsWith('W')) return 24;
+  return root[1] === 'carrot' ? 28 : 29;
+}
 
 function visibleRidgeArtwork({ placements, framing, effects = [] }: RidgeArtwork, viewport: Size) {
   const visible: FramedPlacement[] = [];
@@ -33,12 +40,13 @@ function visibleRidgeArtwork({ placements, framing, effects = [] }: RidgeArtwork
     const x = framing.x + (projected.x + (scatter?.x ?? 0)) * framing.scale;
     const y = framing.y + (projected.y + (scatter?.y ?? 0)) * framing.scale;
     const scale = framing.scale * (scatter?.scale ?? 1);
+    const rootLine = buriedRootLine(frame);
     const left = x - anchor.x * scale;
-    const top = y - anchor.y * scale;
+    const top = y - (rootLine ?? anchor.y) * scale;
     const right = left + anchor.width * scale;
-    const bottom = top + anchor.height * scale;
+    const bottom = top + (rootLine ?? anchor.height) * scale;
     if (right > 0 && bottom > 0 && left < viewport.width && top < viewport.height) {
-      visible.push({ frame, tint, anchor, x, y, scale, effect: effectsBySite.get(effectSite(placement)) });
+      visible.push({ frame, tint, anchor, x, y, scale, rootLine, effect: effectsBySite.get(effectSite(placement)) });
     }
   }
   return visible;
@@ -152,12 +160,13 @@ export class WaterfallRidgeScene extends Phaser.Scene {
     this.add.rectangle(0, 0, viewport.width, viewport.height, 0x203e3b).setOrigin(0);
     const glintTrackFor = readGlintTracks();
     for (const placement of this.artwork) {
-      const { frame, tint, anchor, x, y, scale, effect } = placement;
+      const { frame, tint, anchor, x, y, scale, rootLine, effect } = placement;
       const texture = this.textures.get(ridgeAtlasPageKey(anchor.page));
       if (!texture.has(frame)) throw new Error(`Missing Waterfall Ridge frame ${frame} in atlas page ${anchor.page}`);
       const image = this.add.image(x, y, texture, frame)
-        .setOrigin(anchor.x / anchor.width, anchor.y / anchor.height)
+        .setDisplayOrigin(anchor.x, rootLine ?? anchor.y)
         .setScale(scale);
+      if (rootLine !== undefined) image.setCrop(0, 0, anchor.width, rootLine);
       if (tint !== undefined) image.setTint(tint);
       if (!effect) continue;
       const phase = Phaser.Math.Wrap(effect.column * 17 + effect.row * 31, 0, 37) / 37;

@@ -454,16 +454,19 @@ scenario('Nature Trails kit renders dry and wet joins without clipping', async (
   const water = (r, g, b) => r > 145 && g > 225 && g > r + 40 && b >= g;
   const dirt = (r, g, b) => r > 190 && g > 100 && r > g && g > b;
   const deck = (r, g, b) => r > 100 && g > r + 20 && b > g && b < 220;
+  const foliage = (r, g, b) => r < 45 && g > 100 && g < 215 && b < g;
   const fixtures = [
     {
       name: 'dry', query: '', width: 760, height: 560,
       // Inset from the exterior silhouette so the scan tests joins, not antialiased outer edges.
       outline: [[12, 329], [202, 238], [202, 157], [320, 105], [510, 200], [565, 304], [693, 361], [384, 515]],
-      features: ['tent_detailedOpen_NW', 'campfire_stones_NE', 'cliff_blockSlope_rock_SE', 'cliff_steps_rock_SE'],
+      features: ['tent_detailedOpen_NW', 'campfire_stones_NE', 'cliff_blockSlope_rock_SE', 'derived_ground_pathEndClosed_SE',
+        'derived_ground_pathEndClosed_NE', 'crop_carrot_NE', 'crop_turnip_SW'],
       probes: [
         ['shared grass seam', 97, 345, grass], ['slope', 515, 220, grass], ['raised trail seam', 352, 207, dirt],
-        ['visible stair treads', 451, 288, grass], ['low trail approach', 476, 339, dirt],
-        ['soil at the stair foot', 481, 345, (r, g, b) => r > g + 50 && g > b + 20],
+        ['trail ramp surface', 451, 288, grass], ['low trail approach', 475, 373, dirt], ['gap at ramp foot', 481, 345, grass],
+        ['carrot foliage', 64, 322, foliage], ['turnip foliage', 449, 447, foliage],
+        ['grass beyond carrot foliage', 65, 334, grass], ['grass beyond turnip foliage', 449, 462, grass],
         ['unobstructed tent', 316, 460, (r, g, b) => r > 180 && g < 100 && b < 100],
       ],
     },
@@ -501,17 +504,18 @@ scenario('Nature Trails kit renders dry and wet joins without clipping', async (
   assert.deepEqual(errors, []);
 });
 
-scenario('Nature Trails renders stairs between terraces, ponds and multi-feature creeks', async (t) => {
+scenario('Nature Trails renders trail ramps, stair outcrops, ponds and multi-feature creeks', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const scenes = [
-    { seed: 13, width: 768, height: 432, frames: ['cliff_steps_rock_SW', 'derived_double_cliff_top_stone_SE',
-      'cliff_cornerInnerTop_stone_SE', 'cliff_cornerTop_stone_SE'], wet: false },
+    { seed: 13, width: 768, height: 432, frames: ['cliff_blockSlope_rock_SE', 'derived_double_cliff_top_stone_SE',
+      'derived_ground_pathEndClosed_SW'], wet: false },
     { seed: 2, width: 768, height: 432, frames: ['derived_ground_riverOpen_NE', 'derived_ground_riverSideOpen_NE'], wet: true },
     { seed: 4, width: 768, height: 432, frames: ['cliff_waterfallTop_stone_SE', 'bridge_center_woodRound_SW',
-      'bridge_side_woodRound_SE', 'bridge_side_woodRound_NW', 'cliff_steps_stone_SE'], wet: true },
+      'bridge_side_woodRound_SE', 'bridge_side_woodRound_NW', 'cliff_blockSlope_stone_SE'], wet: true },
     { seed: 15, width: 768, height: 432, frames: ['derived_double_cliff_cornerInnerTop_rock_SE',
-      'derived_double_cliff_cornerTop_rock_SE', 'cliff_steps_rock_SE'], wet: true },
-    { seed: 3, width: 500, height: 320, frames: ['cliff_steps_stone_SW'], wet: true },
+      'derived_double_cliff_cornerTop_rock_SE', 'cliff_blockSlope_rock_SE'], wet: true },
+    { seed: 3, width: 500, height: 320, frames: ['cliff_blockSlope_rock_SW'], wet: true },
+    { seed: 22, width: 768, height: 432, frames: ['cliff_steps_rock_SW', 'cliff_steps_rock_SE', 'cliff_stepsCorner_rock_SE'], wet: true },
   ];
   for (const { seed, width, height, frames, wet } of scenes) {
     await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}${width === 500 ? '&compact' : ''}`);

@@ -10,6 +10,8 @@ export type RidgeCell = {
   tint?: number;
   crossing?: 'NE' | 'SE';
   slope?: RidgeDirection;
+  // Trail links that carry foot traffic but stop the dirt artwork at a grassy ramp.
+  trailEnds?: number;
   // Land corners of a pond tile, clockwise from the back vertex. Defaults to the corners along closed edges.
   shoreCorners?: number;
   pathCorners?: number;
@@ -35,18 +37,25 @@ export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
 export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
   return [...placements].sort((a, b) => Number(b.layer === 'underlay') - Number(a.layer === 'underlay') ||
     artworkDiagonal(a) - artworkDiagonal(b) || layers[a.layer] - layers[b.layer] ||
-    a.elevation - b.elevation || (a.scatter?.y ?? 0) - (b.scatter?.y ?? 0) ||
-    a.column - b.column || ledgeSide(a) - ledgeSide(b));
+    a.elevation - b.elevation || propGroundDepth(a) - propGroundDepth(b) ||
+    Number(isDoubleLedge(b)) - Number(isDoubleLedge(a)) || a.column - b.column || ledgeSide(a) - ledgeSide(b));
 }
 
 function artworkDiagonal(art: RidgePlacement) {
-  // South-facing treads reach into the next diagonal, beyond the cliff rims anchored there.
-  const forwardStair = art.layer === 'slope' && /^cliff_steps_\w+_S[EW]$/.test(art.frame);
-  return art.column + art.row + Number(forwardStair);
+  return art.layer === 'prop' ? Math.round(propGroundDepth(art)) : art.column + art.row;
+}
+
+function propGroundDepth(art: RidgePlacement) {
+  return art.layer === 'prop' ? art.column + art.row + (art.scatter?.y ?? 0) / ridgeProjection.halfHeight : 0;
+}
+
+function isDoubleLedge(art: RidgePlacement) {
+  return art.layer === 'ledge' && art.frame.startsWith('derived_double_');
 }
 
 function ledgeSide(art: RidgePlacement) {
   if (art.layer !== 'ledge') return 0;
+  if (art.frame.startsWith('cliff_steps')) return 3;
   // Put the front corner cap over the ends of both straight faces.
   if (/^cliff_cornerTop_\w+_SE$/.test(art.frame)) return 2;
   // When two banks share a receiving tile, paint its right-hand face over the left-hand face.
@@ -163,23 +172,24 @@ function slopeTile(downhill: RidgeDirection, elevation: number, frame: RidgeFram
 }
 
 export function ridgeTileVariants(cell: RidgeCell): RidgeTile[] {
-  const { ground, elevation, openings, crossing, slope, shoreCorners, pathCorners } = cell;
+  const { ground, elevation, openings, crossing, slope, shoreCorners, pathCorners, trailEnds = 0 } = cell;
   if (!Number.isInteger(elevation) || elevation < 0 || !Number.isInteger(openings) || openings < 0 || openings > allEdges) return [];
   if (shoreCorners !== undefined && ground !== 'pond') return [];
   if (pathCorners !== undefined && (ground !== 'trail' || slope)) return [];
+  if (trailEnds && (ground !== 'trail' || slope || pathCorners !== undefined || (openings & trailEnds) !== trailEnds)) return [];
   if (crossing && (ground !== 'river' || openings !== (allEdges ^ axis(crossing)))) return [];
   if (slope) {
-    const shape = ground === 'grass' && openings === 0 ? 'blockSlope'
-      : ground === 'trail' && openings === axis(slope) ? 'steps' : undefined;
-    if (shape) {
+    const carriesTrail = ground === 'trail' && openings === axis(slope);
+    if (carriesTrail || (ground === 'grass' && openings === 0)) {
       return (['rock', 'stone'] as const).map(material =>
-        slopeTile(slope, elevation, `cliff_${shape}_${material}_${slope}`, shape === 'steps'));
+        slopeTile(slope, elevation, `cliff_blockSlope_${material}_${slope}`, carriesTrail));
     }
     return [];
   }
   const corners = shoreCorners ?? pathCorners ?? ridgeShoreCorners(allEdges ^ openings);
   const pond = ground === 'pond' ? pondArt.get(`${openings}:${corners}`) : undefined;
-  const art = ground === 'trail' ? pathCorners === undefined ? trailArt.get(openings) : plazaArt.get(`${openings}:${corners}`)
+  const visibleOpenings = openings & ~trailEnds;
+  const art = ground === 'trail' ? pathCorners === undefined ? trailArt.get(visibleOpenings) : plazaArt.get(`${openings}:${corners}`)
     : ground === 'river' ? riverArt.get(openings)
     : ground === 'pond' ? pond
     : openings === 0 ? terraces(cell) : undefined;
@@ -194,7 +204,8 @@ export function ridgeTileVariants(cell: RidgeCell): RidgeTile[] {
     };
     return { medium: ground === 'trail' ? 'trail' : 'water', elevation };
   }) as Edges;
-  return art.map(variant => ({ ...variant, edges }));
+  return art.filter(variant => !trailEnds || !variant.frame.includes('ground_pathEnd_'))
+    .map(variant => ({ ...variant, edges }));
 }
 
 export function ridgeEdgesJoin(a: RidgeEdge, b: RidgeEdge, cascade = false) {
@@ -223,11 +234,11 @@ export function ridgeTerrainPlacements(point: RidgePoint, cell: RidgeCell, tile 
     const frame = tile.wallFrame ?? `derived_cliff_block_${cell.cliff ?? 'rock'}_NE`;
     placements.push({ ...point, elevation, frame, layer: 'cliff', tint: cell.tint });
   }
-  // A solid bed supports recessed trail grooves, including where they meet stairs and bridges.
-  if (cell.ground === 'trail' || cell.crossing || (cell.ground !== 'grass' && !tile.frame.startsWith('derived_'))) {
-    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay', tint: cell.tint });
-  } else if (cell.slope) {
+  if (cell.slope) {
     placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_grass_NE', layer: 'underlay', tint: cell.tint });
+  // A solid bed supports recessed trail grooves, including where they meet bridges.
+  } else if (cell.ground === 'trail' || cell.crossing || (cell.ground !== 'grass' && !tile.frame.startsWith('derived_'))) {
+    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay', tint: cell.tint });
   }
   placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: cell.slope ? 'slope' : 'terrain', tint: cell.tint });
   return placements;

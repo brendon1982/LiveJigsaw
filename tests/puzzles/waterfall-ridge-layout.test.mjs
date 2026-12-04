@@ -192,6 +192,34 @@ test('fitted cliff faces cover the receiving terrain without covering foreground
     [terrain, adjacent, ledge, plant, prop, foreground]);
 });
 
+test('a short foreground rim covers the join with a double-height face', () => {
+  const short = { column: 0, row: 0, elevation: 0, layer: 'ledge', frame: 'cliff_top_stone_SE' };
+  const tall = { ...short, frame: 'derived_double_cliff_top_rock_SW' };
+  assert.deepEqual(orderRidgeArtwork([short, tall]), [tall, short]);
+  const adjacentTall = { ...tall, column: 1, row: -1 };
+  assert.deepEqual(orderRidgeArtwork([short, adjacentTall]), [adjacentTall, short]);
+});
+
+test('overlapping plants on neighboring tiles draw by their actual ground contact', () => {
+  const southPlant = { column: 0, row: 0, elevation: 0, layer: 'prop', frame: 'tree_oak_NE',
+    scatter: { x: 0, y: 24, scale: 1 } };
+  const northPlant = { ...southPlant, row: 1, scatter: { x: 0, y: -24, scale: 1 } };
+  assert.deepEqual(orderRidgeArtwork([southPlant, northPlant]), [northPlant, southPlant]);
+});
+
+test('trail art ends at the ramp while the trail edges remain connected', () => {
+  const before = ridgeOpening('NW'), after = ridgeOpening('SE');
+  const route = { ground: 'trail', openings: before | after, elevation: 0 };
+  const ramp = ridgeCanonicalTile({ ...route, slope: 'SE' });
+  const high = ridgeTileVariants({ ...route, elevation: 1, trailEnds: after });
+  const low = ridgeTileVariants({ ...route, trailEnds: before });
+  assert.match(ramp.frame, /^cliff_blockSlope_/);
+  assert.ok(high.length && low.length);
+  for (const tile of [...high, ...low]) assert.match(tile.frame, /ground_pathEndClosed_/);
+  assert.ok(ridgeEdgesJoin(high[0].edges[1], ramp.edges[3]));
+  assert.ok(ridgeEdgesJoin(low[0].edges[3], ramp.edges[1]));
+});
+
 test('each grass elevation has one tint, with variation across terraces and seeds', () => {
   const palette = new Set();
   for (const seed of seeds.slice(0, 12)) {
@@ -230,7 +258,7 @@ test('seeded dry ridgelines descend from the north, northwest or northeast', () 
   assert.deepEqual(headings, new Set(['N', 'NW', 'NE']));
 });
 
-test('ramps and stairs are spaced apart and raised dry tiles are supported by a terrace', () => {
+test('ramps are spaced apart and raised dry tiles are supported by a terrace', () => {
   let slopes = 0;
   for (const viewport of [roomy, compact]) {
     for (const seed of seeds) {
@@ -335,60 +363,58 @@ test('overlapping cliff faces on the same receiving tile draw right over left', 
   assert.deepEqual(orderRidgeArtwork([right, left]), [left, right]);
 });
 
-test('stairs cover their supporting cliff face without interrupting the adjoining cliff corner', () => {
+test('ramps cover their supporting cliff face without interrupting the adjoining cliff corner', () => {
   for (const downhill of ['SE', 'SW']) {
     const uphill = ridgeOpposite(downhill);
     const side = downhill === 'SE' ? 'NE' : 'NW';
-    const stair = { column: 0, row: 0, ground: 'trail', elevation: 0, slope: downhill,
+    const ramp = { column: 0, row: 0, ground: 'trail', elevation: 0, slope: downhill,
       openings: ridgeOpening(uphill) | ridgeOpening(downhill) };
-    const upperTrail = { ...near(stair, uphill), ground: 'trail', elevation: 1, openings: ridgeOpening(downhill) };
-    const upperBank = { ...near(stair, side), ground: 'grass', elevation: 1, openings: 0, cliff: 'stone' };
-    const lower = { ...near(stair, downhill), ground: 'trail', elevation: 0, openings: ridgeOpening(uphill) };
+    const upperTrail = { ...near(ramp, uphill), ground: 'trail', elevation: 1, openings: ridgeOpening(downhill) };
+    const upperBank = { ...near(ramp, side), ground: 'grass', elevation: 1, openings: 0, cliff: 'stone' };
+    const lower = { ...near(ramp, downhill), ground: 'trail', elevation: 0, openings: ridgeOpening(uphill) };
     const corner = { ...near(lower, side), ground: 'grass', elevation: 0, openings: 0 };
-    const cells = [stair, upperTrail, upperBank, lower, corner];
+    const cells = [ramp, upperTrail, upperBank, lower, corner];
     const find = at => cells.find(cell => key(cell) === key(at));
     const ledges = placeRidgeCliffArtwork(cells, find, new Set(), () => 0.5);
-    const backing = ledges.filter(art => key(art) === key(stair));
+    const backing = ledges.filter(art => key(art) === key(ramp));
     assert.deepEqual(backing.map(art => art.frame), [`cliff_top_stone_${ridgeOpposite(side)}`]);
-    const ordered = orderRidgeArtwork([...ridgeTerrainPlacements(stair, stair), ...backing]);
+    const ordered = orderRidgeArtwork([...ridgeTerrainPlacements(ramp, ramp), ...backing]);
     assert.equal(ordered.at(-2), backing[0]);
-    assert.match(ordered.at(-1).frame, /^cliff_steps_/);
+    assert.match(ordered.at(-1).frame, /^cliff_blockSlope_/);
     const farCorner = ledges.find(art => key(art) === key(lower) && art.frame.startsWith('cliff_cornerTop_stone_'));
     assert.ok(farCorner);
-    const stairArt = ordered.at(-1);
-    const foreground = { ...farCorner, ...near(lower, downhill) };
-    assert.deepEqual(orderRidgeArtwork([foreground, stairArt, farCorner]), [farCorner, stairArt, foreground]);
+    const rampArt = ordered.at(-1);
+    assert.deepEqual(orderRidgeArtwork([farCorner, rampArt]), [rampArt, farCorner]);
   }
 });
 
-test('the cliff beside a stair has a corner cap where it meets the uphill end', () => {
-  for (const [downhill, front] of [['SE', 'SW'], ['SW', 'SE']]) {
-    const uphill = ridgeOpposite(downhill);
-    const stair = { column: 0, row: 0, ground: 'trail', elevation: 0, slope: downhill,
-      openings: ridgeOpening(uphill) | ridgeOpening(downhill) };
-    const landing = { ...stair, ...near(stair, uphill), elevation: 1, openings: ridgeOpening(downhill), slope: undefined };
-    const lowBank = { ...near(stair, front), ground: 'grass', elevation: 0, openings: 0 };
-    const highBank = { ...lowBank, ...near(lowBank, uphill), elevation: 1, cliff: 'stone' };
-    const cells = [stair, landing, lowBank, highBank];
-    const find = at => cells.find(cell => key(at) === key(cell));
-    const ledges = placeRidgeCliffArtwork(cells, find, new Set(), () => 1).filter(art => key(art) === key(lowBank));
-    const ordered = orderRidgeArtwork([...ridgeTerrainPlacements(stair, stair), ...ledges]);
-    assert.deepEqual(ordered.slice(1).map(art => art.frame), [
-      `cliff_top_stone_${downhill}`, 'cliff_cornerTop_stone_SE', `cliff_steps_rock_${downhill}`,
-    ]);
-  }
+test('a grassy convex cliff can use matching stair wings and corner without changing the terrain', () => {
+  const upper = { column: 0, row: 0, elevation: 1, ground: 'grass', openings: 0, cliff: 'stone', tint: 0xbee5c8 };
+  const left = { ...upper, ...near(upper, 'SW'), elevation: 0 };
+  const right = { ...upper, ...near(upper, 'SE'), elevation: 0 };
+  const front = { ...left, ...near(left, 'SE') };
+  const cells = [upper, left, right, front];
+  const find = at => cells.find(cell => key(cell) === key(at));
+  const steps = reserved => placeRidgeCliffArtwork(cells, find, reserved, () => 0)
+    .filter(art => art.frame.startsWith('cliff_steps'));
+  assert.deepEqual(steps(new Set()).map(art => [key(art), art.frame, art.tint]), [
+    [key(left), 'cliff_steps_stone_SW', upper.tint],
+    [key(right), 'cliff_steps_stone_SE', upper.tint],
+    [key(front), 'cliff_stepsCorner_stone_SE', upper.tint],
+  ]);
+  assert.deepEqual(steps(new Set([key(left)])), [], 'Do not draw a partial outcrop on reserved ground');
 });
 
-test('a raised stair has a textured foundation below its side but not across its trail exit', () => {
+test('a raised ramp has a textured foundation below its side but not across its trail exit', () => {
   for (const [downhill, front] of [['SE', 'SW'], ['SW', 'SE']]) {
-    const stair = { column: 0, row: 0, ground: 'trail', elevation: 1, slope: downhill, cliff: 'stone', tint: 0xbee5c8,
+    const ramp = { column: 0, row: 0, ground: 'trail', elevation: 1, slope: downhill, cliff: 'stone', tint: 0xbee5c8,
       openings: ridgeOpening(ridgeOpposite(downhill)) | ridgeOpening(downhill) };
-    const side = { ...near(stair, front), ground: 'grass', elevation: 0, openings: 0 };
-    const landing = { ...near(stair, downhill), ground: 'trail', elevation: 1, openings: ridgeOpening(ridgeOpposite(downhill)) };
-    const cells = [stair, side, landing];
+    const side = { ...near(ramp, front), ground: 'grass', elevation: 0, openings: 0 };
+    const landing = { ...near(ramp, downhill), ground: 'trail', elevation: 1, openings: ridgeOpening(ridgeOpposite(downhill)) };
+    const cells = [ramp, side, landing];
     const find = at => cells.find(cell => key(at) === key(cell));
     assert.deepEqual(placeRidgeCliffArtwork(cells, find, new Set(), () => 1), [
-      { column: side.column, row: side.row, elevation: 0, frame: `cliff_stone_${front}`, layer: 'ledge', tint: stair.tint },
+      { column: side.column, row: side.row, elevation: 0, frame: `cliff_stone_${front}`, layer: 'ledge', tint: ramp.tint },
     ]);
   }
 });
@@ -445,14 +471,9 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
       const next = ridgeDirections[(ridgeDirections.indexOf(side) + 1) % 4];
       const diagonal = near(near(art, side), next);
       const inner = shape.startsWith('cornerInner');
-      const outer = /^corner(?:Top)?$/.test(shape);
+      const outer = /^(?:corner(?:Top)?|stepsCorner)$/.test(shape);
       const sideA = near(art, side), sideB = near(art, next);
-      const a = grid.get(key(sideA)), b = grid.get(key(sideB));
-      const rimBesideStair = (stair, bank, downhill) => stair?.ground === 'trail' && stair.slope === downhill &&
-        stair.elevation === art.elevation && !bank?.slope && bank?.elevation === art.elevation + 1;
-      const flank = shape === 'cornerTop' && facing === 'SE' && !double && (
-        rimBesideStair(a, b, 'SW') ? sideB : rimBesideStair(b, a, 'SE') ? sideA : undefined);
-      const supports = inner ? [sideA, sideB, diagonal] : outer ? [flank || diagonal] : [sideA];
+      const supports = inner ? [sideA, sideB, diagonal] : outer ? [diagonal] : [sideA];
       if (!inner && !outer) {
         const edge = (at, direction) => ridgeCanonicalTile(grid.get(key(at))).edges[ridgeDirections.indexOf(direction)];
         assert.equal(edge(art, ridgeOpposite(facing)).medium, 'bank');
@@ -467,7 +488,7 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
           assert.equal(wall.cliff, material);
           assert.equal(art.tint, wall.tint, art.frame);
         }
-        assert.equal(!wall.slope && wall.elevation === art.elevation + (double ? 2 : 1), /top/i.test(shape), art.frame);
+        assert.equal(!wall.slope && wall.elevation === art.elevation + (double ? 2 : 1), /top|steps/i.test(shape), art.frame);
       }
     }
   }
@@ -517,23 +538,29 @@ for (const { seed, water, landmarks } of [
   });
 }
 
-test('roomy seeds route connected trails between camps on different terraces', () => {
-  const stairFrames = new Set();
+test('roomy seeds route connected trails with capped ramp landings between camps on different terraces', () => {
+  const rampFrames = new Set();
   let linkedCamps = 0;
   for (const seed of seeds) {
     const layout = generateWaterfallRidge(roomy, seed);
     const cells = new Map(layout.cells.map(cell => [key(cell), cell]));
     const lookup = at => cells.get(key(at));
     const camps = layout.features.filter(feature => feature.feature === 'camp');
-    const stairs = layout.cells.filter(cell => cell.ground === 'trail' && cell.slope);
-    if (!stairs.length) continue;
-    for (const stair of stairs) stairFrames.add(ridgeCanonicalTile(stair).frame);
+    const ramps = layout.cells.filter(cell => cell.ground === 'trail' && cell.slope);
+    if (!ramps.length) continue;
+    for (const ramp of ramps) {
+      rampFrames.add(ridgeCanonicalTile(ramp).frame);
+      for (const direction of [ramp.slope, ridgeOpposite(ramp.slope)]) {
+        const landing = lookup(near(ramp, direction));
+        assert.ok(landing.trailEnds & ridgeOpening(ridgeOpposite(direction)));
+      }
+    }
     if (new Set(camps.map(camp => lookup(camp.origin).elevation)).size < 2) continue;
     checkLandmarks(layout, lookup);
     assert.deepEqual(layout, generateWaterfallRidge(roomy, seed));
     linkedCamps += 1;
   }
-  for (const direction of ['SE', 'SW']) assert.ok(stairFrames.has(`cliff_steps_rock_${direction}`), direction);
+  for (const direction of ['SE', 'SW']) assert.ok(rampFrames.has(`cliff_blockSlope_rock_${direction}`), direction);
   assert.ok(linkedCamps > 1, 'Multiple seeds should connect camps at different elevations');
 });
 

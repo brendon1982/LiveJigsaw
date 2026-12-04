@@ -398,9 +398,16 @@ function stageTrail(board: Board, edits: Edits, route: TrailStep[]) {
   for (const [index, at] of route.entries()) {
     const cell = edits.get(key(at)) ?? board.find(at)!;
     let openings = cell.openings;
-    if (index) openings |= ridgeOpening(directionTo(at, route[index - 1]));
-    if (route[index + 1]) openings |= ridgeOpening(directionTo(at, route[index + 1]));
-    edits.set(key(at), { ...cell, ground: 'trail', openings, slope: at.slope ?? cell.slope });
+    let trailEnds = cell.trailEnds ?? 0;
+    for (const neighbor of [route[index - 1], route[index + 1]]) {
+      if (!neighbor) continue;
+      const edge = ridgeOpening(directionTo(at, neighbor));
+      openings |= edge;
+      if (neighbor.slope) trailEnds |= edge;
+    }
+    edits.set(key(at), { ...cell, ground: 'trail', openings, slope: at.slope ?? cell.slope,
+      ...(trailEnds ? { trailEnds } : {}),
+    });
   }
 }
 
@@ -418,12 +425,12 @@ function trailApproach(grid: Grid, board: Board, start: RidgePoint, blocked: Rea
   const maxLandings = 256;
   const queue: { landing: TerrainCell; route: TrailStep[] }[] = [{ landing: first, route: [start] }];
   const seen = new Set([key(start)]);
-  function enqueue(landing: TerrainCell, route: TrailStep[], stair?: TrailStep) {
+  function enqueue(landing: TerrainCell, route: TrailStep[], ramp?: TrailStep) {
     const id = key(landing);
-    if (queue.length >= maxLandings || route.length + (stair ? 2 : 1) > maxLength || seen.has(id) ||
+    if (queue.length >= maxLandings || route.length + (ramp ? 2 : 1) > maxLength || seen.has(id) ||
         route.some(step => key(step) === id)) return;
     seen.add(id);
-    queue.push({ landing, route: stair ? [...route, stair, point(landing)] : [...route, point(landing)] });
+    queue.push({ landing, route: ramp ? [...route, ramp, point(landing)] : [...route, point(landing)] });
   }
 
   for (const { landing, route } of queue) {
@@ -434,7 +441,7 @@ function trailApproach(grid: Grid, board: Board, start: RidgePoint, blocked: Rea
       if (!next) continue;
       if (next.elevation === landing.elevation) enqueue(next, route);
 
-      // A stair occupies the lower cell and must continue straight onto a flat landing at each end.
+      // A ramp occupies the lower cell and meets a flat trail landing at each end.
       if (next.ground !== 'grass' || hasNearbySlope(next, board.find) ||
           route.some(step => key(step) === key(next) || (step.slope && sharesEdgeOrCorner(step, next)))) continue;
       if (board.crossings[next.elevation] + route.filter(step => step.slope &&
@@ -520,7 +527,7 @@ function extendTrail(grid: Grid, board: Board, random: Random) {
 function placeTrailClearing(grid: Grid, board: Board, random: Random) {
   const shape = random();
   if (shape > 0.52) return;
-  const sites = [...board.cells.values()].filter(cell => !cell.slope && !board.reserved.has(key(cell)) &&
+  const sites = [...board.cells.values()].filter(cell => !cell.slope && !cell.trailEnds && !board.reserved.has(key(cell)) &&
     (shape < 0.1 ? cell.ground === 'grass' : cell.ground === 'trail'));
   for (const trail of ranked(sites, random).slice(0, 48)) {
     for (const direction of ranked(ridgeDirections, random)) {
@@ -596,13 +603,13 @@ export function generateWaterfallRidge(viewport: Size, seed: number, options?: R
   const cells = [...board.cells.values()];
   const transitions = solveRidgeTransitions(cells, board.reserved, (seed ^ 0x85ebca6b) >>> 0, options);
   const terrain = cells.flatMap((cell, index) => ridgeTerrainPlacements(point(cell), cell, transitions.tiles[index]));
-  const ledges = placeRidgeCliffArtwork(cells, board.find, board.reserved, seededRandom((seed ^ 0x3c6ef372) >>> 0));
+  const ledges = placeRidgeCliffArtwork(cells, board.find, board.reserved, seededRandom((seed ^ 0x3c6ef372) >>> 0), grid.inFrame);
   const landmarkRandom = seededRandom((seed ^ 0xc2b2ae35) >>> 0);
   const features = board.features.map(feature => varyRidgeModuleArtwork(feature, landmarkRandom));
   const structures = features.flatMap(feature => feature.placements);
   const decorationExclusions = new Set(board.reserved);
   for (const ledge of ledges) {
-    if (ledge.frame.startsWith('cliff_cornerLarge_')) decorationExclusions.add(key(ledge));
+    if (/^cliff_(?:cornerLarge|steps)/.test(ledge.frame)) decorationExclusions.add(key(ledge));
   }
   const props = placeRidgeDecorations(cells, decorationExclusions, seededRandom((seed ^ 0x9e3779b9) >>> 0), grid.inFrame);
   return {

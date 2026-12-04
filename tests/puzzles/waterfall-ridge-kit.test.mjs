@@ -252,23 +252,24 @@ test('shoreline art preserves narrow inlets, broad water, and banks in all orien
   assert.ok(!ridgeEdgesJoin(openWater.edges[3], channel.edges[1]));
 });
 
-test('trail steps join both approaches only at their authored heights and orientation', () => {
+test('trail ramps join both approaches only at their authored heights and orientation', () => {
   const site = { column: 0, row: 0 };
   for (const downhill of ['SE', 'SW']) {
     const uphill = ridgeOpposite(downhill);
     const low = ridgeStep(downhill), high = ridgeStep(uphill);
     const tint = 0xe1ffed;
-    const stair = { ground: 'trail', openings: ridgeOpening(downhill) | ridgeOpening(uphill), elevation: 0, slope: downhill, tint };
+    const ramp = { ground: 'trail', openings: ridgeOpening(downhill) | ridgeOpening(uphill), elevation: 0, slope: downhill, tint };
     const cells = new Map([
-      [ridgePointKey(site), stair],
+      [ridgePointKey(site), ramp],
       [ridgePointKey(low), { ground: 'trail', openings: ridgeOpening(uphill), elevation: 0, tint }],
       [ridgePointKey(high), { ground: 'trail', openings: ridgeOpening(downhill), elevation: 1 }],
     ]);
     const find = at => cells.get(ridgePointKey(at));
-    assert.equal(ridgeCanonicalTile(stair).frame, `cliff_steps_rock_${downhill}`);
+    assert.equal(ridgeCanonicalTile(ramp).frame, `cliff_blockSlope_rock_${downhill}`);
     for (const at of [site, low]) {
       const [bed, surface] = ridgeTerrainPlacements(at, find(at));
-      assert.deepEqual(bed, { ...at, elevation: surface.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay', tint });
+      const underlay = at === site ? 'derived_ground_grass_NE' : 'derived_ground_routeBed_NE';
+      assert.deepEqual(bed, { ...at, elevation: surface.elevation, frame: underlay, layer: 'underlay', tint });
       assert.equal(surface.layer, at === site ? 'slope' : 'terrain');
       assert.equal(surface.tint, tint);
     }

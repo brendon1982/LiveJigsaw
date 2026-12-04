@@ -91,11 +91,14 @@ export function dryRidgeFixture() {
   dry.put(point(3, 0), { ground: 'grass', elevation: 0, openings: 0, slope: 'SE' });
   dry.carve('trail', [[1, 1], [2, 1], [3, 1], [4, 1], [4, 2], [3, 2], [2, 2], [2, 3], [2, 4], [3, 4]]);
   dry.put(point(3, 1), { ...dry.find(point(3, 1)), slope: 'SE' });
+  dry.put(point(2, 1), { ...dry.find(point(2, 1)), trailEnds: ridgeOpening('SE') });
+  dry.put(point(4, 1), { ...dry.find(point(4, 1)), trailEnds: ridgeOpening('NW') });
   dry.install(ridgeModules.camp[3], 3, 4);
   return dry.finish([
     [0, 0, 'tree_pineTallA_NE'], [1, 0, 'tree_thin_dark_NE'], [0, 1, 'tree_pineSmallB_NE'],
     [5, 4, 'grass_leafs_NE'], [0, 3, 'rock_largeA_NE'],
     [1, 4, 'flower_yellowA_NE'], [3, 3, 'plant_bushDetailed_NE'], [5, 1, 'tree_pineTallA_NE'],
+    [0, 4, 'crop_carrot_NE'], [5, 3, 'crop_turnip_SW'],
   ]);
 }
 

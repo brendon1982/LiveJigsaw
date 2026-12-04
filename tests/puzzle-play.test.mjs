@@ -9,6 +9,8 @@ import { build, preview } from 'vite';
 import { createPuzzle, puzzleSizePresets } from '../src/domain/puzzleSizes.ts';
 import { seededRandom } from '../src/domain/seededRandom.ts';
 import { saveVersion } from '../src/persistence/saveMigrations.ts';
+import { generateWaterfallRidge } from '../src/puzzles/waterfallRidge/ridgeLayout.ts';
+import { visibleRidgeFrames } from './fixtures/nature-trails-kit.mjs';
 
 const scenarios = [];
 const scenario = (name, run, minimumTimeout = 0) => scenarios.push({ name, run, minimumTimeout });
@@ -99,6 +101,27 @@ async function scrollPickerTo(page, wheelDelta) {
 function waitForPicker(page) {
   return page.waitForFunction(() => window.puzzlePickerScene?.sys.isActive()
     && window.puzzlePickerScene.children.getByName('Settings')?.input?.enabled, undefined, { timeout: 4000 });
+}
+
+async function openPickerCardByTitle(page, title) {
+  await waitForPicker(page);
+  const point = await page.evaluate(async (title) => {
+    const panel = window.puzzlePickerScene.children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const cards = panel.getElement('panel.cards');
+    for (let offset = 0; ; offset -= Math.max(1, panel.height / 2)) {
+      panel.setChildOY(offset, true);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const card = cards.getChildren().find(card => card.getChildren().some(({ text }) => text === title));
+      const label = card?.getChildren().find(({ text }) => text === title);
+      if (label) {
+        const { centerX: x, centerY: y } = label.getBounds();
+        if (y >= panel.y + 16 && y <= panel.y + panel.height - 16) return { x, y };
+      }
+      if (panel.childOY === panel.bottomChildOY) return;
+    }
+  }, title);
+  assert.ok(point, `Could not find the picker card for ${title}`);
+  await page.mouse.click(point.x, point.y);
 }
 
 function pickerResultTitles(page) {
@@ -382,6 +405,279 @@ async function openPreview(t) {
   t.after(() => server.close());
   return `http://127.0.0.1:${server.httpServer.address().port}`;
 }
+
+function assertNoRidgeBackground(image, outline, name) {
+  const { data, width, height } = image;
+  const background = data.subarray(data.length - 4, data.length - 1);
+  let holeCount = 0;
+  let firstHole;
+  for (let y = 0; y < height; y += 1) {
+    const scanY = y + 0.5;
+    const crossings = outline.flatMap(([x, startY], index) => {
+      const [endX, endY] = outline[(index + 1) % outline.length];
+      if ((startY > scanY) === (endY > scanY)) return [];
+      return [x + (endX - x) * (scanY - startY) / (endY - startY)];
+    }).sort((a, b) => a - b);
+    for (let i = 0; i < crossings.length; i += 2) {
+      for (let x = Math.ceil(crossings[i] - 0.5); x + 0.5 < crossings[i + 1]; x += 1) {
+        const offset = (y * width + x) * 4;
+        if (background.every((channel, i) => Math.abs(data[offset + i] - channel) <= 6)) {
+          holeCount += 1;
+          firstHole ??= [x, y];
+        }
+      }
+    }
+  }
+  assert.equal(holeCount, 0, `${name}: ${holeCount} background pixels inside the board, first at (${firstHole})`);
+}
+
+async function readRidgeRender(page, errors) {
+  try {
+    await page.waitForFunction(() => window.ridgeFixture, undefined, { timeout: 5000 });
+  } catch (error) {
+    assert.deepEqual(errors, []);
+    throw error;
+  }
+  const render = await page.evaluate(() => {
+    const { frames, expected, expectedFrames, textures, bounds, atlasPageCount } = window.ridgeFixture;
+    return { frames, expected, expectedFrames, textures, bounds, atlasPageCount };
+  });
+  assert.deepEqual(render.frames, render.expectedFrames, 'Draw every visible frame in layout order from its manifest page');
+  const requiredTextures = [...new Set(render.expectedFrames.map(({ texture }) => texture))];
+  assert.deepEqual(render.textures.sort(), requiredTextures.sort(), 'Load only the atlas pages needed by visible artwork');
+  return render;
+}
+
+scenario('Nature Trails kit renders dry and wet joins without clipping', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  const grass = (r, g, b) => r < 65 && g > 195 && b > 160 && b < g;
+  const water = (r, g, b) => r > 145 && g > 225 && g > r + 40 && b >= g;
+  const dirt = (r, g, b) => r > 190 && g > 100 && r > g && g > b;
+  const deck = (r, g, b) => r > 100 && g > r + 20 && b > g && b < 220;
+  const fixtures = [
+    {
+      name: 'dry', query: '', width: 760, height: 560,
+      // Inset from the exterior silhouette so the scan tests joins, not antialiased outer edges.
+      outline: [[12, 329], [202, 238], [202, 157], [320, 105], [510, 200], [565, 304], [693, 361], [384, 515]],
+      features: ['tent_detailedOpen_NW', 'campfire_stones_NE', 'cliff_blockSlope_rock_SE', 'cliff_steps_rock_SE'],
+      probes: [
+        ['shared grass seam', 97, 345, grass], ['slope', 515, 220, grass], ['raised trail seam', 352, 207, dirt],
+        ['visible stair treads', 451, 288, grass], ['low trail approach', 476, 339, dirt],
+        ['soil at the stair foot', 481, 345, (r, g, b) => r > g + 50 && g > b + 20],
+        ['unobstructed tent', 316, 460, (r, g, b) => r > 180 && g < 100 && b < 100],
+      ],
+    },
+    {
+      name: 'wet', query: '?wet&compact', width: 500, height: 320,
+      outline: [[8, 125], [185, 37], [255, 72], [255, 118], [471, 227], [297, 315], [8, 172]],
+      features: ['bridge_wood_SE', 'cliff_waterfallTop_rock_SE', 'derived_ground_riverSideOpen_NW', 'derived_ground_riverOpen_NE'],
+      probes: [
+        ['cascade face', 168, 140, water], ['downstream join', 192, 179, water],
+        ['SW trail approaching the bridge', 230, 220, dirt], ['deck open to the SW trail', 239, 211, deck],
+        ['river flowing into the basin', 279, 224, water], ['connected basin surface', 333, 249, water],
+      ],
+    },
+  ];
+  for (const { name, query, width, height, outline, features, probes } of fixtures) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html${query}`);
+    const { frames, expected, bounds } = await readRidgeRender(page, errors);
+    assert.equal(frames.length, expected);
+    for (const feature of features) assert.ok(frames.some(({ frame }) => frame === feature), `${name}: missing ${feature}`);
+    for (const { x, y, right, bottom, scale } of bounds) {
+      assert.ok(x >= -0.01 && y >= -0.01 && right <= width + 0.01 && bottom <= height + 0.01);
+      assert.ok(name === 'wet' ? scale < 1 : scale === 1);
+    }
+    const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? `tmp/nature-trails-${name}.png` : undefined;
+    const image = PNG.sync.read(await canvas.screenshot({ path }));
+    assert.equal(image.width, width);
+    assert.equal(image.height, height);
+    assertNoRidgeBackground(image, outline, name);
+    for (const [label, x, y, matches] of probes) {
+      const offset = (y * width + x) * 4;
+      const rgb = image.data.subarray(offset, offset + 3);
+      assert.ok(matches(...rgb), `${name}: ${label} at (${x}, ${y}) was ${rgb.join(',')}`);
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Nature Trails renders stairs between terraces, ponds and multi-feature creeks', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  const scenes = [
+    { seed: 1, width: 768, height: 432, frames: ['tent_detailedOpen_NE', 'cliff_steps_rock_SW'], wet: false },
+    { seed: 2, width: 768, height: 432, frames: ['derived_ground_riverOpen_NE', 'derived_ground_riverSideOpen_SW'], wet: true },
+    { seed: 4, width: 500, height: 320, frames: ['cliff_waterfallTop_rock_SE', 'bridge_center_stoneRound_SW',
+      'bridge_side_stoneRound_SW', 'bridge_side_stoneRound_NE', 'tent_smallClosed_NW', 'cliff_steps_rock_NW'], wet: true },
+    { seed: 50, width: 768, height: 432, frames: ['cliff_steps_stone_SE', 'tent_detailedOpen_NE', 'tent_smallClosed_SW'], wet: false },
+  ];
+  for (const { seed, width, height, frames, wet } of scenes) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}${width === 500 ? '&compact' : ''}`);
+    const render = await readRidgeRender(page, errors);
+    const artwork = render.frames.map(({ frame }) => frame);
+    for (const frame of frames) assert.ok(artwork.includes(frame), `Seed ${seed}: missing ${frame}`);
+    assert.equal(artwork.some(frame => /^(derived_)?ground_river/.test(frame)), wet);
+    const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? `tmp/nature-trails-seed-${seed}.png` : undefined;
+    const image = PNG.sync.read(await canvas.screenshot({ path }));
+    assert.equal(image.width, width);
+    assert.equal(image.height, height);
+    // Detect exposed background without mistaking stair shadows for holes or counting blended edges.
+    await page.evaluate(() => window.ridgeFixture.setBackground(0xff00ff));
+    const contrast = PNG.sync.read(await canvas.screenshot());
+    const firstSeam = image.data.findIndex((channel, index) => Math.abs(channel - contrast.data[index]) > 192);
+    const pixel = Math.floor(firstSeam / 4);
+    assert.equal(firstSeam, -1, `Seed ${seed}: background visible at (${pixel % width}, ${Math.floor(pixel / width)})`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Nature Trails releases its atlas pages and renders again on scene restart', async (t) => {
+  const { page, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  const atlasRequests = [];
+  page.on('request', request => {
+    const file = new URL(request.url()).pathname.split('/').at(-1);
+    if (['xhr', 'image'].includes(request.resourceType()) && /^ridge-\d+\.(png|xml)$/.test(file)) atlasRequests.push(file);
+  });
+  await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?pageProbe`);
+  const probe = await readRidgeRender(page, errors);
+  assert.equal(probe.frames.length, 1);
+  assert.equal(probe.textures.length, 1);
+  assert.ok(probe.textures.length < probe.atlasPageCount);
+  const pageNumber = probe.textures[0].split('-').at(-1);
+  assert.deepEqual(atlasRequests.sort(), [`ridge-${pageNumber}.png`, `ridge-${pageNumber}.xml`]);
+
+  await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=4&compact`);
+  const first = await readRidgeRender(page, errors);
+  assert.ok(first.textures.length > 1, 'Exercise a generated layout spanning multiple atlas pages');
+  for (const seed of [1, 4]) {
+    assert.deepEqual(await page.evaluate(() => window.ridgeFixture.stop()), {
+      textures: [], objectsDestroyed: true, sourcesReleased: true,
+    });
+    await page.evaluate(seed => window.ridgeFixture.start(seed), seed);
+    const { frames, textures } = await readRidgeRender(page, errors);
+    if (seed === 4) assert.deepEqual({ frames, textures }, { frames: first.frames, textures: first.textures });
+  }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Nature Trails loads only its thumbnail in the picker and animates after each return to play', async (t) => {
+  const atlasRequests = [];
+  const { page, errors, playSelection } = await openPuzzle(t, { viewport: { width: 1320, height: 900 } },
+    compactPuzzlePath, (page) => {
+      page.on('request', (request) => {
+        const filename = new URL(request.url()).pathname.split('/').at(-1);
+        const match = /^ridge-(\d+)(?:-[\w-]+)?\.(png|xml)$/.exec(filename);
+        if (match) atlasRequests.push(`${match[1]}.${match[2]}`);
+      });
+    });
+  await pressHeader(page, 'Filters');
+  await clickControl(page, { text: 'Mountains' });
+  await clickControl(page, { text: 'Procedural' });
+  await pressAction(page, 'Apply');
+  await waitForFilterCount(page, 2);
+
+  const pickerCard = () => page.waitForFunction(() => {
+    const { children } = window.puzzlePickerScene;
+    const panel = children.list.find(({ type }) => type === 'rexScrollablePanel');
+    const card = panel.getElement('panel.cards').getChildren()
+      .find((card) => card.getChildren().some(({ text }) => text === 'Nature Trails'));
+    const preview = card?.getChildren().find(({ type, visible }) => type === 'RenderTexture' && visible);
+    if (!preview) return;
+    const { centerX: x, centerY: y } = preview.getBounds();
+    return { x, y };
+  }, undefined, { timeout: 5000 }).then((handle) => handle.jsonValue());
+  await pickerCard();
+  assert.deepEqual(await page.evaluate(() => {
+    const { textures, scene } = window.fixtureGame;
+    const { width, height } = textures.get('nature-trails-preview').source[0];
+    return { width, height, sourceActive: scene.isActive('WaterfallRidge'),
+      gameplayTextures: textures.getTextureKeys().filter(key =>
+        key.startsWith('waterfall-ridge-atlas-') || key === 'live-puzzle-output') };
+  }), { width: 640, height: 360, sourceActive: false, gameplayTextures: [] });
+  assert.deepEqual(atlasRequests, [], 'The picker must not fetch any Nature Trails gameplay artwork');
+
+  for (const { seed, animationSpeed, rate, wet } of [
+    { seed: 1, animationSpeed: 'Slow', rate: 0.5, wet: false },
+    { seed: 11, animationSpeed: 'Normal', rate: 1, wet: true },
+    { seed: 11, animationSpeed: 'Fast', rate: 2, wet: true },
+  ]) {
+    const { x, y } = await pickerCard();
+    const requestStart = atlasRequests.length;
+    await page.mouse.click(x, y);
+    if ((await readSave(page))?.progress?.WaterfallRidge) await pressAction(page, 'Reset');
+    await seedNextAttempt(page, seed);
+    await playSelection({ size: 8, animationSpeed });
+    await waitForPuzzleArtwork(page);
+
+    const state = await page.evaluate(() => {
+      const { scene, textures } = window.fixtureGame;
+      const source = scene.getScene('WaterfallRidge');
+      return {
+        data: source.sys.settings.data,
+        capturing: source.sys.isActive() && !source.sys.isVisible() && textures.exists('live-puzzle-output'),
+        frames: source.children.list.filter(({ texture }) => texture?.key.startsWith('waterfall-ridge-atlas-'))
+          .map(({ frame, texture }) => ({ frame: frame.name, page: Number(texture.key.split('-').at(-1)) })),
+        pages: textures.getTextureKeys().filter(key => key.startsWith('waterfall-ridge-atlas-'))
+          .map(key => Number(key.split('-').at(-1))),
+      };
+    });
+    const { width, height } = compactSize;
+    assert.deepEqual(state.data, { width, height, seed, animationSpeed });
+    assert.equal(state.capturing, true);
+    const layout = generateWaterfallRidge({ width, height }, seed);
+    assert.equal(Boolean(layout.waterway), wet);
+    const expected = visibleRidgeFrames(layout, { width, height });
+    assert.deepEqual(state.frames, expected, 'Draw only visible placements, from their manifest pages, in layout order');
+    const requiredPages = [...new Set(expected.map(({ page }) => page))];
+    assert.ok(requiredPages.length > 1);
+    assert.deepEqual(state.pages.sort(), requiredPages.sort());
+    assert.deepEqual(atlasRequests.slice(requestStart).sort(),
+      requiredPages.flatMap(page => [`${page}.png`, `${page}.xml`]).sort());
+
+    const animation = await page.evaluate(() => {
+      const source = window.fixtureGame.scene.getScene('WaterfallRidge');
+      const effects = [...new Set(source.children.list.map(({ name }) => name).filter(name => name.startsWith('ridge-effect-')))];
+      const before = source.elapsed;
+      source.update(0, 100);
+      return { effects: effects.sort(), advanced: source.elapsed - before };
+    });
+    assert.deepEqual(animation.effects, wet ? ['ridge-effect-cascade', 'ridge-effect-water'] : ['ridge-effect-leaves']);
+    assert.ok(Math.abs(animation.advanced - 100 * rate) < 0.001, `${animationSpeed} should run at ${rate}×`);
+
+    const resources = await page.evaluateHandle(() => {
+      const { scene, textures } = window.fixtureGame;
+      const source = scene.getScene('WaterfallRidge');
+      const sources = textures.getTextureKeys().filter(key => key.startsWith('waterfall-ridge-atlas-')
+        || key === 'live-puzzle-output').map(key => textures.get(key).source[0]);
+      return { objects: [...source.children.list], sources, glTextures: sources.map(source => source.glTexture.webGLTexture) };
+    });
+
+    const { board } = await playLayout(page);
+    const clip = { x: board.x, y: board.y, width: board.width, height: board.height };
+    const before = PNG.sync.read(await page.screenshot({ clip })).data;
+    await page.evaluate(async () => {
+      for (let frame = 0; frame < 12; frame += 1) await new Promise(requestAnimationFrame);
+    });
+    const after = PNG.sync.read(await page.screenshot({ clip })).data;
+    assert.ok(!before.equals(after), `The captured ${wet ? 'wet' : 'dry'} artwork should animate at ${animationSpeed} speed`);
+
+    await pressHeader(page, 'All puzzles');
+    await waitForPicker(page);
+    await pickerCard();
+    assert.deepEqual(await resources.evaluate(({ objects, sources, glTextures }) => {
+      const { scene, textures, renderer: { gl } } = window.fixtureGame;
+      return {
+        sourceActive: scene.isActive('WaterfallRidge'),
+        gameplayTextures: textures.getTextureKeys().filter(key =>
+          key.startsWith('waterfall-ridge-atlas-') || key === 'live-puzzle-output'),
+        previewRetained: textures.exists('nature-trails-preview'),
+        objectsDestroyed: objects.every(object => !object.scene),
+        texturesReleased: sources.every(source => !source.glTexture) && glTextures.every(texture => !gl.isTexture(texture)),
+      };
+    }), { sourceActive: false, gameplayTextures: [], previewRetained: true, objectsDestroyed: true, texturesReleased: true });
+    await resources.dispose();
+  }
+  assert.deepEqual(errors, []);
+}, 60_000);
 
 scenario('settings wizard offers defaults on first launch and does not repeat after accepting them', async (t) => {
   await buildCompactFixture();
@@ -3162,12 +3458,9 @@ scenario('the landscape scenes animate on the board', async (t) => {
   const board = { x: 207, y: 135, width: 1060, height: 570 };
   const emptyGuide = [32, 46, 42, 255];
 
-  for (const [index, title] of selections.flat().entries()) {
-    const rows = [1, 2, 4, 5, 6, 7, 8, 9];
-    const scroll = Math.round((rows[Math.floor(index / 2)] * 403 - 300) / 0.75);
-    await scrollPickerTo(page, scroll);
+  for (const title of selections.flat()) {
     await page.evaluate(() => { window.paintedText = []; });
-    await page.mouse.click(index % 2 ? 935 : 340, 570);
+    await openPickerCardByTitle(page, title);
     await playSelection({ connectorStyle: 'Angular', animationSpeed: 'Fast' });
     await waitForText(title);
     await waitForText('0 of 40 placed');
@@ -3212,9 +3505,9 @@ scenario('source artwork fills the capture without stretching or enlarging raste
   await page.reload();
   await waitForText('Windmill');
 
-  const resume = async (key, x, y) => {
+  const resume = async (key, title) => {
     await page.evaluate(() => { window.paintedText = []; });
-    await page.mouse.click(x, y);
+    await openPickerCardByTitle(page, title);
     await waitForText('Resume');
     await clickDialog(100, resumeActionY);
     await page.waitForFunction((key) => window.puzzleArtworkScene?.sys.settings.key === key, key);
@@ -3225,8 +3518,8 @@ scenario('source artwork fills the capture without stretching or enlarging raste
     await waitForPicker(page);
   };
 
-  for (const [key, x] of [['Windmill', 340], ['Lighthouse', 935]]) {
-    await resume(key, x, 180);
+  for (const key of ['Windmill', 'Lighthouse']) {
+    await resume(key, key);
     const transform = await page.evaluate(() => {
       const [artwork] = window.puzzleArtworkScene.children.list;
       return [artwork.x, artwork.y, artwork.scaleX, artwork.scaleY];
@@ -3252,8 +3545,7 @@ scenario('source artwork fills the capture without stretching or enlarging raste
       await page.reload();
       await waitForText('Windmill');
     }
-    await scrollPickerTo(page, 1700);
-    await resume('CanyonDrift', 340, 600);
+    await resume('CanyonDrift', 'Canyon Drift');
     const { scales, skySize, groundEdges, travel } = await page.evaluate(() => {
       const scene = window.puzzleArtworkScene;
       const layers = scene.children.list;
@@ -3297,9 +3589,8 @@ scenario('source artwork fills the capture without stretching or enlarging raste
 scenario('parallax seeds place both foreground and background artwork', async (t) => {
   const { page, waitForText, errors, playSelection } = await openCompactPuzzle(t, { viewport: { width: 1320, height: 780 } });
 
-  const artworkPosition = async ({ name, cardX, scroll, rowY, matches }, seed) => {
-    await scrollPickerTo(page, scroll);
-    await page.mouse.click(cardX, 600);
+  const artworkPosition = async ({ name, title, rowY, matches }, seed) => {
+    await openPickerCardByTitle(page, title);
     await waitForText('Animation speed');
     await page.evaluate((seed) => {
       const getRandomValues = crypto.getRandomValues.bind(crypto);
@@ -3335,11 +3626,11 @@ scenario('parallax seeds place both foreground and background artwork', async (t
 
   const seededArtwork = [
     {
-      name: 'cactus', cardX: 340, scroll: 1700, rowY: 276,
+      name: 'cactus', title: 'Canyon Drift', rowY: 276,
       matches: (red, green, blue) => green > red + 10 && green > blue + 5,
     },
     {
-      name: 'sun', cardX: 935, scroll: 2300, rowY: 76,
+      name: 'sun', title: 'Ember Mesa', rowY: 76,
       matches: (red, green) => red >= 75 && green >= 75,
     },
   ];

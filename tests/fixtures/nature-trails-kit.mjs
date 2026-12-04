@@ -1,0 +1,127 @@
+import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
+import {
+  fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeModules,
+  ridgeOpening, ridgePointKey, ridgeShoreCorners, ridgeStep, ridgeTerrainPlacements,
+} from '../../src/puzzles/waterfallRidge/ridgeModules.ts';
+
+const point = (column, row) => ({ column, row });
+const near = (at, offset) => point(at.column + offset.column, at.row + offset.row);
+
+export function visibleRidgeFrames({ placements, framing }, { width, height }) {
+  return placements.flatMap(placement => {
+    const { frame, elevation } = placement;
+    const projected = projectRidge(placement, elevation);
+    const anchor = ridgeFrameAnchors[frame];
+    const left = framing.x + (projected.x - anchor.x) * framing.scale;
+    const top = framing.y + (projected.y - anchor.y) * framing.scale;
+    const right = left + anchor.width * framing.scale;
+    const bottom = top + anchor.height * framing.scale;
+    return right > 0 && bottom > 0 && left < width && top < height ? [{ frame, page: anchor.page }] : [];
+  });
+}
+
+export function frameRidgeFixture(artwork, { width, height }) {
+  const bounds = artwork.map(placement => {
+    const { x, y } = projectRidge(placement, placement.elevation);
+    const anchor = ridgeFrameAnchors[placement.frame];
+    return { left: x - anchor.x, top: y - anchor.y, right: x - anchor.x + anchor.width, bottom: y - anchor.y + anchor.height };
+  });
+  const left = Math.min(...bounds.map(box => box.left));
+  const top = Math.min(...bounds.map(box => box.top));
+  const right = Math.max(...bounds.map(box => box.right));
+  const bottom = Math.max(...bounds.map(box => box.bottom));
+  const scale = Math.min(1, width / (right - left), height / (bottom - top));
+  return { placements: orderRidgeArtwork(artwork), framing: { scale, x: -left * scale, y: -top * scale } };
+}
+
+export function ridgePageProbe(viewport) {
+  const ground = { ...point(0, 0), frame: 'derived_ground_grass_NE', elevation: 0, layer: 'terrain' };
+  const fixture = frameRidgeFixture([ground], viewport);
+  const terrainPage = ridgeFrameAnchors[ground.frame].page;
+  const offscreen = dryRidgeFixture().filter(({ frame }) => ridgeFrameAnchors[frame].page !== terrainPage);
+  fixture.placements.push(...offscreen.map(placement => ({ ...placement, column: placement.column + 100 })));
+  return fixture;
+}
+
+function patch(columns, rows, elevationAt) {
+  const cells = new Map();
+  const put = (at, cell) => cells.set(ridgePointKey(at), { ...at, ...cell });
+  const find = at => cells.get(ridgePointKey(at));
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      put(point(column, row), { ground: 'grass', elevation: elevationAt(column, row), openings: 0 });
+    }
+  }
+
+  function carve(ground, coordinates) {
+    const route = coordinates.map(([column, row]) => point(column, row));
+    for (const [index, at] of route.entries()) {
+      const edges = ridgeDirections.filter(direction => [route[index - 1], route[index + 1]].some(neighbor =>
+        neighbor && ridgePointKey(neighbor) === ridgePointKey(near(at, ridgeStep(direction)))));
+      put(at, { ...find(at), ground, openings: edges.reduce((mask, direction) => mask | ridgeOpening(direction), 0) });
+    }
+  }
+
+  const modules = [];
+  const reserved = new Set();
+  function install(recipe, column, row) {
+    const module = fitRidgeModule(recipe, point(column, row), find, reserved);
+    if (!module) throw new Error(`Invalid ${recipe.feature} fixture site`);
+    for (const at of module.reserved) reserved.add(ridgePointKey(at));
+    modules.push(module);
+  }
+
+  function finish(decorations) {
+    if (!ridgeHasCanonicalFill(cells.values(), find, modules)) throw new Error('Illegal fixture terrain join');
+    return [
+      ...[...cells.values()].flatMap(cell => ridgeTerrainPlacements(point(cell.column, cell.row), cell)),
+      ...modules.flatMap(module => module.placements),
+      ...decorations.map(([column, row, frame]) => {
+        const at = point(column, row);
+        if (reserved.has(ridgePointKey(at)) || find(at)?.ground !== 'grass') throw new Error('Blocked fixture decoration');
+        return { ...at, frame, elevation: find(at).elevation, layer: 'prop' };
+      }),
+    ];
+  }
+  return { put, find, carve, install, finish };
+}
+
+export function dryRidgeFixture() {
+  const dry = patch(6, 5, (column, row) => Number(column <= 2 && row <= 1));
+  dry.put(point(3, 0), { ground: 'grass', elevation: 0, openings: 0, slope: 'SE' });
+  dry.carve('trail', [[1, 1], [2, 1], [3, 1], [4, 1], [4, 2], [3, 2], [2, 2], [2, 3], [2, 4], [3, 4]]);
+  dry.put(point(3, 1), { ...dry.find(point(3, 1)), slope: 'SE' });
+  dry.install(ridgeModules.camp[3], 3, 4);
+  return dry.finish([
+    [0, 0, 'tree_pineTallA_NE'], [1, 0, 'tree_thin_dark_NE'], [0, 1, 'tree_pineSmallB_NE'],
+    [5, 4, 'grass_leafs_NE'], [0, 3, 'rock_largeA_NE'],
+    [1, 4, 'flower_yellowA_NE'], [3, 3, 'plant_bushDetailed_NE'], [5, 1, 'tree_pineTallA_NE'],
+  ]);
+}
+
+export function wetRidgeFixture() {
+  const wet = patch(8, 5, column => Number(column <= 1));
+  wet.carve('river', [[0, 2], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2]]);
+  wet.carve('trail', [[4, 0], [4, 1], [4, 2], [4, 3], [4, 4]]);
+  wet.put(point(4, 2), { ground: 'river', elevation: 0, openings: ridgeOpening('NW') | ridgeOpening('SE'), crossing: 'NE' });
+  wet.put(point(1, 0), { ...wet.find(point(1, 0)), cliff: 'stone' });
+  for (let row = 1; row <= 3; row += 1) {
+    for (let column = 5; column <= 7; column += 1) {
+      const at = point(column, row);
+      const banks = ridgeDirections.reduce((mask, direction) => {
+        const next = near(at, ridgeStep(direction));
+        return next.row < 1 || next.row > 3 || next.column < 5 || next.column > 7
+          ? mask | ridgeOpening(direction) : mask;
+      }, 0);
+      const inlet = row === 2 && column === 5;
+      wet.put(at, { ground: 'pond', elevation: 0, openings: inlet ? 15 : 15 ^ banks, shoreCorners: ridgeShoreCorners(banks) });
+    }
+  }
+  wet.install(ridgeModules.cascade[0], 1, 2);
+  wet.install(ridgeModules.bridge[0], 4, 2);
+  return wet.finish([
+    [0, 1, 'tree_pineTallA_NE'], [1, 1, 'tree_pineSmallB_NE'], [0, 3, 'rock_largeA_NE'],
+    [1, 4, 'tree_oak_fall_NE'], [2, 3, 'grass_leafs_NE'], [3, 3, 'plant_bushDetailed_NE'],
+    [5, 0, 'tree_oak_NE'], [5, 4, 'mushroom_redGroup_NE'],
+  ]);
+}

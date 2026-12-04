@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Nature Trails kit</title>
+<style>body { margin: 0; }</style>
+<div id="game"></div>
+<script type="module">
+  import Phaser from 'phaser';
+  import { WaterfallRidgeScene, ridgeAtlasPageKey } from '../../src/puzzles/waterfallRidge/WaterfallRidgeScene.ts';
+  import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
+  import { dryRidgeFixture, frameRidgeFixture, ridgePageProbe, visibleRidgeFrames, wetRidgeFixture } from './nature-trails-kit.mjs';
+
+  const params = new URLSearchParams(location.search);
+  const generated = params.has('seed');
+  const pageProbe = params.has('pageProbe');
+  const seed = Number(params.get('seed'));
+  const compact = params.has('compact');
+  const width = compact ? 500 : generated ? 768 : 760;
+  const height = compact ? 320 : generated ? 432 : 560;
+  const artwork = generated || pageProbe ? undefined : params.has('wet') ? wetRidgeFixture() : dryRidgeFixture();
+  const pageKeys = [...new Set(Object.values(ridgeFrameAnchors).map(({ page }) => ridgeAtlasPageKey(page)))];
+  class KitFixtureScene extends WaterfallRidgeScene {
+    compose(viewport) {
+      const layout = generated ? super.compose(viewport)
+        : pageProbe ? ridgePageProbe(viewport) : frameRidgeFixture(artwork, viewport);
+      this.expectedFrames = visibleRidgeFrames(layout, viewport)
+        .map(({ frame, page }) => ({ frame, texture: ridgeAtlasPageKey(page) }));
+      return layout;
+    }
+  }
+  const game = new Phaser.Game({ type: Phaser.WEBGL, parent: 'game', width, height, audio: { noAudio: true } });
+  game.events.once(Phaser.Core.Events.READY, () => {
+    const key = WaterfallRidgeScene.key;
+    const scene = game.scene.add(key, KitFixtureScene, false);
+    const loadedPages = () => game.textures.getTextureKeys().filter(key => /^waterfall-ridge-atlas-\d+$/.test(key));
+    function start(seed) {
+      window.ridgeFixture = undefined;
+      scene.events.once(Phaser.Scenes.Events.CREATE, () => {
+        const objects = [...scene.children.list];
+        const [background] = objects;
+        const sprites = objects.filter(object => pageKeys.includes(object.texture?.key));
+        const textures = loadedPages();
+        window.ridgeFixture = {
+          expected: artwork?.length,
+          expectedFrames: scene.expectedFrames,
+          atlasPageCount: pageKeys.length,
+          textures,
+          setBackground: color => background.setFillStyle(color),
+          frames: sprites.map(sprite => ({ frame: sprite.frame.name, texture: sprite.texture.key })),
+          bounds: sprites.map(sprite => {
+            const { x, y, right, bottom } = sprite.getBounds();
+            return { x, y, right, bottom, scale: sprite.scaleX };
+          }),
+          stop: () => {
+            const sources = textures.map(key => game.textures.get(key).source[0]);
+            const glTextures = sources.map(source => source.glTexture.webGLTexture);
+            game.scene.stop(key);
+            return {
+              textures: loadedPages(),
+              objectsDestroyed: objects.every(object => !object.scene),
+              sourcesReleased: sources.every(source => !source.glTexture) &&
+                glTextures.every(texture => texture && !game.renderer.gl.isTexture(texture)),
+            };
+          },
+          start,
+        };
+      });
+      game.scene.start(key, { width, height, animationSpeed: 'Normal', seed });
+    }
+    start(seed);
+  });
+</script>
+</html>

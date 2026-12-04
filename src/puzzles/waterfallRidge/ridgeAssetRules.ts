@@ -69,6 +69,11 @@ const paddles = frames(/^canoe_paddle_/);
 const openPond = ridgeDirections.reduce((mask, direction) => mask | ridgeOpening(direction), 0);
 const strayPlantChance = 0.07;
 const key = ridgePointKey;
+const { halfWidth, halfHeight } = ridgeProjection;
+const groundAspect = halfWidth / halfHeight;
+const tileSize = halfWidth * Math.SQRT2;
+// The atlas cliff feet extend past their grid edges, including at diagonal corner joins.
+const cliffFootClearance = 18;
 
 function neighbor(at: RidgePoint, direction: RidgeDirection): RidgePoint {
   const step = ridgeStep(direction);
@@ -205,15 +210,36 @@ function lilyScatter(surface: string | undefined, frame: Frame): RidgePlacement[
   return { x, y, scale: 1 };
 }
 
+function distanceToTile(tile: RidgePoint, column: number, row: number, halfColumnSpan = 0, halfRowSpan = 0) {
+  // The projected diamond is a square in ground coordinates.
+  const columnGap = Math.max(0, (Math.abs(tile.column - column) - 0.5) * tileSize - halfColumnSpan);
+  const rowGap = Math.max(0, (Math.abs(tile.row - row) - 0.5) * tileSize - halfRowSpan);
+  return Math.hypot(columnGap, rowGap);
+}
+
+function logFootprint(frame: Frame) {
+  const log = /^log_(?:(large|stackLarge|stack)_)?(NE|NW|SE|SW)$/.exec(frame);
+  if (!log) return;
+  // Ground half-spans measured along the grid axes for the NE/SW artwork.
+  const spans = log[1] === 'large' ? [50, 18] : log[1] === 'stackLarge' ? [36, 42] :
+    log[1] === 'stack' ? [28, 43] : [18, 41];
+  return log[2] === 'NE' || log[2] === 'SW' ? spans : spans.reverse();
+}
+
+function clearsCliffFeet(cell: DecorationCell, frame: Frame, board: ReadonlyMap<string, DecorationCell>) {
+  const { x, y, width, height } = ridgeFrameAnchors[frame];
+  const log = logFootprint(frame);
+  // For other props, bound the base without counting sprite height above the anchor.
+  const radius = log ? 0 : Math.hypot(Math.max(x, width - x), (height - y) * groundAspect);
+  const [halfColumnSpan, halfRowSpan] = log ?? [0, 0];
+  return surroundings(cell).every(at => (board.get(key(at))?.elevation ?? cell.elevation) <= cell.elevation ||
+    distanceToTile(at, cell.column, cell.row, halfColumnSpan, halfRowSpan) >= radius + cliffFootClearance);
+}
+
 function vegetationScatter(board: ReadonlyMap<string, DecorationCell>, reserved: ReadonlySet<string>,
   blocked: ReadonlySet<string>, random: Random, inFrame: InFrame) {
   type Footprint = { x: number; y: number; radius: number; tree: boolean };
   const footprints = new Map<string, Footprint[]>();
-  const { halfWidth, halfHeight } = ridgeProjection;
-  const groundAspect = halfWidth / halfHeight;
-  const tileSize = halfWidth * Math.SQRT2;
-  // The atlas cliff feet extend past their grid edges, including at diagonal corner joins.
-  const cliffFootClearance = 18;
 
   return (cell: DecorationCell, frame: Frame): RidgePlacement | undefined => {
     const { column, row, elevation } = cell;
@@ -241,12 +267,7 @@ function vegetationScatter(board: ReadonlyMap<string, DecorationCell>, reserved:
       const rowOffset = random() - 0.5;
       const x = (columnOffset - rowOffset) * halfWidth;
       const y = (columnOffset + rowOffset) * halfHeight;
-      // In ground coordinates each diamond is a square, so this also checks the tiles across its corners.
-      if (barriers.some(at => {
-        const columnGap = Math.max(0, Math.abs(at.column - column - columnOffset) - 0.5);
-        const rowGap = Math.max(0, Math.abs(at.row - row - rowOffset) - 0.5);
-        return Math.hypot(columnGap, rowGap) * tileSize < radius + at.clearance;
-      })) continue;
+      if (barriers.some(at => distanceToTile(at, column + columnOffset, row + rowOffset) < radius + at.clearance)) continue;
       const footprint = { x: center.x + x, y: (center.y + y) * groundAspect, radius, tree };
       const crowded = nearby.some(other => {
         const spacing = Math.max((radius + other.radius) * 0.6, tree && other.tree ? 34 : 0);
@@ -487,7 +508,7 @@ export function placeRidgeDecorations(cells: readonly DecorationCell[], reserved
       if (!position || !fitsFrame(cell, frame, inFrame, position)) continue;
       placements.push({ column, row, elevation, layer: 'prop', frame, scatter: position });
     } else {
-      if (!fitsFrame(cell, frame, inFrame)) continue;
+      if (!fitsFrame(cell, frame, inFrame) || (!water && !clearsCliffFeet(cell, frame, board))) continue;
       placements.push({ column, row, elevation, layer: 'prop', frame });
     }
     occupied.add(key(cell));

@@ -112,19 +112,41 @@ test('every decoration frame has a positive seeded choice on a legal site', () =
   assert.deepEqual([...seen].filter(frame => !decorationInventory.includes(frame)), [], 'Non-decoration frames');
 });
 
+test('large logs clear cliff feet without excluding small logs or open ground', () => {
+  const logs = cells => [...sample(cells, 2000)].filter(frame => frame.startsWith('log_'));
+  const cliff = (...faces) => {
+    const upperTiles = new Set(faces.map(face => key(ridgeStep(ridgeOpposite(face)))));
+    return clearing('grove', at => upperTiles.has(key(at)) ? { elevation: 2 } : undefined);
+  };
+  const largeLogs = cells => logs(cells).filter(frame => frame.startsWith('log_large_')).sort();
+  assert.deepEqual(largeLogs(clearing('grove')), ['log_large_NE', 'log_large_NW', 'log_large_SE', 'log_large_SW']);
+  assert.deepEqual(largeLogs(cliff('SE', 'SW')), []);
+  for (const [facing, parallelLogs] of [['SE', ['log_large_NW', 'log_large_SE']], ['SW', ['log_large_NE', 'log_large_SW']]]) {
+    const besideCliff = cliff(facing);
+    const seen = logs(besideCliff);
+    assert.ok(seen.some(frame => /^log_(?:NE|NW|SE|SW)$/.test(frame)), facing);
+    assert.deepEqual(seen.filter(frame => frame.startsWith('log_large_')).sort(), parallelLogs, facing);
+  }
+});
+
 test('hanging moss is only drawn on matching front cliff rims', () => {
   const seen = new Set();
   for (let seed = 0; seed < 16; seed += 1) {
     const { placements } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed);
     for (const [index, moss] of placements.entries()) {
       if (!moss.frame.startsWith('hanging_moss_')) continue;
-      const facing = { hanging_moss_SE: 'SW', hanging_moss_SW: 'SE' }[moss.frame];
+      const facing = { hanging_moss_SE: 'SE', hanging_moss_SW: 'SW' }[moss.frame];
       assert.ok(facing, `Unused rear moss: ${moss.frame}`);
       const face = placements[index - 1];
       assert.equal(moss.layer, 'cliffMoss');
       assert.equal(key(face), key(moss));
       assert.equal(face.elevation, moss.elevation);
       assert.match(face.frame, new RegExp(`^(?:derived_double_)?cliff_top_(?:rock|stone)_${facing}$`));
+      const sprite = ridgeFrameAnchors[moss.frame];
+      const centerX = (moss.scatter?.x ?? 0) - sprite.x + sprite.width / 2;
+      assert.equal(centerX, facing === 'SE' ? -32 : 32);
+      const top = (moss.scatter?.y ?? 0) - sprite.y;
+      assert.equal(top, face.frame.startsWith('derived_double_') ? -153 : -73);
       seen.add(facing);
     }
   }

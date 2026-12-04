@@ -162,11 +162,10 @@ export function placeRidgeCliffMoss(ledges: readonly RidgePlacement[], excluded:
     const { facing, mossFrame, doubleHeight } = rim;
     if (excluded.has(ridgePointKey(neighbor(ledge, ridgeOpposite(facing)))) || random() >= 0.08) continue;
 
-    // Moss is registered against the high tile, while the cliff artwork uses the receiving tile.
-    const x = facing === 'SE' ? -ridgeProjection.halfWidth : ridgeProjection.halfWidth;
+    // The atlas already aligns each variant horizontally; tuck its top under the grass rim.
     const y = -16 - (doubleHeight ? ridgeProjection.terraceHeight : 0);
     const { column, row, elevation } = ledge;
-    moss.push({ column, row, elevation, frame: mossFrame, layer: 'cliffMoss', scatter: { x, y, scale: 1 } });
+    moss.push({ column, row, elevation, frame: mossFrame, layer: 'cliffMoss', scatter: { x: 0, y, scale: 1 } });
   }
   return moss;
 }

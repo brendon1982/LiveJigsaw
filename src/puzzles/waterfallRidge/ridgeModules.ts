@@ -230,8 +230,7 @@ export function ridgeFrontRim(art: RidgePlacement) {
   const rim = /^(derived_double_)?cliff_top_(?:rock|stone)_(SE|SW)$/.exec(art.frame);
   if (!rim) return;
   const facing = rim[2] === 'SE' ? 'SE' : 'SW';
-  // The atlas names the two front moss variants for opposite sides of the receiving tile.
-  const mossFrame = facing === 'SE' ? 'hanging_moss_SW' : 'hanging_moss_SE';
+  const mossFrame = `hanging_moss_${facing}`;
   return { facing, mossFrame, doubleHeight: Boolean(rim[1]) } as const;
 }
 

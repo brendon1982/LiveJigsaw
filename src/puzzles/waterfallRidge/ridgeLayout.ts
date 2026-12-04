@@ -46,7 +46,8 @@ const key = ridgePointKey;
 const plus = (a: RidgePoint, b: RidgePoint): RidgePoint => ({ column: a.column + b.column, row: a.row + b.row });
 const near = (at: RidgePoint, direction: RidgeDirection) => plus(at, ridgeStep(direction));
 const point = ({ column, row }: RidgePoint): RidgePoint => ({ column, row });
-const facesForward = (direction: RidgeDirection) => direction === 'SE' || direction === 'SW';
+const downhillDirections = ['SE', 'SW'] as const;
+const grassTints = [0xe1ffed, 0xf5f4e4, 0xe7f7ff, 0xf1ffe3];
 
 function directionTo(from: RidgePoint, to: RidgePoint) {
   return ridgeDirections.find(direction => distance(near(from, direction), to) === 0)!;
@@ -82,10 +83,51 @@ function buildGrid(viewport: Size) {
   return { points, interior, width, height, inFrame, framing };
 }
 
-function isolatedTileBase(cell: TerrainCell, find: (at: RidgePoint) => TerrainCell | undefined) {
-  if (!cell.elevation || (cell.ground !== 'grass' && cell.ground !== 'trail')) return;
-  const highestNeighbor = Math.max(...ridgeDirections.map(direction => find(near(cell, direction))?.elevation ?? cell.elevation));
-  if (highestNeighbor < cell.elevation) return highestNeighbor;
+function terraceProfile(grid: Grid, random: Random) {
+  const tilt = between(random, -1, 1) * (0.22 + random() * 0.1);
+  const lowestRim = grid.height * (0.06 + random() * 0.12) + ridgeProjection.terraceHeight;
+  const spacing = between(random, 75, 115);
+  const phase = random() * Math.PI * 2;
+  const relief = between(random, 2, maxElevation);
+  return (at: RidgePoint) => {
+    const { x, y } = projectRidge(at);
+    const depth = y + x * tilt + 32 * Math.sin(x / 480 + phase);
+    return Math.max(0, Math.min(relief, 1 + Math.floor((lowestRim - depth) / spacing)));
+  };
+}
+
+function fitTerraceEdits(cells: ReadonlyMap<string, TerrainCell>, edits: Edits, reserved: ReadonlySet<string>) {
+  if (![...edits.values()].some(cell => cell.elevation !== cells.get(key(cell))?.elevation)) return true;
+  const bounds = new Map<string, { min: number; max: number }>();
+  const queue: TerrainCell[] = [];
+  for (const cell of cells.values()) {
+    const fixed = edits.get(key(cell)) ?? (cell.ground !== 'grass' || cell.slope || reserved.has(key(cell)) ? cell : undefined);
+    if (!fixed) continue;
+    bounds.set(key(cell), { min: fixed.elevation, max: fixed.elevation });
+    queue.push(cell);
+  }
+  // Extend fixed water and trail heights into the banks without introducing back-facing or multi-tier drops.
+  for (const cell of queue) {
+    const { min, max } = bounds.get(key(cell))!;
+    for (const direction of ridgeDirections) {
+      const id = key(near(cell, direction));
+      const neighbor = cells.get(id);
+      if (!neighbor) continue;
+      const south = direction === 'SE' || direction === 'SW';
+      const prior = bounds.get(id) ?? { min: 0, max: maxElevation };
+      const next = { min: Math.max(prior.min, min - Number(south)), max: Math.min(prior.max, max + Number(!south)) };
+      if (next.min > next.max) return false;
+      if (next.min === prior.min && next.max === prior.max) continue;
+      bounds.set(id, next);
+      queue.push(neighbor);
+    }
+  }
+  for (const [id, { min, max }] of bounds) {
+    const cell = cells.get(id)!;
+    const elevation = Math.max(min, Math.min(max, cell.elevation));
+    if (!edits.has(id) && elevation !== cell.elevation) edits.set(id, { ...cell, elevation });
+  }
+  return true;
 }
 
 function sharesEdgeOrCorner(a: RidgePoint, b: RidgePoint) {
@@ -109,56 +151,34 @@ function buildTerrain(grid: Grid, random: Random) {
     focalRegions.push({ ...at, kind, radius: between(random, 3, 8) });
     if (focalRegions.length >= Math.min(5, Math.max(3, Math.floor(grid.interior.length / 28)))) break;
   }
-  const ridgeCount = between(random, 1, 4);
-  const ridges = sites.slice(0, ridgeCount).map(at => ({
-    ...at, columnRadius: between(random, 3, 10), rowRadius: between(random, 3, 10), relief: 1.1 + random() * 1.9,
-    skew: random() - 0.5,
-  }));
-  const grassTints = [0xe1ffed, 0xf5f4e4, 0xe7f7ff];
-  const tint = grassTints[between(random, 0, grassTints.length - 1)];
+  const elevationAt = terraceProfile(grid, random);
+  const tints = ranked(grassTints, random);
   const cells = new Map<string, TerrainCell>();
   for (const at of grid.points) {
-    const height = Math.max(0, ...ridges.map(ridge => {
-      const row = at.row - ridge.row;
-      const column = at.column - ridge.column + row * ridge.skew;
-      const falloff = (column / ridge.columnRadius) ** 2 + (row / ridge.rowRadius) ** 2;
-      return ridge.relief * Math.exp(-falloff);
-    }));
-    const elevation = Math.floor(height);
+    const elevation = elevationAt(at);
     const region = focalRegions.reduce((closest, next) =>
       distance(at, next) / next.radius < distance(at, closest) / closest.radius ? next : closest);
     const cover = region.kind;
-    cells.set(key(at), { ...at, ground: 'grass', openings: 0, elevation, cover, tint, cliff: cover === 'scree' ? 'stone' : 'rock' });
+    cells.set(key(at), { ...at, ground: 'grass', openings: 0, elevation, cover, tint: tints[elevation],
+      cliff: cover === 'scree' ? 'stone' : 'rock' });
   }
   const features: RidgeFeatureInstance[] = [];
   const reserved = new Set<string>();
   const find = (at: RidgePoint) => cells.get(key(at));
-  const preview = (edits: Edits) => (at: RidgePoint) => edits.get(key(at)) ?? find(at);
-  for (const cell of cells.values()) {
-    const elevation = isolatedTileBase(cell, find);
-    if (elevation !== undefined) cells.set(key(cell), { ...cell, elevation });
-  }
-
+  const withTerraceTint = (cell: TerrainCell) => ({ ...cell, tint: tints[cell.elevation] });
+  const preview = (edits: Edits) => (at: RidgePoint) => {
+    const cell = edits.get(key(at));
+    return cell ? withTerraceTint(cell) : find(at);
+  };
   function commit(edits: Edits, additions: RidgeFeatureInstance[] = []) {
+    if (!fitTerraceEdits(cells, edits, reserved)) return false;
     const next = preview(edits);
     const footprints = [...features, ...additions];
-    const changedHeights = [...edits.values()].filter(cell => cell.elevation !== find(cell)?.elevation);
-    for (const changed of changedHeights) {
-      for (const at of [changed, ...ridgeDirections.map(direction => near(changed, direction))]) {
-        const cell = next(at);
-        if (!cell) continue;
-        const elevation = isolatedTileBase(cell, next);
-        if (elevation === undefined) continue;
-        if (cell.ground !== 'grass' || cell.slope || reserved.has(key(cell)) ||
-            additions.some(feature => feature.reserved.some(at => key(at) === key(cell)))) return false;
-        edits.set(key(cell), { ...cell, elevation });
-      }
-    }
     for (const cell of edits.values()) {
       if (cell.slope && hasNearbySlope(cell, next)) return false;
     }
     if (!ridgeHasCanonicalFill(edits.values(), next, footprints)) return false;
-    for (const [id, cell] of edits) cells.set(id, cell);
+    for (const [id, cell] of edits) cells.set(id, withTerraceTint(cell));
     for (const feature of additions) {
       features.push(feature);
       for (const at of feature.reserved) reserved.add(key(at));
@@ -168,24 +188,6 @@ function buildTerrain(grid: Grid, random: Random) {
   return { cells, find, preview, features, reserved, commit, focalRegions };
 }
 
-function lowerBanks(board: Board, edits: Edits, water: RidgePoint[], clearance: number) {
-  const radius = clearance + 1;
-  for (const at of water) {
-    const elevation = edits.get(key(at))!.elevation;
-    for (let row = -radius; row <= radius; row += 1) {
-      for (let column = -radius; column <= radius; column += 1) {
-        const steps = Math.abs(column) + Math.abs(row);
-        if (steps === 0 || steps > radius) continue;
-        const bank = plus(at, { column, row });
-        const cell = edits.get(key(bank)) ?? board.find(bank);
-        const bankHeight = elevation + Number(steps > clearance);
-        if (cell?.ground === 'grass' && cell.elevation > bankHeight && !board.reserved.has(key(bank))) {
-          edits.set(key(bank), { ...cell, elevation: bankHeight });
-        }
-      }
-    }
-  }
-}
 
 function rectangleAround(at: RidgePoint, columns: number, rows: number) {
   const area: RidgePoint[] = [];
@@ -251,7 +253,6 @@ function placePond(grid: Grid, board: Board, random: Random, outlines: Random): 
       if (!cell || edits.has(key(inlet))) continue;
       edits.set(key(inlet), { ...cell, ground: 'pond', elevation: 0, openings: ridgeOpening(ridgeOpposite(direction)) });
     }
-    lowerBanks(board, edits, footprint, 2);
     if (board.commit(edits)) return { kind: 'pond', basin: footprint };
   }
 }
@@ -286,31 +287,16 @@ function addTributaries(grid: Grid, board: Board, waterway: Extract<Waterway, { 
     }
     if (!tributaries.length) continue;
     edits.set(key(at), { ...cell, openings });
-    lowerBanks(board, edits, tributaries.flat(), 1);
     if (board.commit(edits)) { waterway.tributaries = tributaries; return; }
   }
 }
 
-function rearCreekReach(grid: Grid, start: RidgePoint, heading: 'SE' | 'SW') {
-  // Approach the bend from the foreground on the other axis, so the rest of the course cannot cross this reach.
-  const upstream = heading === 'SE' ? 'SW' : 'SE';
-  const reach = [start];
-  for (let step = 0; step < 4; step += 1) {
-    const next = near(reach[0], upstream);
-    if (!grid.inFrame(next, 0, 125, 105)) return [start];
-    reach.unshift(next);
-  }
-  return reach;
-}
-
-function traceCreek(grid: Grid, board: Board, start: RidgePoint, random: Random, tryRearReach: boolean) {
+function traceCreek(grid: Grid, board: Board, start: RidgePoint, random: Random) {
   let at = start;
   let heading: 'SE' | 'SW' = random() < 0.5 ? 'SE' : 'SW';
   let run = between(random, 4, 8);
   const corridor = grid.width / 2 - 90;
-  const course = tryRearReach && Math.abs(projectRidge(start).x) < corridor
-    ? rearCreekReach(grid, start, heading) : [start];
-  // After the spring reach, each step advances toward the foreground.
+  const course = [start];
   while (true) {
     const x = projectRidge(at).x;
     if (Math.abs(x) >= corridor && corridor > 64) {
@@ -337,19 +323,17 @@ function creekEdits(board: Board, course: RidgePoint[], outlet: RidgeDirection, 
     edits.set(key(at), { ...board.find(at)!, ground: 'river', openings: before | after, elevation });
     if (drops.has(index)) elevation -= 1;
   }
-  lowerBanks(board, edits, course, 1);
   return edits;
 }
 
-function placeCreek(grid: Grid, board: Board, random: Random, cascadeLimit: number, orientationRandom: Random): Waterway | undefined {
+function placeCreek(grid: Grid, board: Board, random: Random, cascadeLimit: number): Waterway | undefined {
   const springBand = grid.interior.filter(at => {
     const { y } = projectRidge(at);
-    return y >= -grid.height * 0.3 && y <= -grid.height * 0.07;
+    return y >= -grid.height * 0.3 && y <= grid.height * (cascadeLimit ? 0.02 : 0.35);
   });
-  const springs = ranked(springBand, random, at => board.find(at)!.elevation * 0.14);
+  const springs = ranked(springBand, random, at => -0.5 * Math.abs(board.find(at)!.elevation - cascadeLimit));
   for (const start of springs.slice(0, 8)) {
-    const tryRearReach = cascadeLimit > 0 && orientationRandom() < 0.45;
-    const { course, outlet } = traceCreek(grid, board, start, random, tryRearReach);
+    const { course, outlet } = traceCreek(grid, board, start, random);
     const sites = course.flatMap((at, index) => {
       if (index < 2 || index + 2 >= course.length) return [];
       const direction = directionTo(at, course[index + 1]);
@@ -360,8 +344,8 @@ function placeCreek(grid: Grid, board: Board, random: Random, cascadeLimit: numb
     const chosen: typeof sites = [];
     if (cascadeLimit > 0) {
       const framedSites = sites.filter(({ at }) => grid.inFrame(at, 0, 125, 105));
-      // The rare rearward reach was traced specifically to give its straight drop a chance.
-      for (const site of ranked(framedSites, random, ({ direction }) => facesForward(direction) ? 0 : 1)) {
+      for (const site of ranked(framedSites, random, ({ at, direction }) =>
+        0.4 * (board.find(at)!.elevation - board.find(near(at, direction))!.elevation))) {
         if (chosen.some(other => Math.abs(other.index - site.index) < 4)) continue;
         chosen.push(site);
         if (chosen.length === cascadeLimit) break;
@@ -403,7 +387,7 @@ function stageTrail(board: Board, edits: Edits, route: TrailStep[]) {
 }
 
 function trailApproach(grid: Grid, board: Board, start: RidgePoint, blocked: ReadonlySet<string>,
-  directions: RidgeDirection[], goal: (cell: TerrainCell) => boolean, allowRearStairs = false) {
+  directions: RidgeDirection[], goal: (cell: TerrainCell) => boolean) {
   function walkable(at: RidgePoint) {
     const cell = board.find(at);
     if (cell && !cell.slope && !blocked.has(key(at)) && !board.reserved.has(key(at)) &&
@@ -439,13 +423,13 @@ function trailApproach(grid: Grid, board: Board, start: RidgePoint, blocked: Rea
       if (!far || Math.abs(landing.elevation - far.elevation) !== 1 ||
           next.elevation !== Math.min(landing.elevation, far.elevation)) continue;
       const downhill = landing.elevation > far.elevation ? direction : ridgeOpposite(direction);
-      if (facesForward(downhill) || allowRearStairs) enqueue(far, route, { ...point(next), slope: downhill });
+      enqueue(far, route, { ...point(next), slope: downhill });
     }
   }
 }
 
 function tryLandmark(grid: Grid, board: Board, recipe: RidgeModule, at: RidgePoint, directions: RidgeDirection[],
-  trailExists: boolean, orientationRandom: Random) {
+  trailExists: boolean) {
   const elevation = board.find(at)!.elevation;
   const footprint = recipe.footprint.map(requirement => ({ requirement, site: plus(at, requirement) }));
   if (board.features.some(feature => distance(feature.origin, at) < 4)) return false;
@@ -466,8 +450,7 @@ function tryLandmark(grid: Grid, board: Board, recipe: RidgeModule, at: RidgePoi
   if (ports.some(({ outside }) => board.find(outside)?.elevation !== elevation)) return false;
   // A bridge may meet the network on either bank. Reserve its footprint during pathfinding.
   const goal = (cell: TerrainCell) => !trailExists || cell.ground === 'trail';
-  const allowRearStairs = orientationRandom() < 0.55;
-  const paths = ports.map(port => trailApproach(grid, board, port.outside, blocked, directions, goal, allowRearStairs));
+  const paths = ports.map(port => trailApproach(grid, board, port.outside, blocked, directions, goal));
   const joined = paths.findIndex(path => path !== undefined);
   if (joined < 0) return false;
   for (const [index, port] of ports.entries()) {
@@ -479,8 +462,7 @@ function tryLandmark(grid: Grid, board: Board, recipe: RidgeModule, at: RidgePoi
   return !!feature && board.commit(edits, [feature]);
 }
 
-function placeLandmarks(grid: Grid, board: Board, random: Random, feature: 'bridge' | 'camp', limit: number,
-  orientationRandom: Random) {
+function placeLandmarks(grid: Grid, board: Board, random: Random, feature: 'bridge' | 'camp', limit: number) {
   if (!limit) return;
   const ground = feature === 'bridge' ? 'river' : 'grass';
   const candidates = grid.points.flatMap(at => {
@@ -492,13 +474,13 @@ function placeLandmarks(grid: Grid, board: Board, random: Random, feature: 'brid
   const directions = ranked(ridgeDirections, random);
   let placed = 0;
   for (const { at, recipe } of ranked(candidates, random).slice(0, 160)) {
-    if (!tryLandmark(grid, board, recipe, at, directions, trailExists, orientationRandom)) continue;
+    if (!tryLandmark(grid, board, recipe, at, directions, trailExists)) continue;
     trailExists = true;
     if (++placed === limit) break;
   }
 }
 
-function extendTrail(grid: Grid, board: Board, random: Random, orientationRandom: Random) {
+function extendTrail(grid: Grid, board: Board, random: Random) {
   const trail = [...board.cells.values()].filter(cell => cell.ground === 'trail');
   const directions = ranked(ridgeDirections, random);
   const sites = grid.points.filter(at => {
@@ -507,7 +489,7 @@ function extendTrail(grid: Grid, board: Board, random: Random, orientationRandom
   });
   for (const start of ranked(sites, random).slice(0, 32)) {
     const goal = (cell: TerrainCell) => trail.length ? cell.ground === 'trail' : distance(start, cell) >= 6;
-    const route = trailApproach(grid, board, start, board.reserved, directions, goal, orientationRandom() < 0.55);
+    const route = trailApproach(grid, board, start, board.reserved, directions, goal);
     if (!route || route.length < 4) continue;
     const edits: Edits = new Map();
     stageTrail(board, edits, route);
@@ -540,7 +522,7 @@ function softenTerraces(grid: Grid, board: Board, random: Random) {
   for (const at of ranked(grid.points, random).slice(0, Math.ceil(grid.points.length / 3))) {
     const cell = board.find(at)!;
     if (cell.ground !== 'grass' || cell.slope || board.reserved.has(key(at)) || hasNearbySlope(at, board.find)) continue;
-    for (const downhill of ranked(ridgeDirections, random)) {
+    for (const downhill of ranked(downhillDirections, random)) {
       const low = board.find(near(at, downhill));
       const high = board.find(near(at, ridgeOpposite(downhill)));
       if (low?.ground !== 'grass' || low.elevation !== cell.elevation || high?.ground !== 'grass' ||
@@ -560,14 +542,8 @@ function collectEffects(grid: Grid, board: Board, waterway?: Waterway): RidgeEff
   }
   for (const feature of board.features) {
     if (feature.feature !== 'cascade') continue;
-    if (facesForward(feature.orientation)) {
-      const [face] = feature.placements;
-      effects.push({ ...point(face), elevation: face.elevation, kind: 'cascade', layer: 'cascade' });
-    } else {
-      // Looking from behind the drop, only the approach to the lip exposes water.
-      const lip = board.find(feature.origin)!;
-      effects.push({ ...point(lip), elevation: lip.elevation, kind: 'cascade', layer: 'terrain' });
-    }
+    const [face] = feature.placements;
+    effects.push({ ...point(face), elevation: face.elevation, kind: 'cascade', layer: 'cascade' });
   }
   if (!waterway) {
     for (const region of board.focalRegions) {
@@ -582,17 +558,16 @@ function collectEffects(grid: Grid, board: Board, waterway?: Waterway): RidgeEff
 
 export function generateWaterfallRidge(viewport: Size, seed: number, options?: RidgeTransitionOptions): RidgeLayout {
   const random = seededRandom(seed);
-  const orientationRandom = seededRandom((seed ^ 0x517cc1b7) >>> 0);
   const outlineRandom = seededRandom((seed ^ 0x6a09e667) >>> 0);
   const grid = buildGrid(viewport);
   const board = buildTerrain(grid, random);
   const waterBias = random();
   const cascadeLimit = featureLimit(grid, 'cascade', random);
   const waterway = waterBias < 0.25 ? undefined : waterBias < 0.43
-    ? placePond(grid, board, random, outlineRandom) : placeCreek(grid, board, random, cascadeLimit, orientationRandom);
-  placeLandmarks(grid, board, random, 'bridge', featureLimit(grid, 'bridge', random), orientationRandom);
-  extendTrail(grid, board, random, orientationRandom);
-  placeLandmarks(grid, board, random, 'camp', featureLimit(grid, 'camp', random), orientationRandom);
+    ? placePond(grid, board, random, outlineRandom) : placeCreek(grid, board, random, cascadeLimit);
+  placeLandmarks(grid, board, random, 'bridge', featureLimit(grid, 'bridge', random));
+  extendTrail(grid, board, random);
+  placeLandmarks(grid, board, random, 'camp', featureLimit(grid, 'camp', random));
   if (waterway?.kind === 'creek') addTributaries(grid, board, waterway, outlineRandom);
   placeTrailClearing(grid, board, outlineRandom);
   softenTerraces(grid, board, random);

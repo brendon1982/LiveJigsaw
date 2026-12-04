@@ -102,10 +102,11 @@ test('all landmark parts have positive seeded choices on fitted module footprint
 });
 
 test('ordinary seeds generate legal sites for every ground transition', () => {
+  const expected = new Set(inventory(/^ground_/).map(seamSafeTerrainFrame));
   const reached = new Set();
-  for (let seed = 0; seed < 256; seed++) {
+  for (let seed = 0; seed < 768 && reached.size < expected.size; seed++) {
     const { cells } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed);
-    for (const cell of cells) for (const tile of ridgeTileVariants(cell)) reached.add(tile.frame);
+    for (const cell of cells) for (const { frame } of ridgeTileVariants(cell)) if (expected.has(frame)) reached.add(frame);
   }
-  assert.deepEqual(inventory(/^ground_/).filter(frame => !reached.has(seamSafeTerrainFrame(frame))), []);
+  assert.deepEqual(reached, expected);
 });

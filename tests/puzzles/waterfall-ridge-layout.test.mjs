@@ -80,7 +80,7 @@ function checkWater({ cells, waterway, features, effects }, find) {
       continue;
     }
     const heading = ridgeDirections.find(direction => key(near(at, direction)) === key(next));
-    assert.ok(heading, `Non-adjacent water cells ${key(at)} and ${key(next)}`);
+    assert.ok(['SE', 'SW'].includes(heading), `Creek must flow south from ${key(at)} to ${key(next)}`);
     assert.ok(here.openings & ridgeOpening(heading));
     assert.ok(find(next).openings & ridgeOpening(ridgeOpposite(heading)));
     assert.equal(here.elevation - find(next).elevation, Number(drops.delete(key(at))));
@@ -156,6 +156,13 @@ test('seeded ridges retain legal terrain, continuous water and reachable landmar
       const find = at => cells.get(key(at));
       assert.equal(cells.size, layout.cells.length);
       assert.ok(ridgeHasCanonicalFill(layout.cells, find, layout.features), `Illegal fill for ${viewport.width}x${viewport.height}, seed ${seed}`);
+      for (const cell of layout.cells) {
+        for (const south of ['SE', 'SW']) {
+          const downhill = find(near(cell, south));
+          if (downhill) assert.ok(cell.elevation >= downhill.elevation, `North-facing drop at ${key(cell)}, seed ${seed}`);
+        }
+        if (cell.slope) assert.ok(['SE', 'SW'].includes(cell.slope));
+      }
       checkSurfaces(layout, find);
       checkWater(layout, find);
       checkLandmarks(layout, find);
@@ -182,19 +189,42 @@ test('fitted cliff faces cover the receiving terrain without covering foreground
     [terrain, adjacent, ledge, prop, foreground]);
 });
 
-test('each board uses one grass tint, with seed-to-seed variation', () => {
+test('each grass elevation has one tint, with variation across terraces and seeds', () => {
   const palette = new Set();
   for (const seed of seeds.slice(0, 12)) {
-    const { cells, placements } = generateWaterfallRidge(roomy, seed);
-    const tints = new Set(cells.map(cell => cell.tint));
-    assert.equal(tints.size, 1, `Seed ${seed}`);
-    const [tint] = tints;
-    palette.add(tint);
-    for (const art of placements.filter(art => art.layer !== 'prop' && art.layer !== 'bridge')) {
-      assert.equal(art.tint, tint, art.frame);
+    const { cells, features } = generateWaterfallRidge(roomy, seed);
+    const tints = new Map();
+    for (const { elevation, tint } of cells) {
+      if (tints.has(elevation)) assert.equal(tint, tints.get(elevation));
+      else tints.set(elevation, tint);
+    }
+    assert.ok(tints.size > 1 && new Set(tints.values()).size === tints.size);
+    palette.add(tints.get(0));
+    const board = new Map(cells.map(cell => [key(cell), cell]));
+    for (const cascade of features.filter(feature => feature.feature === 'cascade')) {
+      for (const art of cascade.placements) assert.equal(art.tint, board.get(key(cascade.origin)).tint);
     }
   }
   assert.ok(palette.size > 1);
+});
+
+test('seeded dry ridgelines descend from the north, northwest or northeast', () => {
+  const headings = new Set();
+  for (const seed of seeds) {
+    const { cells, waterway } = generateWaterfallRidge(roomy, seed, { operationBudget: 0 });
+    if (waterway) continue;
+    const board = new Map(cells.map(cell => [key(cell), cell]));
+    const rim = cells.filter(cell => cell.elevation === 1 && ['SE', 'SW'].some(direction =>
+      board.get(key(near(cell, direction)))?.elevation === 0)).map(cell => projectRidge(cell, cell.elevation));
+    const average = side => {
+      const heights = rim.filter(({ x }) => x * side > 400 && x * side < 900);
+      assert.ok(heights.length);
+      return heights.reduce((sum, { y }) => sum + y, 0) / heights.length;
+    };
+    const tilt = average(1) - average(-1);
+    headings.add(tilt < -140 ? 'NW' : tilt > 140 ? 'NE' : 'N');
+  }
+  assert.deepEqual(headings, new Set(['N', 'NW', 'NE']));
 });
 
 test('ramps and stairs are spaced apart and raised dry tiles are supported by a terrace', () => {
@@ -341,7 +371,7 @@ test('WFC solves seeded ridges with distinct noncanonical surface fills', () => 
 
 for (const { seed, water, landmarks } of [
   { seed: 5, water: undefined, landmarks: ['camp'] },
-  { seed: 17, water: 'creek', landmarks: ['bridge', 'camp', 'cascade'] },
+  { seed: 6, water: 'creek', landmarks: ['bridge', 'camp', 'cascade'] },
 ]) {
   test(`WFC exhaustion and contradiction preserve the canonical ${water ?? 'dry'} ridge`, () => {
     const solved = generateWaterfallRidge(roomy, seed);
@@ -383,7 +413,7 @@ test('roomy seeds route connected trails between camps on different terraces', (
     assert.deepEqual(layout, generateWaterfallRidge(roomy, seed));
     linkedCamps += 1;
   }
-  for (const direction of ridgeDirections) assert.ok(stairFrames.has(`cliff_steps_rock_${direction}`), direction);
+  for (const direction of ['SE', 'SW']) assert.ok(stairFrames.has(`cliff_steps_rock_${direction}`), direction);
   assert.ok(linkedCamps > 1, 'Multiple seeds should connect camps at different elevations');
 });
 
@@ -400,7 +430,8 @@ test('roomy seeds change elevation and focal regions and can omit or repeat each
     assert.ok(counts.includes(0) && counts.includes(1) && counts.some(count => count > 1), feature);
     const orientations = new Set(scenes.flatMap(layout => layout.features.filter(instance => instance.feature === feature)
       .map(instance => instance.orientation)));
-    assert.deepEqual(orientations, new Set(ridgeModules[feature].map(module => module.orientation)));
+    const expected = feature === 'cascade' ? ['SE', 'SW'] : ridgeModules[feature].map(module => module.orientation);
+    assert.deepEqual(orientations, new Set(expected));
   }
 });
 

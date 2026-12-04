@@ -66,7 +66,7 @@ function sample(cells, count, inFrame = onlyOrigin, reserved = new Set()) {
   return seen;
 }
 
-test('seeded routes use all cascade and stair orientations but favor the visible faces', () => {
+test('seeded routes use both south-facing cascade and stair orientations', () => {
   const cascades = [];
   const stairs = [];
   for (let seed = 0; seed < 64; seed += 1) {
@@ -78,9 +78,7 @@ test('seeded routes use all cascade and stair orientations but favor the visible
   }
 
   for (const [kind, orientations] of [['cascade', cascades], ['stair', stairs]]) {
-    assert.deepEqual(new Set(orientations), new Set(ridgeDirections), kind);
-    const visible = orientations.filter(direction => direction === 'SE' || direction === 'SW').length;
-    assert.ok(visible > orientations.length - visible, `${kind}: ${visible} of ${orientations.length} face forward`);
+    assert.deepEqual(new Set(orientations), new Set(['SE', 'SW']), kind);
   }
 });
 

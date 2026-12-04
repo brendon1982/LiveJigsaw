@@ -111,6 +111,23 @@ test('cliff rims match the grass at the diagonal join and its tips', () => {
   }
 });
 
+test('cliff feet retain their authored coverage where neighboring faces meet', () => {
+  for (const height of ['', 'derived_double_']) {
+    for (const material of ['rock', 'stone']) {
+      for (const [shape, facing, points] of [
+        ['top', 'SE', [[-56, 1], [8, -30]]],
+        ['top', 'SW', [[56, 1], [-8, -30]]],
+        ['cornerInnerTop', 'SE', [[-56, 1], [56, 1], [0, -26]]],
+      ]) {
+        const frame = `${height}cliff_${shape}_${material}_${facing}`;
+        for (const [x, y] of points) {
+          assert.equal(registeredPixel(frame, x, y)[3], 255, `${frame} reaches the join at ${x},${y}`);
+        }
+      }
+    }
+  }
+});
+
 test('atlas pages are bounded and match the manifest without duplicate frames or overlapping gutters', () => {
   assert.ok(pages.length > 1);
   assert.deepEqual(atlasFiles.sort(), pages.flatMap((_, index) => [`ridge-${index}.png`, `ridge-${index}.xml`]).sort());
@@ -184,7 +201,12 @@ test('flat grass and recessed open water cover shared edges with an opaque, unif
       }
     }
     assert.equal(registeredPixel(derived, 20, depth + 32)[3], 0);
-    assert.equal(registeredPixel(derived, 0, depth - 33)[3], 0);
+    if (!depth) {
+      for (const [x, y] of [[-69, 0], [68, 0], [0, -34], [0, 34]]) {
+        assert.deepEqual([...registeredPixel(derived, x, y)], surface, `${derived} overlap at ${x},${y}`);
+      }
+    }
+    assert.equal(registeredPixel(derived, 0, depth - (depth ? 33 : 35))[3], 0);
   }
 });
 
@@ -212,6 +234,19 @@ test('canonical fill uses derived frames for seam-treated terrain and capless cl
   ]);
   for (const { frame } of placements) assert.ok(frames.has(frame), frame);
   assert.ok(frames.has('cliff_waterfallTop_rock_SE'), 'Untreated artwork keeps its source name');
+});
+
+test('trail banks leave the neighboring dirt visible beyond a shared opening', () => {
+  for (const [foreground, background, x, y, neighborX] of [
+    ['SW', 'NE', 56, -6, 64],
+    ['SE', 'NW', -58, -6, -64],
+  ]) {
+    const above = registeredPixel(`derived_ground_pathEndClosed_${foreground}`, x, y);
+    const below = registeredPixel(`derived_ground_pathEndClosed_${background}`, x - neighborX, y + 32);
+    assert.equal(above[3], 0, `${foreground}: no grass overlap at the opening`);
+    assert.equal(below[3], 255, `${background}: solid dirt under the opening`);
+    assert.ok(below[0] > below[1] && below[1] > below[2], `${background}: dirt color under the opening`);
+  }
 });
 
 test('oriented trail and river variants retain the openings advertised by their edge signatures', () => {

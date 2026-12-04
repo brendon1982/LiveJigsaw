@@ -11,6 +11,9 @@ const groundCenter = { x: 256, y: 315 };
 const halfWidth = 64;
 const halfHeight = 32;
 const terraceHeight = 80;
+const grassOverlap = 3;
+const grassSideTip = halfWidth + 2 * grassOverlap;
+const grassVerticalTip = halfHeight + grassOverlap - 1;
 const directions = ['NE', 'SE', 'SW', 'NW'];
 const oriented = (name, orientations = directions) => orientations.map(direction => `${name}_${direction}`);
 const routes = ['path', 'river'].flatMap(route => [
@@ -78,11 +81,50 @@ function prepareFlatCap(image, depth = 0) {
   const sample = ((groundCenter.y + 8) * image.width + centerX) * 4;
   const surface = [...image.data.subarray(sample, sample + 3), 255];
   image.data.fill(0);
-  for (let y = -32; y <= 32; y += 1) {
-    for (let x = -65; x <= 64; x += 1) {
-      // Give neighboring diamonds one pixel of bleed for linear filtering and fractional framing.
-      if (Math.abs(x + 0.5) / 2 + Math.abs(y) > 33) continue;
+  const overlap = depth ? 1 : grassOverlap;
+  const sideTip = depth ? halfWidth + 1 : grassSideTip;
+  const verticalTip = depth ? halfHeight : grassVerticalTip;
+  for (let y = -verticalTip; y <= verticalTip; y += 1) {
+    for (let x = -sideTip; x < sideTip; x += 1) {
+      // Cover the four-way tips over the cliff supports when linear filtering samples between pixels.
+      if (diamondRadius(x, y) > halfHeight + overlap) continue;
       image.data.set(surface, ((centerY + y) * image.width + centerX + x) * 4);
+    }
+  }
+}
+
+function diamondRadius(x, y) {
+  return Math.abs(x + 0.5) / 2 + Math.abs(y);
+}
+
+function prepareGrassBanks(image) {
+  const authored = Buffer.from(image.data);
+  const pixel = (x, y) => ((groundCenter.y + y) * image.width + groundCenter.x + x) * 4;
+  const isGrass = index => authored[index + 3] > 0 && authored[index + 1] > authored[index] && authored[index + 1] > authored[index + 2];
+  const closesEdge = (horizontal, vertical) => {
+    for (let run = 4; run < halfWidth - 4; run += 2) {
+      const edgeY = halfHeight - run / 2;
+      if (!isGrass(pixel(horizontal * run, vertical * (edgeY - 1)))) return false;
+    }
+    return true;
+  };
+  const closedEdges = [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => closesEdge(x, y));
+  for (let y = -grassVerticalTip; y <= grassVerticalTip; y += 1) {
+    for (let x = -grassSideTip; x < grassSideTip; x += 1) {
+      const radius = diamondRadius(x, y);
+      if (radius < halfHeight - 3 || radius > halfHeight + grassOverlap) continue;
+      const index = pixel(x, y);
+      const edge = x >= 0 ? (y < 0 ? 0 : 1) : (y >= 0 ? 2 : 3);
+      const closed = closedEdges[edge];
+      // Grass may overlap a closed bank. Along a trail or river opening it stays on its own tile.
+      if (!closed && radius > halfHeight) {
+        if (isGrass(index)) image.data.set(grass, index);
+        continue;
+      }
+      const inside = Math.abs(y) > 2 ? pixel(x, y - 3 * Math.sign(y)) : pixel(x - 6 * Math.sign(x), y);
+      if (!isGrass(index) && (!closed || authored[index + 3] || !isGrass(inside))) continue;
+      image.data.set(grass, index);
+      image.data[index + 3] = 255;
     }
   }
 }
@@ -192,6 +234,7 @@ function readFrame(name, sourceName) {
   if (doubleHeight) image = extendCliffFace(image);
   if (cliffRims.has(sourceName)) blendCliffRimIntoGrass(sourceName, image, terraceHeight * (doubleHeight ? 2 : 1));
   else if (name !== sourceName) treatSeams(name, image);
+  if (/^ground_(path|river)/.test(sourceName)) prepareGrassBanks(image);
   return trimFrame(name, image);
 }
 

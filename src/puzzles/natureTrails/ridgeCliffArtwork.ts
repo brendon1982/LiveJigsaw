@@ -17,7 +17,8 @@ function neighbor(at: RidgePoint, direction: RidgeDirection): RidgePoint {
 }
 
 function hasCliffRim(wall: CliffSite, elevation: number) {
-  return !wall.slope && wall.elevation === elevation + 1;
+  // A ramp starts on its foundation's grassy top.
+  return wall.elevation === elevation + 1;
 }
 
 function fitStairOutcrop(sites: readonly CliffFaces[], reserved: ReadonlySet<string>, random: () => number,
@@ -75,7 +76,7 @@ export function placeRidgeCliffArtwork(
       const { direction, cell: first } = sides[index];
       const { direction: otherDirection, cell: second } = sides[next];
       const diagonal = find(neighbor(neighbor(ledge, direction), otherDirection));
-      if (!first || !second || !diagonal || diagonal.slope) return [];
+      if (!first || !second || !diagonal) return [];
       // Four tiles meet at this vertex. A ramp can be low here even when its other end is high.
       const base = landHeightAt(ledge, index + 1);
       const firstHeight = landHeightAt(first, index + 2);
@@ -95,23 +96,27 @@ export function placeRidgeCliffArtwork(
         const first = sides[index].wall;
         const second = sides[next].wall;
         if (firstHeight <= elevation && secondHeight <= elevation) {
-          faces.push({ wall: diagonal, facing, shape: 'outer', elevation });
+          if (!diagonal.slope) faces.push({ wall: diagonal, facing, shape: 'outer', elevation });
           continue;
         }
-        if (!first || !second || firstHeight <= elevation || secondHeight <= elevation) continue;
-        if (!first.slope && !second.slope && !covered.has(index) && !covered.has(next)) {
-          const firstRim = hasCliffRim(first, elevation);
-          const secondRim = hasCliffRim(second, elevation);
-          if (firstRim !== secondRim) {
-            // At a front join the short rim ends against the tall face, not in front of it.
-            if (facing === 'SE') shortRims.add(firstRim ? index : next);
-            continue;
-          }
-          const wall = facing === 'SE' ? second : first;
-          faces.push({ wall, facing, shape: 'inner', elevation });
-          covered.add(index);
-          covered.add(next);
+        if (!first || !second || firstHeight <= elevation || secondHeight <= elevation ||
+            covered.has(index) || covered.has(next)) continue;
+        const firstRim = hasCliffRim(first, elevation);
+        const secondRim = hasCliffRim(second, elevation);
+        const flatCorner = !first.slope && !second.slope && !diagonal.slope;
+        // The front inside corner fits beneath a ramp when both sides have a full foundation at the same height.
+        const matchingRim = facing === 'SE' && firstRim && secondRim && diagonal.elevation > elevation &&
+          (sides[index].base ?? Infinity) <= elevation && (sides[next].base ?? Infinity) <= elevation;
+        if (!flatCorner && !matchingRim) continue;
+        if (firstRim !== secondRim) {
+          // At a front join the short rim ends against the tall face, not in front of it.
+          if (facing === 'SE') shortRims.add(firstRim ? index : next);
+          continue;
         }
+        const wall = facing === 'SE' ? second : first;
+        faces.push({ wall, facing, shape: 'inner', elevation });
+        covered.add(index);
+        covered.add(next);
       }
       for (const [index, { direction, wall, base }] of sides.entries()) {
         if (wall && base !== undefined && elevation >= base && wall.elevation > elevation && !covered.has(index)) {
@@ -123,6 +128,18 @@ export function placeRidgeCliffArtwork(
   }
 
   const outcrop = fitStairOutcrop(sites, reserved, random, inFrame);
+  const ledgesBySite = new Map(sites.map(site => [ridgePointKey(site.ledge), site]));
+  // A change in wall height beside a buttress can leave its bare top projecting from the terrace.
+  const continuesDoubleCliff = (ledge: CliffSite, face: Face, material: string) => {
+    const side = ridgeDirections[(ridgeDirections.indexOf(face.facing) + 1) % ridgeDirections.length];
+    return [side, ridgeOpposite(side)].every(direction => {
+      const next = ledgesBySite.get(ridgePointKey(neighbor(ledge, direction)));
+      return next?.ledge.elevation === ledge.elevation && !next.ledge.slope &&
+        next.faces.some(adjacent => adjacent.facing === face.facing && adjacent.shape === 'edge' &&
+          adjacent.elevation === face.elevation && !adjacent.wall.slope &&
+          adjacent.wall.elevation === face.wall.elevation && (adjacent.wall.cliff ?? 'rock') === material);
+    });
+  };
   for (const { ledge, faces } of sites) {
     const joined = new Set<Face>();
     for (const face of faces) {
@@ -143,7 +160,7 @@ export function placeRidgeCliffArtwork(
       placements.push(art);
       if (upper && shape === 'edge' && (facing === 'SE' || facing === 'SW') && ledge.ground === 'grass' && !ledge.slope &&
           wall.ground === 'grass' && !reserved.has(ridgePointKey(ledge)) && !reserved.has(ridgePointKey(wall)) &&
-          !buttresses.has(ridgePointKey(ledge)) &&
+          continuesDoubleCliff(ledge, face, material) && !buttresses.has(ridgePointKey(ledge)) &&
           ridgeDirections.every(direction => !buttresses.has(ridgePointKey(neighbor(ledge, direction)))) && random() < 0.32) {
         buttresses.add(ridgePointKey(ledge));
         placements.push({ column: ledge.column, row: ledge.row, elevation, layer: 'ledge',

@@ -8,6 +8,7 @@ import {
   ridgeEdgesJoin, ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep, ridgeTerrainPlacements,
   ridgeTileVariants,
 } from '../../src/puzzles/natureTrails/ridgeModules.ts';
+import { ridgeRampCornerCells } from '../fixtures/nature-trails-kit.mjs';
 
 const roomy = { width: 1920, height: 1080 };
 const compact = { width: 500, height: 320 };
@@ -440,7 +441,7 @@ test('a grassy convex cliff can use matching stair wings and corner without chan
   assert.deepEqual(steps(new Set([key(left)])), [], 'Do not draw a partial outcrop on reserved ground');
 });
 
-test('a raised ramp has a textured foundation below its side but not across its trail exit', () => {
+test('a raised ramp has a grassy foundation below its side and an open trail exit', () => {
   for (const [downhill, front] of [['SE', 'SW'], ['SW', 'SE']]) {
     const ramp = { column: 0, row: 0, ground: 'trail', elevation: 1, slope: downhill, cliff: 'stone', tint: 0xbee5c8,
       openings: ridgeOpening(ridgeOpposite(downhill)) | ridgeOpening(downhill) };
@@ -449,8 +450,25 @@ test('a raised ramp has a textured foundation below its side but not across its 
     const cells = [ramp, side, landing];
     const find = at => cells.find(cell => key(at) === key(cell));
     assert.deepEqual(placeRidgeCliffArtwork(cells, find, new Set(), () => 1), [
-      { column: side.column, row: side.row, elevation: 0, frame: `cliff_stone_${front}`, layer: 'ledge', tint: ramp.tint },
+      { column: side.column, row: side.row, elevation: 0, frame: `cliff_top_stone_${front}`, layer: 'ledge', tint: ramp.tint },
     ]);
+  }
+});
+
+test('a grassy inside corner fits two ramp-side foundations of the same height', () => {
+  for (const mirror of [false, true]) {
+    const cells = ridgeRampCornerCells(mirror);
+    const cornerFrames = sites => placeRidgeCliffArtwork(sites,
+      at => sites.find(cell => key(cell) === key(at)), new Set(), () => 1)
+      .filter(art => key(art) === key(sites[0])).map(art => art.frame);
+    assert.deepEqual(cornerFrames(cells), ['cliff_cornerInnerTop_rock_SE']);
+
+    const flatWall = cells[mirror ? 1 : 2];
+    const upperCorner = cells[3];
+    const higherBank = cells.map(cell => cell === flatWall || cell === upperCorner ? { ...cell, elevation: 2 } : cell);
+    const separateFaces = cornerFrames(higherBank);
+    assert.equal(separateFaces.length, 2);
+    assert.ok(separateFaces.every(frame => /^(?:derived_double_)?cliff_top_rock_(?:SE|SW)$/.test(frame)));
   }
 });
 
@@ -479,16 +497,19 @@ test('a raised creek fits rims beside the channel but not across the cascade ope
   }
 });
 
-test('double-height cliffs use one continuous face with optional relief on unreserved ground', () => {
+test('a cliff buttress needs a continuous double-height face on both sides', () => {
   const upper = { column: 0, row: 0, elevation: 2, ground: 'grass', openings: 0, cliff: 'stone', tint: 0xbee5c8 };
   const lower = { ...upper, ...near(upper, 'SE'), elevation: 0 };
-  const cells = [upper, lower];
-  const find = at => cells.find(cell => key(cell) === key(at));
-  const artwork = reserved => placeRidgeCliffArtwork(cells, find, reserved, () => 0);
-  assert.deepEqual(artwork(new Set()).map(({ frame, elevation }) => [frame, elevation]), [
-    ['derived_double_cliff_top_stone_SE', 0], ['cliff_cornerLarge_stone_SE', 0],
-  ]);
-  assert.deepEqual(artwork(new Set([key(lower)])).map(({ frame }) => frame), ['derived_double_cliff_top_stone_SE']);
+  const banks = ['NE', 'SW'].flatMap(direction => [{ ...upper, ...near(upper, direction) }, { ...lower, ...near(lower, direction) }]);
+  const artwork = (cells, reserved = new Set()) => placeRidgeCliffArtwork(cells,
+    at => cells.find(cell => key(cell) === key(at)), reserved, () => 0).filter(art => key(art) === key(lower));
+  const frames = ledges => ledges.map(({ frame }) => frame);
+  const face = 'derived_double_cliff_top_stone_SE';
+  assert.deepEqual(frames(artwork([upper, lower])), [face]);
+  assert.deepEqual(frames(artwork([upper, lower, ...banks])), [face, 'cliff_cornerLarge_stone_SE']);
+  assert.deepEqual(frames(artwork([upper, lower, ...banks], new Set([key(lower)]))), [face]);
+  const shelves = banks.map(cell => cell === banks[1] ? { ...cell, elevation: 1 } : cell);
+  assert.deepEqual(frames(artwork([upper, lower, ...shelves])), ['cliff_top_stone_SW', face]);
 });
 
 test('seeded ridges fit grassy ledges, corners and textured faces to exposed drops', () => {
@@ -523,7 +544,7 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
           assert.equal(wall.cliff, material);
           assert.equal(art.tint, wall.tint, art.frame);
         }
-        assert.equal(!wall.slope && wall.elevation === art.elevation + (double ? 2 : 1), /top|steps/i.test(shape), art.frame);
+        assert.equal(wall.elevation === art.elevation + (double ? 2 : 1), /top|steps/i.test(shape), art.frame);
       }
     }
   }

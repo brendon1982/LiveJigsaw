@@ -79,6 +79,47 @@ export function ridgeHeightJoinFixture(mirror) {
     ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1)];
 }
 
+export function ridgeRampCornerCells(mirror) {
+  const grass = { ground: 'grass', openings: 0, cliff: 'rock' };
+  return [
+    { ...point(0, 0), ground: 'pond', openings: 0, shoreCorners: 15, elevation: 0 },
+    { ...grass, ...point(-1, 0), elevation: 1, ...(mirror ? {} : { slope: 'SW' }) },
+    { ...grass, ...point(0, -1), elevation: 1, ...(mirror ? { slope: 'SE' } : {}) },
+    { ...grass, ...point(-1, -1), elevation: 1 },
+    { ...grass, ...point(0, 1), elevation: 0 },
+    { ...grass, ...point(1, 0), elevation: 0 },
+  ];
+}
+
+export function ridgeRampCornerFixture(mirror) {
+  const cells = ridgeRampCornerCells(mirror);
+  const find = at => cells.find(cell => ridgePointKey(at) === ridgePointKey(cell));
+  return [...cells.flatMap(cell => ridgeTerrainPlacements(cell, cell)),
+    ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1)];
+}
+
+export function ridgeTerraceSurfaceFixture(elevation, water) {
+  const artwork = [];
+  const size = water ? 10 : 5;
+  const center = Math.floor(size / 2);
+  const grass = { ground: 'grass', openings: 0, elevation };
+  const feature = water ? { ground: 'pond', openings: 0, shoreCorners: 15, elevation }
+    : { ground: 'trail', openings: 0, pathCorners: 15, elevation };
+  const channel = [
+    { ground: 'river', openings: ridgeOpening('SW'), elevation },
+    { ground: 'river', openings: ridgeOpening('NE') | ridgeOpening('SW'), elevation },
+    { ground: 'river', openings: ridgeOpening('NE'), elevation },
+  ];
+  for (let row = 0; row < size; row++) {
+    for (let column = 0; column < size; column++) {
+      let cell = column === center && row === center ? feature : grass;
+      if (water === 'stream' && column === center) cell = channel[row - center + 1] ?? grass;
+      artwork.push(...ridgeTerrainPlacements(point(column, row), cell));
+    }
+  }
+  return artwork;
+}
+
 export function ridgeTreeCliffFixture(mirror) {
   const grass = { ground: 'grass', openings: 0, elevation: 1, cliff: 'stone' };
   const receiving = { ...point(0, 0), ...grass };

@@ -460,25 +460,25 @@ scenario('Nature Trails kit renders dry and wet joins without clipping', async (
     {
       name: 'dry', query: '', width: 760, height: 560,
       // Inset from the exterior silhouette so the scan tests joins, not antialiased outer edges.
-      outline: [[12, 329], [202, 238], [202, 157], [320, 105], [510, 200], [565, 304], [693, 361], [384, 515]],
+      outline: [[17, 329], [207, 238], [207, 157], [325, 105], [515, 200], [570, 304], [698, 361], [389, 515]],
       features: ['tent_detailedOpen_NW', 'campfire_stones_NE', 'cliff_blockSlope_rock_SE', 'derived_ground_pathEndClosed_SE',
         'derived_ground_pathEndClosed_NE', 'crop_carrot_NE', 'crop_turnip_SW'],
       probes: [
-        ['shared grass seam', 97, 345, grass], ['slope', 515, 220, grass], ['raised trail seam', 352, 207, dirt],
-        ['trail ramp surface', 451, 288, grass], ['low trail approach', 475, 373, dirt], ['gap at ramp foot', 481, 345, grass],
-        ['carrot foliage', 64, 322, foliage], ['turnip foliage', 449, 447, foliage],
-        ['grass beyond carrot foliage', 65, 334, grass], ['grass beyond turnip foliage', 449, 462, grass],
-        ['unobstructed tent', 316, 460, (r, g, b) => r > 180 && g < 100 && b < 100],
+        ['shared grass seam', 102, 345, grass], ['slope', 520, 220, grass], ['raised trail seam', 357, 207, dirt],
+        ['trail ramp surface', 456, 288, grass], ['low trail approach', 480, 373, dirt], ['gap at ramp foot', 486, 345, grass],
+        ['carrot foliage', 69, 322, foliage], ['turnip foliage', 454, 447, foliage],
+        ['grass beyond carrot foliage', 70, 334, grass], ['grass beyond turnip foliage', 454, 462, grass],
+        ['unobstructed tent', 321, 460, (r, g, b) => r > 180 && g < 100 && b < 100],
       ],
     },
     {
       name: 'wet', query: '?wet&compact', width: 500, height: 320,
-      outline: [[8, 125], [185, 37], [255, 72], [255, 118], [471, 227], [297, 315], [8, 172]],
+      outline: [[11, 125], [187, 37], [257, 72], [257, 118], [472, 226], [299, 314], [11, 171]],
       features: ['bridge_wood_SE', 'cliff_waterfallTop_rock_SE', 'derived_ground_riverSideOpen_NW', 'derived_ground_riverOpen_NE'],
       probes: [
-        ['cascade face', 168, 140, water], ['downstream join', 192, 179, water],
-        ['SW trail approaching the bridge', 230, 220, dirt], ['deck open to the SW trail', 239, 211, deck],
-        ['river flowing into the basin', 279, 224, water], ['connected basin surface', 333, 249, water],
+        ['cascade face', 170, 139, water], ['downstream join', 194, 178, water],
+        ['SW trail approaching the bridge', 232, 219, dirt], ['deck open to the SW trail', 241, 210, deck],
+        ['river flowing into the basin', 281, 223, water], ['connected basin surface', 335, 248, water],
       ],
     },
   ];
@@ -548,8 +548,8 @@ scenario('Nature Trails keeps tree foliage visible in front of tall cliff faces'
 scenario('Nature Trails joins single- and double-height cliff feet', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const joins = [
-    { side: 'SE', x: 193, towardShortRidge: 1, tall: [156, 192, 197], short: [91, 112, 115] },
-    { side: 'SW', x: 321, towardShortRidge: -1, tall: [91, 112, 115], short: [156, 192, 197] },
+    { side: 'SE', x: 198, towardShortRidge: 1, tall: [156, 192, 197], short: [91, 112, 115] },
+    { side: 'SW', x: 326, towardShortRidge: -1, tall: [91, 112, 115], short: [156, 192, 197] },
   ];
   for (const { side, x, towardShortRidge, tall, short } of joins) {
     await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?heightJoin${side === 'SW' ? '&mirror' : ''}`);
@@ -571,9 +571,80 @@ scenario('Nature Trails joins single- and double-height cliff feet', async (t) =
       const rimY = cliffY + (-192 + run / 2) * cliff.scale;
       assert.deepEqual(pixel(Math.floor(rimX), Math.floor(rimY)), [47, 231, 197], `${side}: flat grass at the rim (${run})`);
     }
-    assert.deepEqual(pixel(x - 3 * towardShortRidge, 259), tall, `${side}: tall face reaches the join`);
-    assert.deepEqual(pixel(x + 3 * towardShortRidge, 259), short, `${side}: short face reaches the join`);
-    assert.deepEqual(pixel(x, 268), [47, 231, 197], `${side}: grass below the joined feet`);
+    assert.deepEqual(pixel(x - 3 * towardShortRidge, 261), tall, `${side}: tall face reaches the join`);
+    assert.deepEqual(pixel(x + 3 * towardShortRidge, 261), short, `${side}: short face reaches the join`);
+    assert.deepEqual(pixel(x, 270), [47, 231, 197], `${side}: grass below the joined feet`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Nature Trails uses a single grassy inside corner beside a raised ramp', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  for (const mirror of [false, true]) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?rampCorner${mirror ? '&mirror' : ''}`);
+    const { frames, bounds } = await readRidgeRender(page, errors);
+    const frame = 'cliff_cornerInnerTop_rock_SE';
+    const corners = frames.flatMap((sprite, index) => sprite.frame === frame ? [bounds[index]] : []);
+    assert.equal(corners.length, 1);
+    const [corner] = corners;
+    const anchor = ridgeFrameAnchors[frame];
+    const image = PNG.sync.read(await canvas.screenshot());
+    const x = Math.floor(corner.x + anchor.x * corner.scale);
+    const y = Math.floor(corner.y + (anchor.y - 26) * corner.scale);
+    const offset = (y * image.width + x) * 4;
+    assert.deepEqual([...image.data.subarray(offset, offset + 3)], [105, 61, 40], 'The inside corner foot is visible above the pool');
+  }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Nature Trails keeps trail and river bank joins clean on both upper terraces', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1200, height: 650 } }, [], true);
+  const cases = [
+    { elevation: 1, frame: 'ground_pathTile_NE', viewport: 'compact' },
+    { elevation: 2, frame: 'ground_pathTile_NE', viewport: 'compact' },
+    { elevation: 1, frame: 'derived_ground_riverTile_NE', viewport: 'river=pool' },
+    { elevation: 2, frame: 'derived_ground_riverTile_NE', viewport: 'river=pool' },
+    { elevation: 1, frame: 'derived_ground_riverStraight_NE', viewport: 'river=stream', crossesTile: true },
+    { elevation: 2, frame: 'derived_ground_riverStraight_NE', viewport: 'river=stream', crossesTile: true },
+  ];
+  for (const { elevation, frame, viewport, crossesTile } of cases) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?terrace=${elevation}&${viewport}`);
+    const { frames, bounds } = await readRidgeRender(page, errors);
+    const clearing = bounds[frames.findIndex(sprite => sprite.frame === frame)];
+    const anchor = ridgeFrameAnchors[frame];
+    const centerX = clearing.x + anchor.x * clearing.scale;
+    const centerY = clearing.y + anchor.y * clearing.scale;
+    const image = PNG.sync.read(await canvas.screenshot());
+    const pixel = (x, y) => {
+      const offset = (y * image.width + x) * 4;
+      return [...image.data.subarray(offset, offset + 3)];
+    };
+    const seams = [];
+    for (const x of [-48, -32, -16, 16, 32, 48]) {
+      const y = 32 - Math.abs(x) / 2;
+      if (crossesTile) seams.push([x, Math.sign(x) * y]);
+      else seams.push([x, -y], [x, y]);
+    }
+    seams.push([0, -32], [0, 32], [-64, 0], [64, 0],
+      [-128, -32], [-128, 32], [128, -32], [128, 32], [-192, 0], [192, 0]);
+    const mismatches = [];
+    for (const [x, y] of seams) {
+      const sx = Math.floor(centerX + x * clearing.scale);
+      const sy = Math.floor(centerY + y * clearing.scale);
+      for (let row = sy - 1; row <= sy + 1; row++) {
+        for (let column = sx - 1; column <= sx + 1; column++) {
+          const color = pixel(column, row);
+          if (color.some((channel, index) => Math.abs(channel - [47, 231, 197][index]) > 1)) {
+            mismatches.push({ x, y, column, row, color });
+          }
+        }
+      }
+    }
+    assert.deepEqual(mismatches, [], `${frame}: cliff colors or dark edges on terrace ${elevation}`);
+    if (viewport.startsWith('river=')) {
+      const [red, green, blue] = pixel(Math.round(centerX), Math.round(centerY));
+      assert.ok(green > red && blue >= green, 'Water remains visible inside the bank');
+    }
   }
   assert.deepEqual(errors, []);
 });

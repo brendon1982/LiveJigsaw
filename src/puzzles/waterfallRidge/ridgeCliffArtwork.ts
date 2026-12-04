@@ -1,4 +1,4 @@
-import { ridgeCanonicalTile, ridgeDirections, ridgeOpposite, ridgePointKey, ridgeStep } from './ridgeModules.ts';
+import { ridgeCanonicalTile, ridgeDirections, ridgeFrontRim, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep } from './ridgeModules.ts';
 import type { RidgeCell, RidgeDirection, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 
 type CliffSite = RidgePoint & RidgeCell;
@@ -152,4 +152,21 @@ export function placeRidgeCliffArtwork(
     }
   }
   return placements;
+}
+
+export function placeRidgeCliffMoss(ledges: readonly RidgePlacement[], excluded: ReadonlySet<string>, random: () => number) {
+  const moss: RidgePlacement[] = [];
+  for (const ledge of ledges) {
+    const rim = ridgeFrontRim(ledge);
+    if (!rim || excluded.has(ridgePointKey(ledge))) continue;
+    const { facing, mossFrame, doubleHeight } = rim;
+    if (excluded.has(ridgePointKey(neighbor(ledge, ridgeOpposite(facing)))) || random() >= 0.08) continue;
+
+    // Moss is registered against the high tile, while the cliff artwork uses the receiving tile.
+    const x = facing === 'SE' ? -ridgeProjection.halfWidth : ridgeProjection.halfWidth;
+    const y = -16 - (doubleHeight ? ridgeProjection.terraceHeight : 0);
+    const { column, row, elevation } = ledge;
+    moss.push({ column, row, elevation, frame: mossFrame, layer: 'cliffMoss', scatter: { x, y, scale: 1 } });
+  }
+  return moss;
 }

@@ -16,8 +16,9 @@
   const pageProbe = params.has('pageProbe');
   const seed = Number(params.get('seed'));
   const compact = params.has('compact');
-  const width = compact ? 500 : generated ? 768 : 760;
-  const height = compact ? 320 : generated ? 432 : 560;
+  const full = params.has('full');
+  const width = full ? 1920 : compact ? 500 : generated ? 768 : 760;
+  const height = full ? 1080 : compact ? 320 : generated ? 432 : 560;
   const artwork = generated || pageProbe ? undefined
     : params.has('heightJoin') ? ridgeHeightJoinFixture(params.has('mirror'))
       : params.has('treeCliff') ? ridgeTreeCliffFixture(params.has('mirror'))

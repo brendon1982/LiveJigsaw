@@ -16,7 +16,8 @@ const onlyOrigin = at => key(at) === key(origin);
 const terrainOrLandmark = /^(?:ground_|cliff_(?:block_|blockSlope_|steps_)|bridge_|bed(?:_|$)|campfire_|tent_|cliff_waterfall)/;
 const raisedTerrainProp = /^(?:(?:derived_(?:double_)?)?cliff_|platform_|statue_block_)/;
 const decorationInventory = Object.keys(ridgeFrameAnchors)
-  .filter(frame => !terrainOrLandmark.test(frame.replace(/^derived_/, '')) && !raisedTerrainProp.test(frame));
+  .filter(frame => !terrainOrLandmark.test(frame.replace(/^derived_/, '')) && !raisedTerrainProp.test(frame) &&
+    !frame.startsWith('hanging_moss_'));
 
 function clearing(cover, surface = () => ({}), radius = 2) {
   const cells = [];
@@ -109,6 +110,25 @@ test('every decoration frame has a positive seeded choice on a legal site', () =
   }
   assert.deepEqual(decorationInventory.filter(frame => !seen.has(frame)), [], 'Unreachable frames');
   assert.deepEqual([...seen].filter(frame => !decorationInventory.includes(frame)), [], 'Non-decoration frames');
+});
+
+test('hanging moss is only drawn on matching front cliff rims', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 16; seed += 1) {
+    const { placements } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed);
+    for (const [index, moss] of placements.entries()) {
+      if (!moss.frame.startsWith('hanging_moss_')) continue;
+      const facing = { hanging_moss_SE: 'SW', hanging_moss_SW: 'SE' }[moss.frame];
+      assert.ok(facing, `Unused rear moss: ${moss.frame}`);
+      const face = placements[index - 1];
+      assert.equal(moss.layer, 'cliffMoss');
+      assert.equal(key(face), key(moss));
+      assert.equal(face.elevation, moss.elevation);
+      assert.match(face.frame, new RegExp(`^(?:derived_double_)?cliff_top_(?:rock|stone)_${facing}$`));
+      seen.add(facing);
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['SE', 'SW']);
 });
 
 test('pond lilies fit on the painted water, clear of the bank', () => {

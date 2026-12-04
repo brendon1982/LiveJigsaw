@@ -567,6 +567,37 @@ scenario('Nature Trails joins single- and double-height cliff feet', async (t) =
   assert.deepEqual(errors, []);
 });
 
+scenario('Nature Trails keeps cliff colors out of raised dirt seams', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1920, height: 1080 } }, [], true);
+  for (const [seed, x, y] of [[10, 894, 509], [12, 704, 349]]) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}&full`);
+    await readRidgeRender(page, errors);
+    const image = PNG.sync.read(await canvas.screenshot());
+    const offset = (y * image.width + x) * 4;
+    const [r, g, b] = image.data.subarray(offset, offset + 3);
+    assert.ok(r > 155 && r - g > 60 && g - b > 25, `Seed ${seed}: expected dirt, got ${[r, g, b]}`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Nature Trails draws continuous dirt across clearing edges', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1920, height: 1080 } }, [], true);
+  for (const [seed, centerX, seamY] of [[10, 896, 509], [8, 384, 797]]) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}&full`);
+    await readRidgeRender(page, errors);
+    const image = PNG.sync.read(await canvas.screenshot());
+    for (const side of [-1, 1]) {
+      for (const run of [14, 20, 26]) {
+        const x = centerX + side * run, y = seamY - run / 2;
+        const offset = (y * image.width + x) * 4;
+        const [r, g, b] = image.data.subarray(offset, offset + 3);
+        assert.ok(r > 210 && r - g > 80 && g - b > 30, `Seed ${seed}: dark seam at (${x}, ${y}): ${[r, g, b]}`);
+      }
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+
 scenario('Nature Trails renders trail ramps, stair outcrops, ponds and multi-feature creeks', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const scenes = [

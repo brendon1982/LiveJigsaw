@@ -1,7 +1,7 @@
 import type { Size } from '../../domain/geometry.ts';
 import { seededRandom } from '../../domain/seededRandom.ts';
 import { placeRidgeDecorations } from './ridgeAssetRules.ts';
-import { placeRidgeCliffArtwork } from './ridgeCliffArtwork.ts';
+import { placeRidgeCliffArtwork, placeRidgeCliffMoss } from './ridgeCliffArtwork.ts';
 import {
   fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeHasCanonicalFill,
   ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep, ridgeTerrainPlacements,
@@ -613,10 +613,11 @@ export function generateWaterfallRidge(viewport: Size, seed: number, options?: R
   for (const ledge of ledges) {
     if (/^cliff_(?:cornerLarge|steps)/.test(ledge.frame)) decorationExclusions.add(key(ledge));
   }
+  const moss = placeRidgeCliffMoss(ledges, decorationExclusions, seededRandom((seed ^ 0xbb67ae85) >>> 0));
   const props = placeRidgeDecorations(cells, decorationExclusions, seededRandom((seed ^ 0x9e3779b9) >>> 0), grid.inFrame, pondFrames);
+  const placements = orderRidgeArtwork([...terrain, ...ledges, ...moss, ...structures, ...props]);
   return {
-    framing: grid.framing, transitionStatus: transitions.status, cells,
-    placements: orderRidgeArtwork([...terrain, ...ledges, ...structures, ...props]), features,
+    framing: grid.framing, transitionStatus: transitions.status, cells, placements, features,
     effects: collectEffects(grid, board, waterway), focalRegions: board.focalRegions, waterway,
   };
 }

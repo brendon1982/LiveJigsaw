@@ -66,9 +66,6 @@ const statues = frames(/^statue_(?!block_)/);
 const lilies = frames(/^lily_/);
 const canoes = frames(/^canoe_(?:NE|SE|SW|NW)$/);
 const paddles = frames(/^canoe_paddle_/);
-const mossOnFace: Record<RidgeDirection, Frame> = {
-  NE: 'hanging_moss_NW', SE: 'hanging_moss_SW', SW: 'hanging_moss_SE', NW: 'hanging_moss_NE',
-};
 const openPond = ridgeDirections.reduce((mask, direction) => mask | ridgeOpening(direction), 0);
 const strayPlantChance = 0.07;
 const key = ridgePointKey;
@@ -125,11 +122,6 @@ function landChoices(cell: DecorationCell, edges: EdgeNeighbors, clearing: boole
   if (isShore(cell, nearby)) choices.push({ frames: paddles, weight: 1 },
     { frames: palms, weight: 4, spaced: true });
   if (trailSide) choices.push({ frames: waymarkers, weight: 3 });
-  const moss = ridgeDirections.filter(direction => {
-    const next = edges.get(direction);
-    return next?.ground === 'grass' && !next.slope && next.elevation === cell.elevation - 1;
-  }).map(direction => mossOnFace[direction]);
-  if (moss.length) choices.push({ frames: moss, weight: 3 });
 
   switch (cell.cover) {
     case 'grove':

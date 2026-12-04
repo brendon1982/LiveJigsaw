@@ -18,7 +18,7 @@ export type RidgeCell = {
   shoreCorners?: number;
   pathCorners?: number;
 };
-export type RidgeLayer = 'underlay' | 'cliff' | 'ledge' | 'cascade' | 'terrain' | 'slope' | 'bridge' | 'prop';
+export type RidgeLayer = 'underlay' | 'cliff' | 'clearingBed' | 'ledge' | 'cliffMoss' | 'cascade' | 'terrain' | 'slope' | 'bridge' | 'prop';
 export type RidgePlacement = RidgePoint & {
   frame: RidgeFrame;
   elevation: number;
@@ -29,7 +29,9 @@ export type RidgePlacement = RidgePoint & {
 };
 
 export const ridgeProjection = { halfWidth: 64, halfHeight: 32, terraceHeight: 80 };
-const layers: Record<RidgeLayer, number> = { underlay: 0, cliff: 1, cascade: 2, terrain: 3, ledge: 4, slope: 5, bridge: 6, prop: 7 };
+const layers: Record<RidgeLayer, number> = {
+  underlay: 0, cliff: 1, clearingBed: 2, cascade: 3, terrain: 4, ledge: 5, cliffMoss: 5, slope: 6, bridge: 7, prop: 8,
+};
 
 export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
   const x = (column - row) * ridgeProjection.halfWidth;
@@ -38,11 +40,64 @@ export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
 }
 
 export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
-  const ordered = [...placements].sort((a, b) => Number(b.layer === 'underlay') - Number(a.layer === 'underlay') ||
+  const mossSite = (art: RidgePlacement, frame: string) => `${ridgePointKey(art)}:${art.elevation}:${frame}`;
+  const moss = new Map<string, RidgePlacement>();
+  const ordered = placements.filter(art => {
+    if (art.layer !== 'cliffMoss') return true;
+    moss.set(mossSite(art, art.frame), art);
+    return false;
+  }).sort((a, b) => Number(b.layer === 'underlay') - Number(a.layer === 'underlay') ||
     artworkDiagonal(a) - artworkDiagonal(b) || layers[a.layer] - layers[b.layer] ||
     a.elevation - b.elevation || propGroundDepth(a) - propGroundDepth(b) ||
     Number(isDoubleLedge(b)) - Number(isDoubleLedge(a)) || a.column - b.column || ledgeSide(a) - ledgeSide(b));
-  return drawSceneryInFrontOfCliffs(drawGrassBeforePlants(ordered));
+  const ground = drawClearingBackingsBeforeDirt(ordered);
+  const scenery = drawSceneryInFrontOfCliffs(drawGrassBeforePlants(ground));
+  if (!moss.size) return scenery;
+  return scenery.flatMap(art => {
+    const rim = ridgeFrontRim(art);
+    const hangingMoss = rim && moss.get(mossSite(art, rim.mossFrame));
+    return hangingMoss ? [art, hangingMoss] : [art];
+  });
+}
+
+function drawClearingBackingsBeforeDirt(ordered: readonly RidgePlacement[]) {
+  const backings = new Map<string, RidgePlacement>();
+  const supports = new Map<string, RidgePlacement[]>();
+  const site = (at: RidgePoint, elevation: number) => `${ridgePointKey(at)}:${elevation}`;
+  for (const art of ordered) {
+    if (art.layer === 'clearingBed') backings.set(site(art, art.elevation), art);
+    if (art.layer === 'cliff') {
+      const id = ridgePointKey(art);
+      const stack = supports.get(id) ?? [];
+      stack.push(art);
+      supports.set(id, stack);
+    }
+  }
+  if (!backings.size) return ordered;
+
+  const drawn = new Set<RidgePlacement>();
+  const result: RidgePlacement[] = [];
+  const draw = (art: RidgePlacement) => {
+    if (drawn.has(art)) return;
+    drawn.add(art);
+    result.push(art);
+  };
+  for (const art of ordered) {
+    if (art.layer === 'terrain' && backings.has(site(art, art.elevation))) {
+      // Adjacent diamonds (including their tips) overlap the recessed dirt artwork.
+      for (let row = art.row - 1; row <= art.row + 1; row++) {
+        for (let column = art.column - 1; column <= art.column + 1; column++) {
+          const neighbor = { column, row };
+          const backing = backings.get(site(neighbor, art.elevation));
+          if (!backing || drawn.has(backing)) continue;
+          for (const support of supports.get(ridgePointKey(neighbor)) ?? []) draw(support);
+          draw(backing);
+        }
+      }
+    }
+    draw(art);
+  }
+  return result;
 }
 
 function drawGrassBeforePlants(ordered: readonly RidgePlacement[]) {
@@ -168,6 +223,16 @@ function propGroundDepth(art: RidgePlacement) {
 
 function isDoubleLedge(art: RidgePlacement) {
   return art.layer === 'ledge' && art.frame.startsWith('derived_double_');
+}
+
+export function ridgeFrontRim(art: RidgePlacement) {
+  if (art.layer !== 'ledge' || art.trimCliffRim) return;
+  const rim = /^(derived_double_)?cliff_top_(?:rock|stone)_(SE|SW)$/.exec(art.frame);
+  if (!rim) return;
+  const facing = rim[2] === 'SE' ? 'SE' : 'SW';
+  // The atlas names the two front moss variants for opposite sides of the receiving tile.
+  const mossFrame = facing === 'SE' ? 'hanging_moss_SW' : 'hanging_moss_SE';
+  return { facing, mossFrame, doubleHeight: Boolean(rim[1]) } as const;
 }
 
 function ledgeSide(art: RidgePlacement) {
@@ -355,7 +420,9 @@ export function ridgeTerrainPlacements(point: RidgePoint, cell: RidgeCell, tile 
     placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_grass_NE', layer: 'underlay', tint: cell.tint });
   // A solid bed supports recessed trail grooves, including where they meet bridges.
   } else if (cell.ground === 'trail' || cell.crossing || (cell.ground !== 'grass' && !tile.frame.startsWith('derived_'))) {
-    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay', tint: cell.tint });
+    // Raised clearing seams need their dirt backing above the cliff supports on that diagonal.
+    const layer = cell.elevation > 0 && cell.pathCorners !== undefined ? 'clearingBed' : 'underlay';
+    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer, tint: cell.tint });
   }
   placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: cell.slope ? 'slope' : 'terrain', tint: cell.tint });
   return placements;

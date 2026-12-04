@@ -8,7 +8,7 @@
   import Phaser from 'phaser';
   import { WaterfallRidgeScene, ridgeAtlasPageKey } from '../../src/puzzles/waterfallRidge/WaterfallRidgeScene.ts';
   import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
-  import { dryRidgeFixture, frameRidgeFixture, ridgePageProbe, visibleRidgeFrames, wetRidgeFixture } from './nature-trails-kit.mjs';
+  import { dryRidgeFixture, frameRidgeFixture, ridgePageProbe, ridgeTreeSeamFixture, visibleRidgeFrames, wetRidgeFixture } from './nature-trails-kit.mjs';
 
   const params = new URLSearchParams(location.search);
   const generated = params.has('seed');
@@ -17,7 +17,8 @@
   const compact = params.has('compact');
   const width = compact ? 500 : generated ? 768 : 760;
   const height = compact ? 320 : generated ? 432 : 560;
-  const artwork = generated || pageProbe ? undefined : params.has('wet') ? wetRidgeFixture() : dryRidgeFixture();
+  const artwork = generated || pageProbe ? undefined
+    : params.has('treeSeam') ? ridgeTreeSeamFixture() : params.has('wet') ? wetRidgeFixture() : dryRidgeFixture();
   const pageKeys = [...new Set(Object.values(ridgeFrameAnchors).map(({ page }) => ridgeAtlasPageKey(page)))];
   class KitFixtureScene extends WaterfallRidgeScene {
     compose(viewport) {

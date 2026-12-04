@@ -205,6 +205,8 @@ function vegetationScatter(board: ReadonlyMap<string, DecorationCell>, reserved:
   const { halfWidth, halfHeight } = ridgeProjection;
   const groundAspect = halfWidth / halfHeight;
   const tileSize = halfWidth * Math.SQRT2;
+  // The atlas cliff feet extend past their grid edges, including at diagonal corner joins.
+  const cliffFootClearance = 18;
 
   return (cell: DecorationCell, frame: Frame): RidgePlacement | undefined => {
     const { column, row, elevation } = cell;
@@ -222,9 +224,10 @@ function vegetationScatter(board: ReadonlyMap<string, DecorationCell>, reserved:
     const radius = Math.max(5, ridgeFrameAnchors[frame].width * scale * 0.25);
     const center = projectRidge(cell);
     const nearby = [cell, ...neighbors].flatMap(at => board.get(key(at))?.elevation === elevation ? footprints.get(key(at)) ?? [] : []);
-    const barriers = neighbors.filter(at => {
+    const barriers = neighbors.flatMap(at => {
       const next = board.get(key(at));
-      return !next || !isFlatGrass(next, elevation) || blocked.has(key(at)) || nearLandmark(next, reserved);
+      if (next && isFlatGrass(next, elevation) && !blocked.has(key(at)) && !nearLandmark(next, reserved)) return [];
+      return [{ ...at, clearance: next && next.elevation > elevation ? cliffFootClearance : 0 }];
     });
     for (let attempt = 0; attempt < 16; attempt++) {
       const columnOffset = random() - 0.5;
@@ -235,7 +238,7 @@ function vegetationScatter(board: ReadonlyMap<string, DecorationCell>, reserved:
       if (barriers.some(at => {
         const columnGap = Math.max(0, Math.abs(at.column - column - columnOffset) - 0.5);
         const rowGap = Math.max(0, Math.abs(at.row - row - rowOffset) - 0.5);
-        return Math.hypot(columnGap, rowGap) * tileSize < radius;
+        return Math.hypot(columnGap, rowGap) * tileSize < radius + at.clearance;
       })) continue;
       const footprint = { x: center.x + x, y: (center.y + y) * groundAspect, radius, tree };
       const crowded = nearby.some(other => {

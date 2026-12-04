@@ -207,6 +207,16 @@ test('overlapping plants on neighboring tiles draw by their actual ground contac
   assert.deepEqual(orderRidgeArtwork([southPlant, northPlant]), [northPlant, southPlant]);
 });
 
+test('a pine overhanging the next grass tile draws over its cap and supports', () => {
+  const pine = { column: 0, row: 0, elevation: 2, layer: 'prop', frame: 'tree_pineDefaultA_NE',
+    scatter: { x: 29, y: 15, scale: 1 } };
+  const grass = { ground: 'grass', openings: 0, elevation: 2 };
+  const neighbor = ridgeTerrainPlacements(near(pine, 'SE'), grass);
+  assert.deepEqual(orderRidgeArtwork([pine, ...neighbor]), [...neighbor, pine]);
+  const raised = ridgeTerrainPlacements(near(pine, 'SE'), { ...grass, elevation: 3 });
+  assert.deepEqual(orderRidgeArtwork([pine, ...raised]), [pine, ...raised]);
+});
+
 test('trail art ends at the ramp while the trail edges remain connected', () => {
   const before = ridgeOpening('NW'), after = ridgeOpening('SE');
   const route = { ground: 'trail', openings: before | after, elevation: 0 };

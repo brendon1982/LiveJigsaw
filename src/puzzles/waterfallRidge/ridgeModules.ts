@@ -1,3 +1,5 @@
+import { ridgeFrameAnchors } from './assets/ridgeFrameAnchors.ts';
+
 export type RidgeFrame = string;
 export type RidgePoint = { column: number; row: number };
 export type RidgeGround = 'grass' | 'trail' | 'river' | 'pond';
@@ -35,10 +37,66 @@ export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
 }
 
 export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
-  return [...placements].sort((a, b) => Number(b.layer === 'underlay') - Number(a.layer === 'underlay') ||
+  const ordered = [...placements].sort((a, b) => Number(b.layer === 'underlay') - Number(a.layer === 'underlay') ||
     artworkDiagonal(a) - artworkDiagonal(b) || layers[a.layer] - layers[b.layer] ||
     a.elevation - b.elevation || propGroundDepth(a) - propGroundDepth(b) ||
     Number(isDoubleLedge(b)) - Number(isDoubleLedge(a)) || a.column - b.column || ledgeSide(a) - ledgeSide(b));
+  return drawGrassBeforePlants(ordered);
+}
+
+function drawGrassBeforePlants(ordered: readonly RidgePlacement[]) {
+  const site = (at: RidgePoint, elevation: number) => `${ridgePointKey(at)}:${elevation}`;
+  const caps = new Map<string, RidgePlacement>();
+  const supports = new Map<string, RidgePlacement[]>();
+  for (const art of ordered) {
+    if (art.layer === 'terrain' && art.frame === grassArt.frame) caps.set(site(art, art.elevation), art);
+    if (art.layer === 'cliff') {
+      const id = ridgePointKey(art);
+      const stack = supports.get(id) ?? [];
+      stack.push(art);
+      supports.set(id, stack);
+    }
+  }
+
+  const drawn = new Set<RidgePlacement>();
+  const result: RidgePlacement[] = [];
+  const draw = (art: RidgePlacement) => {
+    if (drawn.has(art)) return;
+    drawn.add(art);
+    result.push(art);
+  };
+  for (const art of ordered) {
+    if (art.layer === 'prop' && art.scatter) {
+      // A flat neighbor on the same terrace is just ground, not a foreground occluder.
+      for (let row = art.row - 1; row <= art.row + 1; row++) {
+        for (let column = art.column - 1; column <= art.column + 1; column++) {
+          const at = { column, row };
+          const cap = caps.get(site(at, art.elevation));
+          if (!cap || drawn.has(cap) || !overlapsGrass(art, cap)) continue;
+          for (const support of supports.get(ridgePointKey(at)) ?? []) {
+            if (support.elevation < cap.elevation) draw(support);
+          }
+          draw(cap);
+        }
+      }
+    }
+    draw(art);
+  }
+  return result;
+}
+
+function overlapsGrass(plant: RidgePlacement, grass: RidgePlacement) {
+  const anchor = ridgeFrameAnchors[plant.frame as keyof typeof ridgeFrameAnchors];
+  if (!anchor || !plant.scatter) return false;
+  const { x, y, scale } = plant.scatter;
+  const center = projectRidge(plant);
+  const tile = projectRidge(grass);
+  const left = center.x + x - anchor.x * scale;
+  const top = center.y + y - anchor.y * scale;
+  const gapX = Math.max(0, left - tile.x, tile.x - left - anchor.width * scale);
+  const gapY = Math.max(0, top - tile.y, tile.y - top - anchor.height * scale);
+  const { halfWidth, halfHeight } = ridgeProjection;
+  return gapX / halfWidth + gapY / halfHeight <= 1 + 1 / halfHeight;
 }
 
 function artworkDiagonal(art: RidgePlacement) {

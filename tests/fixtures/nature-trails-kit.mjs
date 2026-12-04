@@ -23,8 +23,11 @@ export function visibleRidgeFrames({ placements, framing }, { width, height }) {
 export function frameRidgeFixture(artwork, { width, height }) {
   const bounds = artwork.map(placement => {
     const { x, y } = projectRidge(placement, placement.elevation);
+    const { x: offsetX, y: offsetY, scale } = placement.scatter ?? { x: 0, y: 0, scale: 1 };
     const anchor = ridgeFrameAnchors[placement.frame];
-    return { left: x - anchor.x, top: y - anchor.y, right: x - anchor.x + anchor.width, bottom: y - anchor.y + anchor.height };
+    const left = x + offsetX - anchor.x * scale;
+    const top = y + offsetY - anchor.y * scale;
+    return { left, top, right: left + anchor.width * scale, bottom: top + anchor.height * scale };
   });
   const left = Math.min(...bounds.map(box => box.left));
   const top = Math.min(...bounds.map(box => box.top));
@@ -41,6 +44,13 @@ export function ridgePageProbe(viewport) {
   const offscreen = dryRidgeFixture().filter(({ frame }) => ridgeFrameAnchors[frame].page !== terrainPage);
   fixture.placements.push(...offscreen.map(placement => ({ ...placement, column: placement.column + 100 })));
   return fixture;
+}
+
+export function ridgeTreeSeamFixture() {
+  const grass = { ground: 'grass', openings: 0, elevation: 1 };
+  const tree = { ...point(0, 0), elevation: 1, layer: 'prop', frame: 'tree_pineDefaultA_NE',
+    scatter: { x: 29, y: 15, scale: 1 } };
+  return [...ridgeTerrainPlacements(point(0, 0), grass), ...ridgeTerrainPlacements(point(1, 0), grass), tree];
 }
 
 function patch(columns, rows, elevationAt) {

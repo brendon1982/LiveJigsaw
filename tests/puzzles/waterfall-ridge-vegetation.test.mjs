@@ -184,3 +184,25 @@ test('vegetation footprints respect routes, slopes, elevation changes, landmark 
   }
   assert.ok(plants > 100);
 });
+
+test('roots leave room for cliff feet along straight faces and projecting corners', () => {
+  const cells = grassland('grove', 8, ({ column, row }) => column < 0 && row < 0
+    ? { elevation: 2 } : {});
+  const { halfWidth, halfHeight } = ridgeProjection;
+  const tileSize = halfWidth * Math.SQRT2;
+  let edgePlants = 0;
+  let cornerPlants = 0;
+  for (let seed = 0; seed < 12; seed++) {
+    for (const plant of place(cells, seed).filter(art => art.scatter && art.elevation === 0)) {
+      if (plant.column !== 0 && plant.row !== 0) continue;
+      const { x, y } = plant.scatter;
+      const column = plant.column + (y / halfHeight + x / halfWidth) / 2;
+      const row = plant.row + (y / halfHeight - x / halfWidth) / 2;
+      const distance = Math.hypot(Math.max(0, column + 0.5), Math.max(0, row + 0.5)) * tileSize;
+      assert.ok(distance >= root(plant).radius + 18, `${plant.frame} in the cliff foot at ${key(plant)}`);
+      if (plant.column === 0 && plant.row === 0) cornerPlants++;
+      else if (plant.column < 0 || plant.row < 0) edgePlants++;
+    }
+  }
+  assert.ok(edgePlants > 20 && cornerPlants > 0, 'plants can still grow beside cliffs');
+});

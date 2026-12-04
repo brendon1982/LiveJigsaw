@@ -504,6 +504,19 @@ scenario('Nature Trails kit renders dry and wet joins without clipping', async (
   assert.deepEqual(errors, []);
 });
 
+scenario('Nature Trails keeps a pine trunk visible across a flat grass seam', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?treeSeam`);
+  const { frames, bounds } = await readRidgeRender(page, errors);
+  const pine = bounds[frames.findIndex(({ frame }) => frame === 'tree_pineDefaultA_NE')];
+  const image = PNG.sync.read(await canvas.screenshot());
+  const x = pine.x + 25;
+  const y = pine.y + 125;
+  const offset = (y * image.width + x) * 4;
+  assert.deepEqual([...image.data.subarray(offset, offset + 3)], [219, 127, 101], 'trunk pixel over neighboring grass');
+  assert.deepEqual(errors, []);
+});
+
 scenario('Nature Trails renders trail ramps, stair outcrops, ponds and multi-feature creeks', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const scenes = [

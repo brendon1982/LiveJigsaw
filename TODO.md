@@ -12,6 +12,7 @@
 - [ ] More procedural puzzles.
 - [ ] Achievements.
 - [ ] Swimming fish puzzle, from adventurers apprentice mini game.
+- [ ] Show reference. No guide disallows reference
 
 # Draft Game Backstory
 Jigsaws 4 My Wife started out as a game I to use all of the game assets I have purchased over the years but never done anything with. She loves jigsaws, I love making games that never get released, it was a match made in heaven. It quickly expanded into her requesting art styles beyond those found in game asset packs. So I went out and purchased more art! Then at some point I found myself with a releasable game.

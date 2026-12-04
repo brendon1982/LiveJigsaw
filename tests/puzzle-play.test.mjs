@@ -10,6 +10,7 @@ import { createPuzzle, puzzleSizePresets } from '../src/domain/puzzleSizes.ts';
 import { seededRandom } from '../src/domain/seededRandom.ts';
 import { saveVersion } from '../src/persistence/saveMigrations.ts';
 import { generateNatureTrails } from '../src/puzzles/natureTrails/ridgeLayout.ts';
+import { ridgeFrameAnchors } from '../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
 import { visibleRidgeFrames } from './fixtures/nature-trails-kit.mjs';
 
 const scenarios = [];
@@ -552,14 +553,24 @@ scenario('Nature Trails joins single- and double-height cliff feet', async (t) =
   ];
   for (const { side, x, towardShortRidge, tall, short } of joins) {
     await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?heightJoin${side === 'SW' ? '&mirror' : ''}`);
-    const { frames } = await readRidgeRender(page, errors);
+    const { frames, bounds } = await readRidgeRender(page, errors);
     const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? `tmp/ridge-height-join-${side}.png` : undefined;
     const image = PNG.sync.read(await canvas.screenshot({ path }));
     function pixel(x, y) {
       const offset = (y * image.width + x) * 4;
       return [...image.data.subarray(offset, offset + 3)];
     }
-    assert.ok(frames.some(({ frame }) => frame === `derived_double_cliff_top_stone_${side}`), `${side}: continuous tall face`);
+    const cliffFrame = `derived_double_cliff_top_stone_${side}`;
+    const cliff = bounds[frames.findIndex(({ frame }) => frame === cliffFrame)];
+    assert.ok(cliff, `${side}: continuous tall face`);
+    const anchor = ridgeFrameAnchors[cliffFrame];
+    const cliffX = cliff.x + anchor.x * cliff.scale;
+    const cliffY = cliff.y + anchor.y * cliff.scale;
+    for (const run of [16, 24, 32, 40, 48]) {
+      const rimX = cliffX - run * towardShortRidge * cliff.scale;
+      const rimY = cliffY + (-192 + run / 2) * cliff.scale;
+      assert.deepEqual(pixel(Math.floor(rimX), Math.floor(rimY)), [47, 231, 197], `${side}: flat grass at the rim (${run})`);
+    }
     assert.deepEqual(pixel(x - 3 * towardShortRidge, 259), tall, `${side}: tall face reaches the join`);
     assert.deepEqual(pixel(x + 3 * towardShortRidge, 259), short, `${side}: short face reaches the join`);
     assert.deepEqual(pixel(x, 268), [47, 231, 197], `${side}: grass below the joined feet`);

@@ -7,6 +7,10 @@ const source = process.argv[2] ?? join('tmp', 'Puzzle', 'Isometric');
 const output = join('src', 'puzzles', 'natureTrails', 'assets');
 const pageLimit = 2048;
 const padding = 2;
+const groundCenter = { x: 256, y: 315 };
+const halfWidth = 64;
+const halfHeight = 32;
+const terraceHeight = 80;
 const directions = ['NE', 'SE', 'SW', 'NW'];
 const oriented = (name, orientations = directions) => orientations.map(direction => `${name}_${direction}`);
 const routes = ['path', 'river'].flatMap(route => [
@@ -21,8 +25,12 @@ const seamTreatedNames = [
     .flatMap(shape => oriented(`ground_river${shape}`)),
   ...['rock', 'stone'].flatMap(material => oriented(`cliff_block_${material}`, ['NE', 'SE'])),
 ];
-const doubleCliffNames = ['top', 'cornerTop', 'cornerInnerTop'].flatMap(shape =>
+const cliffRimNames = ['top', 'cornerTop', 'cornerInnerTop'].flatMap(shape =>
   ['rock', 'stone'].flatMap(material => oriented(`cliff_${shape}_${material}`)));
+const cliffRims = new Set(cliffRimNames);
+const grassSource = PNG.sync.read(readFileSync(join(source, 'ground_grass_NE.png')));
+const grassSample = ((groundCenter.y + 8) * grassSource.width + groundCenter.x) * 4;
+const grass = grassSource.data.subarray(grassSample, grassSample + 3);
 
 function frameInventory() {
   const sources = new Map();
@@ -39,7 +47,7 @@ function frameInventory() {
     if (!sources.has(sourceName)) throw new Error(`Missing source frame: ${sourceName}`);
     sources.set(`derived_${name}`, sourceName);
   }
-  for (const name of doubleCliffNames) {
+  for (const name of cliffRimNames) {
     if (!sources.has(name)) throw new Error(`Missing source frame: ${name}`);
     sources.set(`derived_double_${name}`, name);
   }
@@ -66,8 +74,8 @@ function prepareCliffFace(image) {
 }
 
 function prepareFlatCap(image, depth = 0) {
-  const centerX = 256, centerY = 315 + depth;
-  const sample = ((315 + 8) * image.width + centerX) * 4;
+  const centerX = groundCenter.x, centerY = groundCenter.y + depth;
+  const sample = ((groundCenter.y + 8) * image.width + centerX) * 4;
   const surface = [...image.data.subarray(sample, sample + 3), 255];
   image.data.fill(0);
   for (let y = -32; y <= 32; y += 1) {
@@ -79,8 +87,34 @@ function prepareFlatCap(image, depth = 0) {
   }
 }
 
+function blendCliffRimIntoGrass(name, image, height) {
+  const [, shape, , facing] = name.split('_');
+  const steps = [[halfWidth, -halfHeight], [halfWidth, halfHeight],
+    [-halfWidth, halfHeight], [-halfWidth, -halfHeight]];
+  const back = (directions.indexOf(facing) + 2) % directions.length;
+  const first = steps[back];
+  const second = steps[(back + 1) % directions.length];
+  const caps = shape === 'top' ? [first] : shape === 'cornerInnerTop' ? [first, second]
+    : [[first[0] + second[0], first[1] + second[1]]];
+
+  for (let y = 0; y < image.height; y += 1) {
+    for (let x = 0; x < image.width; x += 1) {
+      const offset = (y * image.width + x) * 4;
+      if (!image.data[offset + 3]) continue;
+      // Match the flat cap at the join, then let the authored lip shading take over.
+      const distanceFromCap = ([dx, dy]) => Math.abs(x + 0.5 - groundCenter.x - dx) / 2 +
+        Math.abs(y - groundCenter.y - dy + height) - halfHeight;
+      const distance = Math.min(...caps.map(distanceFromCap));
+      const blend = Math.max(0, Math.min(1, (4 - distance) / 2));
+      if (!blend) continue;
+      for (let channel = 0; channel < grass.length; channel += 1) {
+        image.data[offset + channel] = Math.round(image.data[offset + channel] * (1 - blend) + grass[channel] * blend);
+      }
+    }
+  }
+}
+
 function extendCliffFace(image) {
-  const terraceHeight = 80;
   const extended = new PNG({ width: image.width, height: image.height });
   for (let x = 0; x < image.width; x += 1) {
     const pixel = y => (y * image.width + x) * 4;
@@ -152,10 +186,12 @@ function trimFrame(name, image) {
 }
 
 function readFrame(name, sourceName) {
-  const image = PNG.sync.read(readFileSync(join(source, `${sourceName}.png`)));
+  let image = PNG.sync.read(readFileSync(join(source, `${sourceName}.png`)));
   if (image.width !== 512 || image.height !== 512) throw new Error(`Unexpected source registration: ${name}`);
-  if (name.startsWith('derived_double_')) return trimFrame(name, extendCliffFace(image));
-  if (name !== sourceName) treatSeams(name, image);
+  const doubleHeight = name.startsWith('derived_double_');
+  if (doubleHeight) image = extendCliffFace(image);
+  if (cliffRims.has(sourceName)) blendCliffRimIntoGrass(sourceName, image, terraceHeight * (doubleHeight ? 2 : 1));
+  else if (name !== sourceName) treatSeams(name, image);
   return trimFrame(name, image);
 }
 
@@ -223,7 +259,7 @@ for (const page of packPages(inventory)) {
   writePage(pageIndex, page);
   // Registration is the center of the ground diamond in the original PNG, not the sprite bounds.
   for (const { name, left, top, width, height } of page.frames) {
-    anchors.push(`  ${name}: { x: ${256 - left}, y: ${315 - top}, width: ${width}, height: ${height}, page: ${pageIndex} },`);
+    anchors.push(`  ${name}: { x: ${groundCenter.x - left}, y: ${groundCenter.y - top}, width: ${width}, height: ${height}, page: ${pageIndex} },`);
   }
   pageIndex += 1;
 }

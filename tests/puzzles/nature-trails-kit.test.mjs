@@ -90,6 +90,27 @@ test('double-height cliff frames preserve the grassy lip and foot with one opaqu
   }
 });
 
+test('cliff rims match the grass at the diagonal join and its tips', () => {
+  const grass = registeredPixel('derived_ground_grass_NE', 0, 0).slice(0, 3);
+  for (const material of ['rock', 'stone']) {
+    for (const [shape, direction, points] of [
+      ['top', 'SE', [[-48, -88], [-32, -96], [-16, -104]]],
+      ['top', 'SW', [[16, -103], [32, -95], [64, -79]]],
+      ['cornerTop', 'SE', [[0, -111]]],
+      ['cornerInnerTop', 'SE', [[-32, -96], [32, -95], [64, -79]]],
+    ]) {
+      for (const [prefix, rise] of [['', 0], ['derived_double_', 80]]) {
+        const frame = `${prefix}cliff_${shape}_${material}_${direction}`;
+        for (const [x, y] of points) {
+          const pixel = registeredPixel(frame, x, y - rise);
+          assert.ok(pixel[3] > 0, `${frame} covers the join at ${x},${y}`);
+          assert.deepEqual(pixel.slice(0, 3), grass, `${frame} matches grass at ${x},${y}`);
+        }
+      }
+    }
+  }
+});
+
 test('atlas pages are bounded and match the manifest without duplicate frames or overlapping gutters', () => {
   assert.ok(pages.length > 1);
   assert.deepEqual(atlasFiles.sort(), pages.flatMap((_, index) => [`ridge-${index}.png`, `ridge-${index}.xml`]).sort());

@@ -3,7 +3,7 @@ import type { RidgeCell, RidgeDirection, RidgePlacement, RidgePoint } from './ri
 
 type CliffSite = RidgePoint & RidgeCell;
 type FaceShape = keyof typeof faceDesigns;
-type Face = { wall: CliffSite; facing: RidgeDirection; shape: FaceShape; elevation: number };
+type Face = { wall: CliffSite; facing: RidgeDirection; shape: FaceShape; elevation: number; meetsTallerCliff?: boolean };
 type CliffFaces = { ledge: CliffSite; faces: Face[] };
 const faceDesigns = {
   edge: { rim: 'top_', wall: '' },
@@ -89,6 +89,7 @@ export function placeRidgeCliffArtwork(
     const faces: Face[] = [];
     for (let elevation = ledge.elevation; elevation < highest; elevation += 1) {
       const covered = new Set<number>();
+      const shortRims = new Set<number>();
       for (const { index, next, firstHeight, secondHeight, diagonal, base, top, facing } of corners) {
         if (elevation < base || top <= elevation) continue;
         const first = sides[index].wall;
@@ -98,8 +99,14 @@ export function placeRidgeCliffArtwork(
           continue;
         }
         if (!first || !second || firstHeight <= elevation || secondHeight <= elevation) continue;
-        if (!first.slope && !second.slope && !covered.has(index) && !covered.has(next) &&
-            hasCliffRim(first, elevation) === hasCliffRim(second, elevation)) {
+        if (!first.slope && !second.slope && !covered.has(index) && !covered.has(next)) {
+          const firstRim = hasCliffRim(first, elevation);
+          const secondRim = hasCliffRim(second, elevation);
+          if (firstRim !== secondRim) {
+            // At a front join the short rim ends against the tall face, not in front of it.
+            if (facing === 'SE') shortRims.add(firstRim ? index : next);
+            continue;
+          }
           const wall = facing === 'SE' ? second : first;
           faces.push({ wall, facing, shape: 'inner', elevation });
           covered.add(index);
@@ -108,7 +115,7 @@ export function placeRidgeCliffArtwork(
       }
       for (const [index, { direction, wall, base }] of sides.entries()) {
         if (wall && base !== undefined && elevation >= base && wall.elevation > elevation && !covered.has(index)) {
-          faces.push({ wall, facing: ridgeOpposite(direction), shape: 'edge', elevation });
+          faces.push({ wall, facing: ridgeOpposite(direction), shape: 'edge', elevation, meetsTallerCliff: shortRims.has(index) });
         }
       }
     }
@@ -128,9 +135,12 @@ export function placeRidgeCliffArtwork(
       const material = wall.cliff ?? 'rock';
       const design = faceDesigns[shape][rim || upper ? 'rim' : 'wall'];
       const steps = shape === 'outer' ? 'stepsCorner_' : 'steps_';
-      const frame = outcrop.has(face) ? `cliff_${steps}${material}_${facing}` :
+      const stair = outcrop.has(face);
+      const frame = stair ? `cliff_${steps}${material}_${facing}` :
         `${upper ? 'derived_double_' : ''}cliff_${design}${material}_${facing}`;
-      placements.push({ column: ledge.column, row: ledge.row, elevation, frame, layer: 'ledge', tint: wall.tint });
+      const art: RidgePlacement = { column: ledge.column, row: ledge.row, elevation, frame, layer: 'ledge', tint: wall.tint };
+      if (face.meetsTallerCliff && !stair) art.trimCliffRim = facing === 'SW' ? 'left' : 'right';
+      placements.push(art);
       if (upper && shape === 'edge' && (facing === 'SE' || facing === 'SW') && ledge.ground === 'grass' && !ledge.slope &&
           wall.ground === 'grass' && !reserved.has(ridgePointKey(ledge)) && !reserved.has(ridgePointKey(wall)) &&
           !buttresses.has(ridgePointKey(ledge)) &&

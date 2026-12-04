@@ -529,6 +529,29 @@ scenario('Nature Trails keeps a tree visible in front of a cliff corner', async 
   assert.deepEqual(errors, []);
 });
 
+scenario('Nature Trails joins single- and double-height cliff feet', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  const joins = [
+    { side: 'SE', x: 193, towardShortRidge: 1, tall: [156, 192, 197], short: [91, 112, 115] },
+    { side: 'SW', x: 321, towardShortRidge: -1, tall: [91, 112, 115], short: [156, 192, 197] },
+  ];
+  for (const { side, x, towardShortRidge, tall, short } of joins) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?heightJoin${side === 'SW' ? '&mirror' : ''}`);
+    const { frames } = await readRidgeRender(page, errors);
+    const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? `tmp/ridge-height-join-${side}.png` : undefined;
+    const image = PNG.sync.read(await canvas.screenshot({ path }));
+    function pixel(x, y) {
+      const offset = (y * image.width + x) * 4;
+      return [...image.data.subarray(offset, offset + 3)];
+    }
+    assert.ok(frames.some(({ frame }) => frame === `derived_double_cliff_top_stone_${side}`), `${side}: continuous tall face`);
+    assert.deepEqual(pixel(x - 3 * towardShortRidge, 259), tall, `${side}: tall face reaches the join`);
+    assert.deepEqual(pixel(x + 3 * towardShortRidge, 259), short, `${side}: short face reaches the join`);
+    assert.deepEqual(pixel(x, 268), [47, 231, 197], `${side}: grass below the joined feet`);
+  }
+  assert.deepEqual(errors, []);
+});
+
 scenario('Nature Trails renders trail ramps, stair outcrops, ponds and multi-feature creeks', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const scenes = [

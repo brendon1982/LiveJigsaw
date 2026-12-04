@@ -24,6 +24,7 @@ export type RidgePlacement = RidgePoint & {
   elevation: number;
   layer: RidgeLayer;
   tint?: number;
+  trimCliffRim?: 'left' | 'right';
   scatter?: { x: number; y: number; scale: number };
 };
 

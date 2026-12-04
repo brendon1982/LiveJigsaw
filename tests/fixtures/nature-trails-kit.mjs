@@ -65,6 +65,20 @@ export function ridgeTreeCornerFixture() {
     ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1), tree];
 }
 
+export function ridgeHeightJoinFixture(mirror) {
+  const cells = [];
+  for (let row = 0; row < 4; row++) {
+    for (let column = 0; column < 4; column++) {
+      const [across, along] = mirror ? [row, column] : [column, row];
+      const elevation = across === 0 ? 2 : along < 2 ? 1 : 0;
+      cells.push({ column, row, ground: 'grass', openings: 0, elevation, cliff: 'stone' });
+    }
+  }
+  const find = at => cells.find(cell => ridgePointKey(at) === ridgePointKey(cell));
+  return [...cells.flatMap(cell => ridgeTerrainPlacements(cell, cell)),
+    ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1)];
+}
+
 function patch(columns, rows, elevationAt) {
   const cells = new Map();
   const put = (at, cell) => cells.set(ridgePointKey(at), { ...at, ...cell });

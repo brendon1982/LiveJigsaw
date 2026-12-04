@@ -517,6 +517,18 @@ scenario('Nature Trails keeps a pine trunk visible across a flat grass seam', as
   assert.deepEqual(errors, []);
 });
 
+scenario('Nature Trails keeps a tree visible in front of a cliff corner', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?treeCorner`);
+  const { frames, bounds } = await readRidgeRender(page, errors);
+  assert.ok(frames.some(({ frame }) => frame === 'cliff_cornerTop_stone_SE'));
+  const tree = bounds[frames.findIndex(({ frame }) => frame === 'tree_fat_darkh_NE')];
+  const image = PNG.sync.read(await canvas.screenshot());
+  const offset = ((tree.y + 34) * image.width + tree.x + 50) * 4;
+  assert.deepEqual([...image.data.subarray(offset, offset + 3)], [45, 173, 178], 'tree foliage over the cliff corner');
+  assert.deepEqual(errors, []);
+});
+
 scenario('Nature Trails renders trail ramps, stair outcrops, ponds and multi-feature creeks', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const scenes = [

@@ -1,4 +1,5 @@
 import { ridgeFrameAnchors } from '../../src/puzzles/waterfallRidge/assets/ridgeFrameAnchors.ts';
+import { placeRidgeCliffArtwork } from '../../src/puzzles/waterfallRidge/ridgeCliffArtwork.ts';
 import {
   fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeModules,
   ridgeOpening, ridgePointKey, ridgeShoreCorners, ridgeStep, ridgeTerrainPlacements,
@@ -51,6 +52,17 @@ export function ridgeTreeSeamFixture() {
   const tree = { ...point(0, 0), elevation: 1, layer: 'prop', frame: 'tree_pineDefaultA_NE',
     scatter: { x: 29, y: 15, scale: 1 } };
   return [...ridgeTerrainPlacements(point(0, 0), grass), ...ridgeTerrainPlacements(point(1, 0), grass), tree];
+}
+
+export function ridgeTreeCornerFixture() {
+  const grass = { ground: 'grass', openings: 0, elevation: 0, cliff: 'stone' };
+  const lower = [point(0, 1), point(1, 0), point(1, 1)].map(at => ({ ...at, ...grass }));
+  const cells = [{ ...point(0, 0), ...grass, elevation: 1 }, ...lower];
+  const tree = { ...point(0, 1), elevation: 0, layer: 'prop', frame: 'tree_fat_darkh_NE',
+    scatter: { x: 38, y: 12, scale: 1 } };
+  const find = at => cells.find(cell => ridgePointKey(at) === ridgePointKey(cell));
+  return [...cells.flatMap(cell => ridgeTerrainPlacements(cell, cell)),
+    ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1), tree];
 }
 
 function patch(columns, rows, elevationAt) {

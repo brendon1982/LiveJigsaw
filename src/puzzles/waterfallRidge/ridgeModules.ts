@@ -41,7 +41,7 @@ export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
     artworkDiagonal(a) - artworkDiagonal(b) || layers[a.layer] - layers[b.layer] ||
     a.elevation - b.elevation || propGroundDepth(a) - propGroundDepth(b) ||
     Number(isDoubleLedge(b)) - Number(isDoubleLedge(a)) || a.column - b.column || ledgeSide(a) - ledgeSide(b));
-  return drawGrassBeforePlants(ordered);
+  return drawSceneryInFrontOfCorners(drawGrassBeforePlants(ordered));
 }
 
 function drawGrassBeforePlants(ordered: readonly RidgePlacement[]) {
@@ -86,17 +86,68 @@ function drawGrassBeforePlants(ordered: readonly RidgePlacement[]) {
 }
 
 function overlapsGrass(plant: RidgePlacement, grass: RidgePlacement) {
-  const anchor = ridgeFrameAnchors[plant.frame as keyof typeof ridgeFrameAnchors];
-  if (!anchor || !plant.scatter) return false;
-  const { x, y, scale } = plant.scatter;
-  const center = projectRidge(plant);
-  const tile = projectRidge(grass);
-  const left = center.x + x - anchor.x * scale;
-  const top = center.y + y - anchor.y * scale;
-  const gapX = Math.max(0, left - tile.x, tile.x - left - anchor.width * scale);
-  const gapY = Math.max(0, top - tile.y, tile.y - top - anchor.height * scale);
+  const bounds = artworkBounds(plant);
+  if (!bounds) return false;
+  const tile = projectRidge(grass, grass.elevation);
+  const gapX = Math.max(0, bounds.left - tile.x, tile.x - bounds.right);
+  const gapY = Math.max(0, bounds.top - tile.y, tile.y - bounds.bottom);
   const { halfWidth, halfHeight } = ridgeProjection;
   return gapX / halfWidth + gapY / halfHeight <= 1 + 1 / halfHeight;
+}
+
+function drawSceneryInFrontOfCorners(ordered: RidgePlacement[]) {
+  const corners = ordered.flatMap((art, index) => art.layer === 'ledge' &&
+    /^(?:derived_double_)?cliff_cornerTop_\w+_SE$/.test(art.frame) ? [{ art, index, bounds: artworkBounds(art) }] : []);
+  if (!corners.length) return ordered;
+
+  const delayed = new Map<number, RidgePlacement[]>();
+  const lastPropSlot = new Map<number, number>();
+  const result: RidgePlacement[] = [];
+  for (const [index, art] of ordered.entries()) {
+    let slot = index;
+    if (art.layer === 'prop') {
+      // Keep scenery on each terrace back to front even when a cliff delays one prop.
+      slot = Math.max(slot, lastPropSlot.get(art.elevation) ?? index);
+      const bounds = artworkBounds(art);
+      if (bounds) {
+        for (const corner of corners) {
+          if (corner.index <= slot || corner.art.elevation !== art.elevation || !corner.bounds) continue;
+          if (bounds.left >= corner.bounds.right || bounds.right <= corner.bounds.left ||
+              bounds.top >= corner.bounds.bottom || bounds.bottom <= corner.bounds.top) continue;
+          if (isInFrontOfCorner(art, corner.art)) slot = corner.index;
+        }
+      }
+      lastPropSlot.set(art.elevation, slot);
+    }
+    if (slot > index) {
+      const props = delayed.get(slot) ?? [];
+      props.push(art);
+      delayed.set(slot, props);
+    } else {
+      result.push(art, ...(delayed.get(index) ?? []));
+    }
+  }
+  return result;
+}
+
+function isInFrontOfCorner(prop: RidgePlacement, corner: RidgePlacement) {
+  const { halfWidth, halfHeight } = ridgeProjection;
+  const root = projectRidge(prop, prop.elevation);
+  const receivingTile = projectRidge(corner, corner.elevation);
+  // The convex front corner sits at the back vertex of its receiving tile.
+  const sideways = Math.abs(root.x + (prop.scatter?.x ?? 0) - receivingTile.x);
+  const cliffFoot = receivingTile.y - halfHeight - Math.min(sideways / halfWidth, 1) * halfHeight;
+  return root.y + (prop.scatter?.y ?? 0) > cliffFoot;
+}
+
+function artworkBounds(art: RidgePlacement) {
+  const anchor = ridgeFrameAnchors[art.frame as keyof typeof ridgeFrameAnchors];
+  if (!anchor) return;
+  const { x, y, scale } = art.scatter ?? { x: 0, y: 0, scale: 1 };
+  const center = projectRidge(art, art.elevation);
+  const left = center.x + x - anchor.x * scale;
+  const top = center.y + y - anchor.y * scale;
+  return { left, top, right: left + anchor.width * scale, bottom: top + anchor.height * scale };
 }
 
 function artworkDiagonal(art: RidgePlacement) {

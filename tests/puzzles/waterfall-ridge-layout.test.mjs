@@ -217,6 +217,21 @@ test('a pine overhanging the next grass tile draws over its cap and supports', (
   assert.deepEqual(orderRidgeArtwork([pine, ...raised]), [pine, ...raised]);
 });
 
+test('a projecting cliff corner draws behind scenery rooted in front of its foot', () => {
+  const corner = { column: 0, row: 0, elevation: 0, layer: 'ledge', frame: 'cliff_cornerTop_stone_SE' };
+  const tree = { column: -1, row: 0, elevation: 0, layer: 'prop', frame: 'tree_fat_darkh_NE',
+    scatter: { x: 38, y: 12, scale: 1 } };
+  const foregroundTree = { ...tree, scatter: { ...tree.scatter, y: 14 } };
+  const behind = { ...tree, scatter: { ...tree.scatter, y: -14 } };
+  const higher = { ...tree, elevation: 1 };
+  const foregroundCliff = { ...corner, column: 1, elevation: 1 };
+  for (const rim of [corner, { ...corner, frame: 'derived_double_cliff_cornerTop_stone_SE' }]) {
+    assert.deepEqual(orderRidgeArtwork([foregroundTree, rim, tree, behind]), [behind, rim, tree, foregroundTree]);
+    assert.deepEqual(orderRidgeArtwork([foregroundCliff, tree, rim]), [rim, tree, foregroundCliff]);
+    assert.deepEqual(orderRidgeArtwork([rim, higher]), [higher, rim]);
+  }
+});
+
 test('trail art ends at the ramp while the trail edges remain connected', () => {
   const before = ridgeOpening('NW'), after = ridgeOpening('SE');
   const route = { ground: 'trail', openings: before | after, elevation: 0 };

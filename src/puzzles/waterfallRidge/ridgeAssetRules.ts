@@ -17,7 +17,8 @@ const canopy = frames(/^tree_(?!palm)/);
 const palms = frames(/^tree_palm/);
 const looseStone = frames(/^(?:rock|stone)_/);
 const cacti = frames(/^cactus_/);
-const outcrops = frames(/^cliff_(?:block(?:Cave|Diagonal|Half|Quarter|Slope(?:Half)?Walls)|(?:corner|half|stepsCorner|top)\w*|cave|diagonal|large|rock|stone)_/);
+// Grass rims belong to real terrace edges, not freestanding outcrops.
+const outcrops = frames(/^cliff_(?!corner(?:Inner)?Top_)(?:block(?:Cave|Diagonal|Half|Quarter|Slope(?:Half)?Walls)|(?:corner|half|stepsCorner)\w*|cave|diagonal|large|rock|stone)_/);
 const tilledSoil = frames(/^crops_dirt/);
 const crops = frames(/^(?:crop_|crops_(?:bamboo|corn|leafs|wheat))/);
 const fences = frames(/^fence_/);

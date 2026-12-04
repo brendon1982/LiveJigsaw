@@ -11,8 +11,10 @@ import {
 const origin = { column: 0, row: 0 };
 const key = ridgePointKey;
 const onlyOrigin = at => key(at) === key(origin);
+const grassRim = /^cliff_(?:top(?:Diagonal)?|corner(?:Inner)?Top)_/;
 const terrainOrLandmark = /^(?:ground_|cliff_(?:block_|blockSlope_|steps_)|bridge_|bed(?:_|$)|campfire_|tent_|cliff_waterfall)/;
-const decorationInventory = Object.keys(ridgeFrameAnchors).filter(frame => !terrainOrLandmark.test(frame.replace(/^derived_/, '')));
+const decorationInventory = Object.keys(ridgeFrameAnchors)
+  .filter(frame => !terrainOrLandmark.test(frame.replace(/^derived_/, '')) && !grassRim.test(frame));
 
 function clearing(cover, surface = () => ({})) {
   const cells = [];
@@ -132,6 +134,12 @@ test('gardens and cliff outcrops leave room for routes, terrace slopes, and land
     assert.equal(sample(cells, 500, at => trail(at)?.ground === 'trail').size, 0);
     assert.equal(sample(cells, 500, onlyOrigin, new Set([key(ridgeStep('NW'))])).size, 0);
   }
+});
+
+test('grass-trimmed cliff faces are never scattered on flat ground as outcrops', () => {
+  const seen = [...sample(clearing('scree'), 24000)];
+  assert.ok(seen.some(frame => frame.startsWith('cliff_')), 'Exercise the outcrop choices');
+  assert.deepEqual(seen.filter(frame => grassRim.test(frame)), []);
 });
 
 test('decoration placement is repeatable and keeps the whole sprite in frame', () => {

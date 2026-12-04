@@ -504,10 +504,12 @@ scenario('Nature Trails kit renders dry and wet joins without clipping', async (
 scenario('Nature Trails renders stairs between terraces, ponds and multi-feature creeks', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const scenes = [
-    { seed: 1, width: 768, height: 432, frames: ['tent_detailedOpen_NE', 'cliff_steps_rock_SW'], wet: false },
+    { seed: 1, width: 768, height: 432, frames: ['tent_detailedOpen_NE', 'cliff_steps_rock_SW',
+      'cliff_cornerInnerTop_rock_SE', 'cliff_cornerTop_rock_SE'], wet: false },
     { seed: 2, width: 768, height: 432, frames: ['derived_ground_riverOpen_NE', 'derived_ground_riverSideOpen_SW'], wet: true },
     { seed: 4, width: 500, height: 320, frames: ['cliff_waterfallTop_rock_SE', 'bridge_center_stoneRound_SW',
-      'bridge_side_stoneRound_SW', 'bridge_side_stoneRound_NE', 'tent_smallClosed_NW', 'cliff_steps_rock_NW'], wet: true },
+      'bridge_side_stoneRound_SW', 'bridge_side_stoneRound_NE', 'tent_smallClosed_NW', 'cliff_steps_rock_NW',
+      'cliff_cornerInnerTop_stone_SE', 'cliff_cornerTop_stone_SE', 'cliff_large_stone_SW'], wet: true },
     { seed: 50, width: 768, height: 432, frames: ['cliff_steps_stone_SE', 'tent_detailedOpen_NE', 'tent_smallClosed_SW'], wet: false },
   ];
   for (const { seed, width, height, frames, wet } of scenes) {

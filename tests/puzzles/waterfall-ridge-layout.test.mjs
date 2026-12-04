@@ -130,17 +130,21 @@ function checkSurfaces({ cells, placements }, find) {
     assert.equal(surface.elevation, cell.elevation);
     assert.ok(ridgeTileVariants(cell).some(tile => tile.frame === surface.frame),
       `Illegal surface ${surface.frame} at ${key(surface)}`);
+    assert.equal(surface.tint, cell.ground === 'grass' ? cell.tint : undefined, surface.frame);
+  }
+  for (const art of placements.filter(art => art.layer === 'cliff' || art.frame === 'derived_ground_grass_NE')) {
+    assert.equal(art.tint, find(art).tint, art.frame);
   }
   return surfaces;
 }
 
 function canonicalPlacements({ cells, features, placements }) {
-  const terrain = cells.flatMap(cell => ridgeTerrainPlacements({ column: cell.column, row: cell.row }, cell)
-    .map(art => art.frame === 'derived_ground_grass_NE' ? { ...art, tint: cell.tint } : art));
+  const terrain = cells.flatMap(cell => ridgeTerrainPlacements({ column: cell.column, row: cell.row }, cell));
   const landmarks = features.flatMap(feature => feature.placements);
   const landmarkProps = new Set(landmarks.filter(art => art.layer === 'prop').map(key));
   const decorations = placements.filter(art => art.layer === 'prop' && !landmarkProps.has(key(art)));
-  return orderRidgeArtwork([...terrain, ...landmarks, ...decorations]);
+  const ledges = placements.filter(art => art.layer === 'ledge');
+  return orderRidgeArtwork([...terrain, ...ledges, ...landmarks, ...decorations]);
 }
 
 test('seeded ridges retain legal terrain, continuous water and reachable landmarks across viewport shapes', () => {
@@ -164,6 +168,42 @@ test('same seed and viewport repeat the ordered artwork, topology and effect anc
     assert.deepEqual(first, generateWaterfallRidge({ ...roomy }, seed));
     assert.deepEqual(first.placements, orderRidgeArtwork(first.placements));
   }
+});
+
+test('seeded ridges fit grassy ledges, corners and textured faces to exposed drops', () => {
+  const shapes = new Set();
+  for (const seed of seeds.slice(0, 16)) {
+    const { cells, features, placements } = generateWaterfallRidge(roomy, seed);
+    const grid = new Map(cells.map(cell => [key(cell), cell]));
+    const reserved = new Set(features.flatMap(feature => feature.reserved.map(key)));
+    for (const art of placements.filter(art => /^cliff_(?:top(?:Diagonal)?|corner(?:Inner)?Top)_/.test(art.frame))) {
+      assert.equal(art.layer, 'ledge', art.frame);
+    }
+    for (const art of placements.filter(art => art.layer === 'ledge')) {
+      const [, shape = '', material, facing] = /^cliff_(?:(\w+)_)?(rock|stone)_(SE|SW)$/.exec(art.frame);
+      shapes.add(shape);
+      const back = near(near(art, 'NE'), 'NW');
+      const sides = [near(art, 'NE'), near(art, 'NW')];
+      const supports = shape.startsWith('cornerInner') ? [...sides, back]
+        : shape.startsWith('corner') ? [back] : [near(art, ridgeOpposite(facing))];
+      for (const at of [art, ...supports]) {
+        assert.ok(!reserved.has(key(at)));
+        const cell = grid.get(key(at));
+        assert.equal(cell.ground, 'grass');
+        assert.equal(cell.slope, undefined);
+      }
+      assert.ok(grid.get(key(art)).elevation <= art.elevation);
+      for (const at of supports) {
+        const wall = grid.get(key(at));
+        assert.ok(wall.elevation > art.elevation);
+        if (shape.startsWith('cornerInner') && at === back) continue;
+        assert.equal(wall.cliff, material);
+        assert.equal(art.tint, wall.tint, art.frame);
+        assert.equal(wall.elevation === art.elevation + 1, /top/i.test(shape) || shape === 'large');
+      }
+    }
+  }
+  for (const shape of ['top', 'cornerTop', 'cornerInnerTop', 'large']) assert.ok(shapes.has(shape), shape);
 });
 
 test('WFC solves seeded ridges with distinct noncanonical surface fills', () => {
@@ -192,7 +232,7 @@ for (const { seed, water, landmarks } of [
     assert.equal(solved.waterway?.kind, water);
     assert.deepEqual(new Set(solved.features.map(feature => feature.feature)), new Set(landmarks));
     const expectedPlacements = canonicalPlacements(solved);
-    const isPinnedArt = art => ['prop', 'bridge', 'cascade'].includes(art.layer);
+    const isPinnedArt = art => ['prop', 'bridge', 'cascade', 'ledge'].includes(art.layer);
     assert.deepEqual(solvedPlacements.filter(isPinnedArt), expectedPlacements.filter(isPinnedArt));
     assert.notDeepEqual(solvedPlacements.filter(art => art.layer === 'terrain'),
       expectedPlacements.filter(art => art.layer === 'terrain'));

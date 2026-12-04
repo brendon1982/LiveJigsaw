@@ -7,13 +7,14 @@ export type RidgeCell = {
   elevation: number;
   openings: number;
   cliff?: RidgeCliff;
+  tint?: number;
   crossing?: 'NE' | 'SE';
   slope?: RidgeDirection;
   // Land corners of a pond tile, clockwise from the back vertex. Defaults to the corners along closed edges.
   shoreCorners?: number;
   pathCorners?: number;
 };
-export type RidgeLayer = 'underlay' | 'cliff' | 'cascade' | 'terrain' | 'bridge' | 'prop';
+export type RidgeLayer = 'underlay' | 'cliff' | 'ledge' | 'cascade' | 'terrain' | 'bridge' | 'prop';
 export type RidgePlacement = RidgePoint & {
   frame: RidgeFrame;
   elevation: number;
@@ -22,7 +23,7 @@ export type RidgePlacement = RidgePoint & {
 };
 
 export const ridgeProjection = { halfWidth: 64, halfHeight: 32, terraceHeight: 80 };
-const layers: Record<RidgeLayer, number> = { underlay: 0, cliff: 1, cascade: 2, terrain: 3, bridge: 4, prop: 5 };
+const layers: Record<RidgeLayer, number> = { underlay: 0, cliff: 1, ledge: 2, cascade: 3, terrain: 4, bridge: 5, prop: 6 };
 
 export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
   const x = (column - row) * ridgeProjection.halfWidth;
@@ -205,15 +206,16 @@ export function ridgeTerrainPlacements(point: RidgePoint, cell: RidgeCell, tile 
   const placements: RidgePlacement[] = [];
   for (let elevation = 0; elevation < cell.elevation; elevation += 1) {
     const frame = tile.wallFrame ?? `derived_cliff_block_${cell.cliff ?? 'rock'}_NE`;
-    placements.push({ ...point, elevation, frame, layer: 'cliff' });
+    placements.push({ ...point, elevation, frame, layer: 'cliff', tint: cell.tint });
   }
   // A solid bed supports recessed trail grooves, including where they meet stairs and bridges.
   if (cell.ground === 'trail' || cell.crossing || (cell.ground !== 'grass' && !tile.frame.startsWith('derived_'))) {
     placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay' });
   } else if (cell.slope || tile.frame.startsWith('ground_grass')) {
-    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_grass_NE', layer: 'underlay' });
+    placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_grass_NE', layer: 'underlay', tint: cell.tint });
   }
-  placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: 'terrain' });
+  placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: 'terrain',
+    tint: cell.ground === 'grass' ? cell.tint : undefined });
   return placements;
 }
 

@@ -1,13 +1,14 @@
 import type { Size } from '../../domain/geometry.ts';
 import { seededRandom } from '../../domain/seededRandom.ts';
 import { placeRidgeDecorations } from './ridgeAssetRules.ts';
-import { solveRidgeTransitions } from './ridgeWfc.ts';
-import type { RidgeTransitionOptions, RidgeTransitionStatus } from './ridgeWfc.ts';
+import { placeRidgeCliffArtwork } from './ridgeCliffArtwork.ts';
 import {
   fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeHasCanonicalFill,
   ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep, ridgeTerrainPlacements,
   varyRidgeModuleArtwork,
 } from './ridgeModules.ts';
+import { solveRidgeTransitions } from './ridgeWfc.ts';
+import type { RidgeTransitionOptions, RidgeTransitionStatus } from './ridgeWfc.ts';
 import type {
   RidgeCell, RidgeDirection, RidgeFeature, RidgeFeatureInstance, RidgeModule, RidgePlacement, RidgePoint,
 } from './ridgeModules.ts';
@@ -560,15 +561,15 @@ export function generateWaterfallRidge(viewport: Size, seed: number, options?: R
 
   const cells = [...board.cells.values()];
   const transitions = solveRidgeTransitions(cells, board.reserved, (seed ^ 0x85ebca6b) >>> 0, options);
-  const terrain = cells.flatMap((cell, index) => ridgeTerrainPlacements(point(cell), cell, transitions.tiles[index])
-    .map(art => art.frame === 'derived_ground_grass_NE' ? { ...art, tint: cell.tint } : art));
+  const terrain = cells.flatMap((cell, index) => ridgeTerrainPlacements(point(cell), cell, transitions.tiles[index]));
+  const ledges = placeRidgeCliffArtwork(cells, board.find, board.reserved, seededRandom((seed ^ 0x3c6ef372) >>> 0));
   const landmarkRandom = seededRandom((seed ^ 0xc2b2ae35) >>> 0);
   const features = board.features.map(feature => varyRidgeModuleArtwork(feature, landmarkRandom));
   const structures = features.flatMap(feature => feature.placements);
   const props = placeRidgeDecorations(cells, board.reserved, seededRandom((seed ^ 0x9e3779b9) >>> 0), grid.inFrame);
   return {
     framing: grid.framing, transitionStatus: transitions.status, cells,
-    placements: orderRidgeArtwork([...terrain, ...structures, ...props]), features,
+    placements: orderRidgeArtwork([...terrain, ...ledges, ...structures, ...props]), features,
     effects: collectEffects(grid, board, waterway), focalRegions: board.focalRegions, waterway,
   };
 }

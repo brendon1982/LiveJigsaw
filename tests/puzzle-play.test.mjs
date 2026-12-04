@@ -588,6 +588,27 @@ scenario('Nature Trails renders recessed ramps in both downhill directions', asy
   assert.deepEqual(errors, []);
 });
 
+scenario('Nature Trails renders directional cliff variety and continuous tilled beds inside a gated plot', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1920, height: 1080 } }, [], true);
+  await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=0&full`);
+  const { frames } = await readRidgeRender(page, errors);
+  const names = frames.map(({ frame }) => frame);
+  for (const frame of ['cliff_stepsCornerInner_stone_SE', 'derived_cliff_topLarge_rock_SW',
+    'derived_cliff_cornerInnerTopLarge_stone_SE', 'fence_gate_SW']) {
+    assert.ok(names.includes(frame), frame);
+  }
+  assert.equal(names.filter(name => name.startsWith('crops_dirtRowCorner')).length, 4);
+  assert.equal(names.filter(name => name.startsWith('crops_bambooStageA')).length, 4);
+  const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? 'tmp/nature-trails-ridge-variety.png' : undefined;
+  const image = PNG.sync.read(await canvas.screenshot({ path }));
+  for (const [x, y] of [[1184, 140], [1248, 140], [1184, 172], [1248, 172]]) {
+    const offset = (y * image.width + x) * 4;
+    const [red, green, blue] = image.data.subarray(offset, offset + 3);
+    assert.ok(red > green + 10 && green > blue, `Tilled soil at the shared edge ${x},${y}`);
+  }
+  assert.deepEqual(errors, []);
+});
+
 scenario('Nature Trails uses a single grassy inside corner beside a raised ramp', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   for (const mirror of [false, true]) {

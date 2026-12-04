@@ -623,7 +623,8 @@ export function generateNatureTrails(viewport: Size, seed: number, options?: Rid
   const terrain = cells.flatMap((cell, index) => ridgeTerrainPlacements(point(cell), cell, transitions.tiles[index]));
   const pondFrames = new Map(cells.flatMap((cell, index) => cell.ground === 'pond'
     ? [[key(cell), transitions.tiles[index].frame] as const] : []));
-  const ledges = placeRidgeCliffArtwork(cells, board.find, board.reserved, seededRandom((seed ^ 0x3c6ef372) >>> 0), grid.inFrame);
+  const ledges = placeRidgeCliffArtwork(cells, board.find, board.reserved, seededRandom((seed ^ 0x3c6ef372) >>> 0),
+    grid.inFrame, seededRandom((seed ^ 0xa54ff53a) >>> 0));
   const landmarkRandom = seededRandom((seed ^ 0xc2b2ae35) >>> 0);
   const features = board.features.map(feature => varyRidgeModuleArtwork(feature, landmarkRandom));
   const structures = features.flatMap(feature => feature.placements);

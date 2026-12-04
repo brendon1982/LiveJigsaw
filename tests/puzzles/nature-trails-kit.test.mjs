@@ -61,10 +61,30 @@ test('the manifest includes the complete sorted source inventory alongside deriv
   assert.equal(createHash('sha256').update(rawNames.join('\n')).digest('hex'),
     'dc6680e512dfbd7979287c23a6c02a0080c8ef1d593e05409bea116dffea58a7');
   const derivedNames = names.filter(name => name.startsWith('derived_'));
-  assert.equal(derivedNames.length, 70 + 24);
+  assert.equal(derivedNames.length, 70 + 24 + 6);
   for (const name of derivedNames) {
-    const sourceName = name === 'derived_ground_routeBed_NE' ? 'ground_grass_NE' : name.replace(/^derived_(?:double_)?/, '');
+    const sourceName = name === 'derived_ground_routeBed_NE' ? 'ground_grass_NE'
+      : name.replace(/^derived_(?:double_)?/, '').replace(/(top)Large/i, '$1');
     assert.ok(rawNames.includes(sourceName), name);
+  }
+});
+
+test('wide cliff faces keep the grassy rim and authored foot of their matching orientation', () => {
+  for (const name of Object.keys(ridgeFrameAnchors).filter(name => /TopLarge_/i.test(name))) {
+    const source = name.replace(/^derived_/, '').replace(/(top)Large/i, '$1');
+    const anchor = ridgeFrameAnchors[name];
+    assert.deepEqual(anchor, { ...ridgeFrameAnchors[source], page: anchor.page });
+    let textureChanged = false;
+    for (let y = -anchor.y; y < anchor.height - anchor.y; y++) {
+      for (let x = -anchor.x; x < anchor.width - anchor.x; x++) {
+        const authored = registeredPixel(source, x, y);
+        const wide = registeredPixel(name, x, y);
+        assert.equal(wide[3], authored[3], name);
+        if (y <= -70 || y >= -8) assert.deepEqual(wide, authored, name);
+        else if (!wide.equals(authored)) textureChanged = true;
+      }
+    }
+    assert.ok(textureChanged, name);
   }
 });
 

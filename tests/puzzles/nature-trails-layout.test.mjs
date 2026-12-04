@@ -476,6 +476,21 @@ test('a grassy convex cliff can use matching stair wings and corner without chan
   assert.deepEqual(steps(new Set([key(left)])), [], 'Do not draw a partial outcrop on reserved ground');
 });
 
+test('inside-corner stairs need matching open landings on both terraces', () => {
+  const cells = ridgeRampCornerCells(false).map(({ slope, shoreCorners, ...cell }) => ({
+    ...cell, ground: 'grass', cliff: 'rock',
+  }));
+  const place = (sites, reserved, fits = () => true) =>
+    placeRidgeCliffArtwork(sites, at => sites.find(cell => key(cell) === key(at)),
+      reserved, () => 1, fits, () => 0);
+  const stairs = art => art.filter(({ frame }) => frame.startsWith('cliff_stepsCornerInner_'));
+  assert.deepEqual(stairs(place(cells, new Set())).map(({ frame }) => frame), ['cliff_stepsCornerInner_rock_SE']);
+  assert.deepEqual(stairs(place(cells, new Set([key(near(cells[0], 'SE'))]))), []);
+  assert.deepEqual(stairs(place(cells, new Set(), () => false)), []);
+  const mixedWalls = cells.map(cell => cell.column === -1 && cell.row === 0 ? { ...cell, cliff: 'stone' } : cell);
+  assert.deepEqual(stairs(place(mixedWalls, new Set())), []);
+});
+
 test('a raised ramp has a grassy foundation below its side and an open trail exit', () => {
   for (const [downhill, front] of [['SE', 'SW'], ['SW', 'SE']]) {
     const ramp = { column: 0, row: 0, ground: 'trail', elevation: 1, slope: downhill, cliff: 'stone', tint: 0xbee5c8,
@@ -556,12 +571,12 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
       assert.equal(art.layer, 'ledge', art.frame);
     }
     for (const art of placements.filter(art => art.layer === 'ledge')) {
-      const [, double, shape = '', material, facing] = /^(derived_double_)?cliff_(?:(\w+)_)?(rock|stone)_(NE|SE|SW|NW)$/.exec(art.frame);
+      const [, double, shape = '', material, facing] = /^(?:(derived_double_)|derived_)?cliff_(?:(\w+)_)?(rock|stone)_(NE|SE|SW|NW)$/.exec(art.frame);
       shapes.add(shape);
       const side = ridgeOpposite(facing);
       const next = ridgeDirections[(ridgeDirections.indexOf(side) + 1) % 4];
       const diagonal = near(near(art, side), next);
-      const inner = shape.startsWith('cornerInner');
+      const inner = shape.startsWith('cornerInner') || shape === 'stepsCornerInner';
       const outer = /^(?:corner(?:Top)?|stepsCorner)$/.test(shape);
       const sideA = near(art, side), sideB = near(art, next);
       const supports = inner ? [sideA, sideB, diagonal] : outer ? [diagonal] : [sideA];

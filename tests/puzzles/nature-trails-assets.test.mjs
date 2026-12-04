@@ -144,7 +144,7 @@ test('hanging moss is only drawn on matching front cliff rims', () => {
       assert.equal(moss.layer, 'cliffMoss');
       assert.equal(key(face), key(moss));
       assert.equal(face.elevation, moss.elevation);
-      assert.match(face.frame, new RegExp(`^(?:derived_double_)?cliff_top_(?:rock|stone)_${facing}$`));
+      assert.match(face.frame, new RegExp(`^(?:derived_(?:double_)?)?cliff_top(?:Large)?_(?:rock|stone)_${facing}$`));
       const sprite = ridgeFrameAnchors[moss.frame];
       const centerX = (moss.scatter?.x ?? 0) - sprite.x + sprite.width / 2;
       assert.equal(centerX, facing === 'SE' ? -32 : 32);
@@ -160,7 +160,7 @@ test('pond lilies fit on the painted water, clear of the bank', () => {
   const atlasPath = new URL('../../src/puzzles/natureTrails/assets/', import.meta.url);
   const pages = new Map();
   const shores = new Set();
-  for (const seed of [9, 14, 18, 19, 43, 49, 87, 89, 106]) {
+  for (const seed of [9, 14, 18, 19, 43, 49, 65, 87, 89, 106]) {
     const { placements } = generateNatureTrails({ width: 1920, height: 1080 }, seed);
     const terrain = new Map(placements.filter(art => art.layer === 'terrain').map(art => [key(art), art.frame]));
     for (const lily of placements.filter(art => art.frame.startsWith('lily_'))) {

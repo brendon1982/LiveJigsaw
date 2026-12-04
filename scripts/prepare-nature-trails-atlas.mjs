@@ -31,6 +31,13 @@ const seamTreatedNames = [
 const cliffRimNames = ['top', 'cornerTop', 'cornerInnerTop'].flatMap(shape =>
   ['rock', 'stone'].flatMap(material => oriented(`cliff_${shape}_${material}`)));
 const cliffRims = new Set(cliffRimNames);
+const wideCliffRims = new Map([
+  ['top', 'large', ['SE', 'SW']],
+  ['cornerInnerTop', 'cornerInnerLarge', ['SE']],
+].flatMap(([rim, face, facings]) => ['rock', 'stone'].flatMap(material => facings.map(facing => [
+  `derived_cliff_${rim}Large_${material}_${facing}`,
+  { rim: `cliff_${rim}_${material}_${facing}`, face: `cliff_${face}_${material}_${facing}` },
+]))));
 const grassSource = PNG.sync.read(readFileSync(join(source, 'ground_grass_NE.png')));
 const grassSample = ((groundCenter.y + 8) * grassSource.width + groundCenter.x) * 4;
 const grass = grassSource.data.subarray(grassSample, grassSample + 3);
@@ -53,6 +60,10 @@ function frameInventory() {
   for (const name of cliffRimNames) {
     if (!sources.has(name)) throw new Error(`Missing source frame: ${name}`);
     sources.set(`derived_double_${name}`, name);
+  }
+  for (const [name, { rim, face }] of wideCliffRims) {
+    if (!sources.has(rim) || !sources.has(face)) throw new Error(`Missing wide cliff artwork: ${name}`);
+    sources.set(name, rim);
   }
   return [...sources.keys()].sort().map(name => [name, sources.get(name)]);
 }
@@ -191,6 +202,25 @@ function extendCliffFace(image) {
   return extended;
 }
 
+function textureWideCliff(rim, face) {
+  const top = groundCenter.y - terraceHeight + 10;
+  const bottom = groundCenter.y - 8;
+  for (let y = top + 1; y < bottom; y += 1) {
+    const blend = Math.min(1, (y - top) / 8, (bottom - y) / 8);
+    for (let x = 0; x < rim.width; x += 1) {
+      const offset = (y * rim.width + x) * 4;
+      if (rim.data[offset + 3] !== 255 || face.data[offset + 3] !== 255) continue;
+      const [red, green, blue] = rim.data.subarray(offset, offset + 3);
+      if (green > red && green > blue) continue;
+      // Borrow the wide wall's facets within the original face, leaving the grass and foot intact.
+      for (let channel = 0; channel < 3; channel += 1) {
+        const index = offset + channel;
+        rim.data[index] = Math.round(rim.data[index] * (1 - blend) + face.data[index] * blend);
+      }
+    }
+  }
+}
+
 function treatSeams(name, image) {
   const openWater = name === 'derived_ground_riverOpen_NE';
   if (name === 'derived_ground_grass_NE' || openWater) {
@@ -232,6 +262,8 @@ function readFrame(name, sourceName) {
   if (image.width !== 512 || image.height !== 512) throw new Error(`Unexpected source registration: ${name}`);
   const doubleHeight = name.startsWith('derived_double_');
   if (doubleHeight) image = extendCliffFace(image);
+  const wide = wideCliffRims.get(name);
+  if (wide) textureWideCliff(image, PNG.sync.read(readFileSync(join(source, `${wide.face}.png`))));
   if (cliffRims.has(sourceName)) blendCliffRimIntoGrass(sourceName, image, terraceHeight * (doubleHeight ? 2 : 1));
   else if (name !== sourceName) treatSeams(name, image);
   if (/^ground_(path|river)/.test(sourceName)) prepareGrassBanks(image);

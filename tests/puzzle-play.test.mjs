@@ -504,20 +504,23 @@ scenario('Nature Trails kit renders dry and wet joins without clipping', async (
 scenario('Nature Trails renders stairs between terraces, ponds and multi-feature creeks', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   const scenes = [
-    { seed: 8, width: 768, height: 432, frames: ['tent_detailedClosed_NE', 'cliff_steps_rock_SW',
-      'cliff_cornerInnerTop_rock_SE', 'cliff_cornerTop_rock_SE'], wet: false },
+    { seed: 13, width: 768, height: 432, frames: ['cliff_steps_rock_SW', 'derived_double_cliff_top_stone_SE',
+      'cliff_cornerInnerTop_stone_SE', 'cliff_cornerTop_stone_SE'], wet: false },
     { seed: 2, width: 768, height: 432, frames: ['derived_ground_riverOpen_NE', 'derived_ground_riverSideOpen_NE'], wet: true },
-    { seed: 36, width: 768, height: 432, frames: ['cliff_waterfallTop_stone_SE', 'bridge_center_stone_NE',
-      'bridge_side_stone_SW', 'bridge_side_stone_NE', 'tent_smallClosed_NW', 'cliff_steps_rock_SE'], wet: true },
-    { seed: 3, width: 500, height: 320, frames: ['cliff_steps_stone_SE', 'cliff_steps_stone_SW', 'tent_smallClosed_NE'], wet: true },
+    { seed: 4, width: 768, height: 432, frames: ['cliff_waterfallTop_stone_SE', 'bridge_center_woodRound_SW',
+      'bridge_side_woodRound_SE', 'bridge_side_woodRound_NW', 'cliff_steps_stone_SE'], wet: true },
+    { seed: 15, width: 768, height: 432, frames: ['derived_double_cliff_cornerInnerTop_rock_SE',
+      'derived_double_cliff_cornerTop_rock_SE', 'cliff_steps_rock_SE'], wet: true },
+    { seed: 3, width: 500, height: 320, frames: ['cliff_steps_stone_SW'], wet: true },
   ];
   for (const { seed, width, height, frames, wet } of scenes) {
     await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}${width === 500 ? '&compact' : ''}`);
     const render = await readRidgeRender(page, errors);
     const artwork = render.frames.map(({ frame }) => frame);
     for (const frame of frames) assert.ok(artwork.includes(frame), `Seed ${seed}: missing ${frame}`);
-    assert.ok(!artwork.some(frame => /^cliff_large_/.test(frame)), `Seed ${seed}: bare face on a grassy rim`);
-    assert.ok(artwork.some(frame => /^cliff_top_(rock|stone)_(SE|SW)$/.test(frame)), `Seed ${seed}: missing terrace rim`);
+    assert.ok(!artwork.some(frame => frame.startsWith('cliff_waterfall_')), `Seed ${seed}: middle waterfall at a lip`);
+    assert.ok(artwork.some(frame => /^(?:derived_double_)?cliff_(?:top|cornerTop|cornerInnerTop)_(rock|stone)_(SE|SW)$/.test(frame)),
+      `Seed ${seed}: missing terrace rim`);
     assert.ok(!artwork.some(frame => /^cliff_(?:top|steps|waterfallTop)_(rock|stone)_(NE|NW)$/.test(frame)),
       `Seed ${seed}: north-facing drop`);
     assert.equal(artwork.some(frame => /^(derived_)?ground_river/.test(frame)), wet);

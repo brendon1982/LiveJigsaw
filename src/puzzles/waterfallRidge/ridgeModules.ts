@@ -34,7 +34,13 @@ export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
 export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
   return [...placements].sort((a, b) => Number(b.layer === 'underlay') - Number(a.layer === 'underlay') ||
     (a.column + a.row) - (b.column + b.row) || layers[a.layer] - layers[b.layer] ||
-    a.elevation - b.elevation || a.column - b.column);
+    a.elevation - b.elevation || a.column - b.column || ledgeSide(a) - ledgeSide(b));
+}
+
+function ledgeSide(art: RidgePlacement) {
+  if (art.layer !== 'ledge') return 0;
+  // When two banks share a receiving tile, paint its right-hand face over the left-hand face.
+  return art.frame.endsWith('_SW') || art.frame.endsWith('_NW') ? 1 : 0;
 }
 
 export const ridgeDirections = ['NE', 'SE', 'SW', 'NW'] as const;
@@ -306,9 +312,8 @@ export function varyRidgeModuleArtwork(feature: RidgeFeatureInstance, random: ()
     ] };
   }
   if (feature.feature === 'cascade') {
-    const lip = random() < 0.8 ? 'waterfallTop' : 'waterfall';
     const stone = random() < 0.68 ? 'rock' : 'stone';
-    return { ...feature, placements: [{ ...first, frame: `cliff_${lip}_${stone}_${orientation}` }] };
+    return { ...feature, placements: [{ ...first, frame: `cliff_waterfallTop_${stone}_${orientation}` }] };
   }
   const across = orientation === 'NE' ? 'SE' : 'NE';
   const facing = random() < 0.5 ? across : ridgeOpposite(across);

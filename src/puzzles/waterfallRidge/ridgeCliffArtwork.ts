@@ -2,6 +2,8 @@ import { ridgeCanonicalTile, ridgeDirections, ridgeOpposite, ridgePointKey, ridg
 import type { RidgeCell, RidgeDirection, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 
 type CliffSite = RidgePoint & RidgeCell;
+type FaceShape = keyof typeof faceDesigns;
+type Face = { wall: CliffSite; facing: RidgeDirection; shape: FaceShape; elevation: number };
 const faceDesigns = {
   edge: { rim: 'top_', wall: '' },
   outer: { rim: 'cornerTop_', wall: 'corner_' },
@@ -23,9 +25,8 @@ export function placeRidgeCliffArtwork(
   cells: readonly CliffSite[], find: (at: RidgePoint) => CliffSite | undefined,
   reserved: ReadonlySet<string>, random: () => number,
 ): RidgePlacement[] {
-  const isClearLand = (cell: CliffSite | undefined): cell is CliffSite =>
-    !!cell && (cell.ground === 'grass' || cell.ground === 'trail') && !cell.slope && !reserved.has(ridgePointKey(cell));
   const placements: RidgePlacement[] = [];
+  const buttresses = new Set<string>();
   for (const ledge of cells) {
     if (ledge.slope) continue;
     const sides = ridgeDirections.map(direction => {
@@ -41,38 +42,55 @@ export function placeRidgeCliffArtwork(
       const { direction, cell: first } = sides[index];
       const { direction: otherDirection, cell: second } = sides[next];
       const diagonal = find(neighbor(neighbor(ledge, direction), otherDirection));
-      if (!isClearLand(ledge) || !isClearLand(first) || !isClearLand(second) || !isClearLand(diagonal) ||
+      if (!first || !second || !diagonal ||
           !hasBankBetween(ledge, first, direction) || !hasBankBetween(ledge, second, otherDirection) ||
           !hasBankBetween(first, diagonal, otherDirection) || !hasBankBetween(second, diagonal, direction)) return [];
       return [{ index, next, first, second, diagonal, facing: ridgeOpposite(direction) }];
     });
     const highest = Math.max(ledge.elevation, ...sides.map(({ wall }) => wall?.elevation ?? 0),
       ...corners.map(({ diagonal }) => diagonal.elevation));
+    const faces: Face[] = [];
     for (let elevation = ledge.elevation; elevation < highest; elevation += 1) {
       const isRim = (wall: CliffSite) => wall.elevation === elevation + 1;
-      const addFace = (wall: CliffSite, facing: RidgeDirection, shape: keyof typeof faceDesigns) => {
-        const rim = isRim(wall);
-        if (!rim && random() >= 0.4) return false;
-        const design = faceDesigns[shape][rim ? 'rim' : 'wall'];
-        const frame = `cliff_${design}${wall.cliff ?? 'rock'}_${facing}`;
-        placements.push({ column: ledge.column, row: ledge.row, elevation, frame, layer: 'ledge', tint: wall.tint });
-        return true;
-      };
-
       const covered = new Set<number>();
       for (const { index, next, first, second, diagonal, facing } of corners) {
         if (diagonal.elevation <= elevation) continue;
         if (first.elevation <= elevation && second.elevation <= elevation) {
-          addFace(diagonal, facing, 'outer');
+          faces.push({ wall: diagonal, facing, shape: 'outer', elevation });
         } else if (!covered.has(index) && !covered.has(next) && first.elevation > elevation && second.elevation > elevation &&
-          first.cliff === second.cliff && first.tint === second.tint && isRim(first) === isRim(second) &&
-          addFace(first, facing, 'inner')) {
+          isRim(first) === isRim(second)) {
+          const wall = facing === 'SE' ? second : first;
+          faces.push({ wall, facing, shape: 'inner', elevation });
           covered.add(index);
           covered.add(next);
         }
       }
       for (const [index, { direction, wall }] of sides.entries()) {
-        if (wall && wall.elevation > elevation && !covered.has(index)) addFace(wall, ridgeOpposite(direction), 'edge');
+        if (wall && wall.elevation > elevation && !covered.has(index)) {
+          faces.push({ wall, facing: ridgeOpposite(direction), shape: 'edge', elevation });
+        }
+      }
+    }
+
+    const joined = new Set<Face>();
+    for (const face of faces) {
+      if (joined.has(face)) continue;
+      const { wall, facing, shape, elevation } = face;
+      const rim = wall.elevation === elevation + 1;
+      const upper = wall.elevation === elevation + 2 && faces.find(next => next.elevation === elevation + 1 &&
+        next.wall === wall && next.facing === facing && next.shape === shape);
+      if (upper) joined.add(upper);
+      const material = wall.cliff ?? 'rock';
+      const design = faceDesigns[shape][rim || upper ? 'rim' : 'wall'];
+      const frame = `${upper ? 'derived_double_' : ''}cliff_${design}${material}_${facing}`;
+      placements.push({ column: ledge.column, row: ledge.row, elevation, frame, layer: 'ledge', tint: wall.tint });
+      if (upper && shape === 'edge' && (facing === 'SE' || facing === 'SW') && ledge.ground === 'grass' &&
+          wall.ground === 'grass' && !reserved.has(ridgePointKey(ledge)) && !reserved.has(ridgePointKey(wall)) &&
+          !buttresses.has(ridgePointKey(ledge)) &&
+          ridgeDirections.every(direction => !buttresses.has(ridgePointKey(neighbor(ledge, direction)))) && random() < 0.32) {
+        buttresses.add(ridgePointKey(ledge));
+        placements.push({ column: ledge.column, row: ledge.row, elevation, layer: 'ledge',
+          frame: `cliff_cornerLarge_${material}_${facing}`, tint: wall.tint });
       }
     }
   }

@@ -61,10 +61,32 @@ test('the manifest includes the complete sorted source inventory alongside deriv
   assert.equal(createHash('sha256').update(rawNames.join('\n')).digest('hex'),
     'dc6680e512dfbd7979287c23a6c02a0080c8ef1d593e05409bea116dffea58a7');
   const derivedNames = names.filter(name => name.startsWith('derived_'));
-  assert.equal(derivedNames.length, 70);
+  assert.equal(derivedNames.length, 70 + 24);
   for (const name of derivedNames) {
-    const sourceName = name === 'derived_ground_routeBed_NE' ? 'ground_grass_NE' : name.slice(8);
+    const sourceName = name === 'derived_ground_routeBed_NE' ? 'ground_grass_NE' : name.replace(/^derived_(?:double_)?/, '');
     assert.ok(rawNames.includes(sourceName), name);
+  }
+});
+
+test('double-height cliff frames preserve the grassy lip and foot with one opaque face between them', () => {
+  const derived = Object.keys(ridgeFrameAnchors).filter(name => name.startsWith('derived_double_'));
+  assert.equal(derived.length, 24);
+  for (const name of derived) {
+    const raw = name.slice('derived_double_'.length);
+    const { x, y, width, height } = ridgeFrameAnchors[raw];
+    const taller = ridgeFrameAnchors[name];
+    assert.deepEqual([taller.x, taller.y, taller.width, taller.height], [x, y + 80, width, height + 80], name);
+    const column = Math.floor(width / 2) - x;
+    const solid = Array.from({ length: height }, (_, row) => row - y)
+      .filter(row => registeredPixel(raw, column, row)[3] === 255);
+    const top = solid[0], bottom = solid.at(-1);
+    assert.deepEqual(registeredPixel(name, column, top - 80), registeredPixel(raw, column, top));
+    assert.deepEqual(registeredPixel(name, column, bottom), registeredPixel(raw, column, bottom));
+    for (let row = top - 80; row <= bottom; row++) assert.equal(registeredPixel(name, column, row)[3], 255, `${name} row ${row}`);
+  }
+  // The overhanging grass at the side of the wall must not extend all the way to the foot.
+  for (let row = -88; row < 0; row++) {
+    assert.equal(registeredPixel('derived_double_cliff_top_rock_SE', 14, row)[3], 0);
   }
 });
 

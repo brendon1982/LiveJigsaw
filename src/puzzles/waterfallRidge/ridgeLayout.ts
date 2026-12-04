@@ -40,6 +40,7 @@ type Grid = ReturnType<typeof buildGrid>;
 type Board = ReturnType<typeof buildTerrain>;
 type Edits = Map<string, TerrainCell>;
 const maxElevation = 3;
+const maxCrossingsPerTier = 2;
 const between = (random: Random, min: number, max: number) => min + Math.floor(random() * (max - min + 1));
 const distance = (a: RidgePoint, b: RidgePoint) => Math.abs(a.column - b.column) + Math.abs(a.row - b.row);
 const key = ridgePointKey;
@@ -83,16 +84,23 @@ function buildGrid(viewport: Size) {
   return { points, interior, width, height, inFrame, framing };
 }
 
-function terraceProfile(grid: Grid, random: Random) {
+function terraceProfile(grid: Grid, random: Random, shapeRandom: Random) {
   const tilt = between(random, -1, 1) * (0.22 + random() * 0.1);
   const lowestRim = grid.height * (0.06 + random() * 0.12) + ridgeProjection.terraceHeight;
-  const spacing = between(random, 75, 115);
+  const spacing = between(random, 125, 155);
   const phase = random() * Math.PI * 2;
   const relief = between(random, 2, maxElevation);
+  const pinch = shapeRandom() < 0.45 ? grid.width * (shapeRandom() - 0.5) * 0.7 : undefined;
+  // Taper the pinch gradually enough that both rims still descend on every southward grid step.
+  const pinchHalfWidth = 72;
+  const pinchTaper = 1450;
   return (at: RidgePoint) => {
     const { x, y } = projectRidge(at);
     const depth = y + x * tilt + 32 * Math.sin(x / 480 + phase);
-    return Math.max(0, Math.min(relief, 1 + Math.floor((lowestRim - depth) / spacing)));
+    const distanceFromPinch = pinch === undefined ? pinchTaper : Math.max(0, Math.abs(x - pinch) - pinchHalfWidth);
+    const middleWidth = spacing * Math.min(1, distanceFromPinch / pinchTaper);
+    const rims = [lowestRim, lowestRim - middleWidth, lowestRim - middleWidth - spacing];
+    return rims.slice(0, relief).filter(rim => depth <= rim).length;
   };
 }
 
@@ -106,19 +114,22 @@ function fitTerraceEdits(cells: ReadonlyMap<string, TerrainCell>, edits: Edits, 
     bounds.set(key(cell), { min: fixed.elevation, max: fixed.elevation });
     queue.push(cell);
   }
-  // Extend fixed water and trail heights into the banks without introducing back-facing or multi-tier drops.
+  // Fit banks around fixed routes without adding back-facing drops or new double-height faces.
   for (const cell of queue) {
-    const { min, max } = bounds.get(key(cell))!;
+    const id = key(cell);
+    const { min, max } = bounds.get(id)!;
+    const originalElevation = cells.get(id)!.elevation;
     for (const direction of ridgeDirections) {
-      const id = key(near(cell, direction));
-      const neighbor = cells.get(id);
+      const neighborId = key(near(cell, direction));
+      const neighbor = cells.get(neighborId);
       if (!neighbor) continue;
       const south = direction === 'SE' || direction === 'SW';
-      const prior = bounds.get(id) ?? { min: 0, max: maxElevation };
-      const next = { min: Math.max(prior.min, min - Number(south)), max: Math.min(prior.max, max + Number(!south)) };
+      const drop = Math.max(1, Math.abs(originalElevation - neighbor.elevation));
+      const prior = bounds.get(neighborId) ?? { min: 0, max: maxElevation };
+      const next = { min: Math.max(prior.min, min - (south ? drop : 0)), max: Math.min(prior.max, max + (south ? 0 : drop)) };
       if (next.min > next.max) return false;
       if (next.min === prior.min && next.max === prior.max) continue;
-      bounds.set(id, next);
+      bounds.set(neighborId, next);
       queue.push(neighbor);
     }
   }
@@ -140,7 +151,7 @@ function hasNearbySlope(at: RidgePoint, find: (at: RidgePoint) => TerrainCell | 
   return rectangleAround(at, 3, 3).some(neighbor => sharesEdgeOrCorner(at, neighbor) && find(neighbor)?.slope);
 }
 
-function buildTerrain(grid: Grid, random: Random) {
+function buildTerrain(grid: Grid, random: Random, shapeRandom: Random) {
   const focalSites = grid.interior.length ? grid.interior : [{ column: 0, row: 0 }];
   const sites = ranked(focalSites, random);
   const kinds = ['grove', 'scree', 'meadow'] as const;
@@ -151,7 +162,7 @@ function buildTerrain(grid: Grid, random: Random) {
     focalRegions.push({ ...at, kind, radius: between(random, 3, 8) });
     if (focalRegions.length >= Math.min(5, Math.max(3, Math.floor(grid.interior.length / 28)))) break;
   }
-  const elevationAt = terraceProfile(grid, random);
+  const elevationAt = terraceProfile(grid, random, shapeRandom);
   const tints = ranked(grassTints, random);
   const cells = new Map<string, TerrainCell>();
   for (const at of grid.points) {
@@ -164,6 +175,7 @@ function buildTerrain(grid: Grid, random: Random) {
   }
   const features: RidgeFeatureInstance[] = [];
   const reserved = new Set<string>();
+  const crossings = Array<number>(maxElevation + 1).fill(0);
   const find = (at: RidgePoint) => cells.get(key(at));
   const withTerraceTint = (cell: TerrainCell) => ({ ...cell, tint: tints[cell.elevation] });
   const preview = (edits: Edits) => (at: RidgePoint) => {
@@ -174,10 +186,16 @@ function buildTerrain(grid: Grid, random: Random) {
     if (!fitTerraceEdits(cells, edits, reserved)) return false;
     const next = preview(edits);
     const footprints = [...features, ...additions];
-    for (const cell of edits.values()) {
+    const nextCrossings = [...crossings];
+    for (const [id, cell] of edits) {
+      const previous = cells.get(id);
+      if (previous?.slope) nextCrossings[previous.elevation]--;
       if (cell.slope && hasNearbySlope(cell, next)) return false;
+      if (cell.slope) nextCrossings[cell.elevation]++;
     }
+    if (nextCrossings.some(count => count > maxCrossingsPerTier)) return false;
     if (!ridgeHasCanonicalFill(edits.values(), next, footprints)) return false;
+    crossings.splice(0, crossings.length, ...nextCrossings);
     for (const [id, cell] of edits) cells.set(id, withTerraceTint(cell));
     for (const feature of additions) {
       features.push(feature);
@@ -185,7 +203,7 @@ function buildTerrain(grid: Grid, random: Random) {
     }
     return true;
   }
-  return { cells, find, preview, features, reserved, commit, focalRegions };
+  return { cells, find, preview, features, reserved, commit, focalRegions, crossings };
 }
 
 
@@ -419,6 +437,8 @@ function trailApproach(grid: Grid, board: Board, start: RidgePoint, blocked: Rea
       // A stair occupies the lower cell and must continue straight onto a flat landing at each end.
       if (next.ground !== 'grass' || hasNearbySlope(next, board.find) ||
           route.some(step => key(step) === key(next) || (step.slope && sharesEdgeOrCorner(step, next)))) continue;
+      if (board.crossings[next.elevation] + route.filter(step => step.slope &&
+          board.find(step)?.elevation === next.elevation).length >= maxCrossingsPerTier) continue;
       const far = walkable(near(next, direction));
       if (!far || Math.abs(landing.elevation - far.elevation) !== 1 ||
           next.elevation !== Math.min(landing.elevation, far.elevation)) continue;
@@ -518,10 +538,11 @@ function placeTrailClearing(grid: Grid, board: Board, random: Random) {
   }
 }
 
-function softenTerraces(grid: Grid, board: Board, random: Random) {
-  for (const at of ranked(grid.points, random).slice(0, Math.ceil(grid.points.length / 3))) {
+function addTerrainRamps(grid: Grid, board: Board, random: Random) {
+  for (const at of ranked(grid.interior, random)) {
     const cell = board.find(at)!;
-    if (cell.ground !== 'grass' || cell.slope || board.reserved.has(key(at)) || hasNearbySlope(at, board.find)) continue;
+    if (board.crossings[cell.elevation] || cell.ground !== 'grass' || cell.slope || board.reserved.has(key(at)) ||
+        !grid.inFrame(at, cell.elevation, 90, 105) || hasNearbySlope(at, board.find)) continue;
     for (const downhill of ranked(downhillDirections, random)) {
       const low = board.find(near(at, downhill));
       const high = board.find(near(at, ridgeOpposite(downhill)));
@@ -560,7 +581,7 @@ export function generateWaterfallRidge(viewport: Size, seed: number, options?: R
   const random = seededRandom(seed);
   const outlineRandom = seededRandom((seed ^ 0x6a09e667) >>> 0);
   const grid = buildGrid(viewport);
-  const board = buildTerrain(grid, random);
+  const board = buildTerrain(grid, random, seededRandom((seed ^ 0x510e527f) >>> 0));
   const waterBias = random();
   const cascadeLimit = featureLimit(grid, 'cascade', random);
   const waterway = waterBias < 0.25 ? undefined : waterBias < 0.43
@@ -570,7 +591,7 @@ export function generateWaterfallRidge(viewport: Size, seed: number, options?: R
   placeLandmarks(grid, board, random, 'camp', featureLimit(grid, 'camp', random));
   if (waterway?.kind === 'creek') addTributaries(grid, board, waterway, outlineRandom);
   placeTrailClearing(grid, board, outlineRandom);
-  softenTerraces(grid, board, random);
+  addTerrainRamps(grid, board, random);
 
   const cells = [...board.cells.values()];
   const transitions = solveRidgeTransitions(cells, board.reserved, (seed ^ 0x85ebca6b) >>> 0, options);
@@ -579,7 +600,11 @@ export function generateWaterfallRidge(viewport: Size, seed: number, options?: R
   const landmarkRandom = seededRandom((seed ^ 0xc2b2ae35) >>> 0);
   const features = board.features.map(feature => varyRidgeModuleArtwork(feature, landmarkRandom));
   const structures = features.flatMap(feature => feature.placements);
-  const props = placeRidgeDecorations(cells, board.reserved, seededRandom((seed ^ 0x9e3779b9) >>> 0), grid.inFrame);
+  const decorationExclusions = new Set(board.reserved);
+  for (const ledge of ledges) {
+    if (ledge.frame.startsWith('cliff_cornerLarge_')) decorationExclusions.add(key(ledge));
+  }
+  const props = placeRidgeDecorations(cells, decorationExclusions, seededRandom((seed ^ 0x9e3779b9) >>> 0), grid.inFrame);
   return {
     framing: grid.framing, transitionStatus: transitions.status, cells,
     placements: orderRidgeArtwork([...terrain, ...ledges, ...structures, ...props]), features,

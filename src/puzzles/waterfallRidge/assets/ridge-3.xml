@@ -1,0 +1,21 @@
+<TextureAtlas imagePath="ridge-3.png">
+  <SubTexture name="tree_tall_dark_NW" x="2" y="2" width="42" height="141"/>
+  <SubTexture name="tree_tall_dark_SE" x="48" y="2" width="42" height="141"/>
+  <SubTexture name="tree_tall_dark_SW" x="94" y="2" width="42" height="141"/>
+  <SubTexture name="tree_tall_fall_NE" x="140" y="2" width="42" height="141"/>
+  <SubTexture name="tree_tall_fall_NW" x="186" y="2" width="42" height="141"/>
+  <SubTexture name="tree_tall_fall_SE" x="232" y="2" width="42" height="141"/>
+  <SubTexture name="tree_tall_fall_SW" x="278" y="2" width="42" height="141"/>
+  <SubTexture name="tree_thin_NE" x="324" y="2" width="60" height="125"/>
+  <SubTexture name="tree_thin_NW" x="388" y="2" width="58" height="125"/>
+  <SubTexture name="tree_thin_SE" x="450" y="2" width="58" height="123"/>
+  <SubTexture name="tree_thin_SW" x="512" y="2" width="60" height="124"/>
+  <SubTexture name="tree_thin_dark_NE" x="576" y="2" width="60" height="125"/>
+  <SubTexture name="tree_thin_dark_NW" x="640" y="2" width="58" height="125"/>
+  <SubTexture name="tree_thin_dark_SE" x="702" y="2" width="58" height="123"/>
+  <SubTexture name="tree_thin_dark_SW" x="764" y="2" width="60" height="124"/>
+  <SubTexture name="tree_thin_fall_NE" x="828" y="2" width="60" height="125"/>
+  <SubTexture name="tree_thin_fall_NW" x="892" y="2" width="58" height="125"/>
+  <SubTexture name="tree_thin_fall_SE" x="954" y="2" width="58" height="123"/>
+  <SubTexture name="tree_thin_fall_SW" x="1016" y="2" width="60" height="124"/>
+</TextureAtlas>

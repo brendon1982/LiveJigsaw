@@ -21,6 +21,8 @@ const seamTreatedNames = [
     .flatMap(shape => oriented(`ground_river${shape}`)),
   ...['rock', 'stone'].flatMap(material => oriented(`cliff_block_${material}`, ['NE', 'SE'])),
 ];
+const doubleCliffNames = ['top', 'cornerTop', 'cornerInnerTop'].flatMap(shape =>
+  ['rock', 'stone'].flatMap(material => oriented(`cliff_${shape}_${material}`)));
 
 function frameInventory() {
   const sources = new Map();
@@ -36,6 +38,10 @@ function frameInventory() {
     const sourceName = name === 'ground_routeBed_NE' ? 'ground_grass_NE' : name;
     if (!sources.has(sourceName)) throw new Error(`Missing source frame: ${sourceName}`);
     sources.set(`derived_${name}`, sourceName);
+  }
+  for (const name of doubleCliffNames) {
+    if (!sources.has(name)) throw new Error(`Missing source frame: ${name}`);
+    sources.set(`derived_double_${name}`, name);
   }
   return [...sources.keys()].sort().map(name => [name, sources.get(name)]);
 }
@@ -71,6 +77,42 @@ function prepareFlatCap(image, depth = 0) {
       image.data.set(surface, ((centerY + y) * image.width + centerX + x) * 4);
     }
   }
+}
+
+function extendCliffFace(image) {
+  const terraceHeight = 80;
+  const extended = new PNG({ width: image.width, height: image.height });
+  for (let x = 0; x < image.width; x += 1) {
+    const pixel = y => (y * image.width + x) * 4;
+    let top = 0, bottom = image.height - 1;
+    while (top < bottom && !image.data[pixel(top) + 3]) top += 1;
+    while (bottom > top && !image.data[pixel(bottom) + 3]) bottom -= 1;
+    if (!image.data[pixel(top) + 3]) continue;
+    // The lip protrudes sideways beyond the wall. Those columns move with the lip, not the rock.
+    let rockPixels = 0;
+    for (let y = top; y <= bottom; y += 1) {
+      const i = pixel(y);
+      const [red, green, blue, alpha] = image.data.subarray(i, i + 4);
+      if (alpha >= 96 && !(green > red + 65 && green > blue + 12)) rockPixels += 1;
+    }
+    if (rockPixels < 12) {
+      for (let y = top; y <= bottom; y += 1) {
+        image.data.copy(extended.data, pixel(y - terraceHeight), pixel(y), pixel(y) + 4);
+      }
+      continue;
+    }
+    // Lift the grass intact and keep the original foot; extend only the rock between them.
+    const rockStart = top + Math.floor((bottom - top) * 0.45);
+    const rockEnd = top + Math.floor((bottom - top) * 0.78);
+    for (let y = top - terraceHeight; y <= bottom; y += 1) {
+      const relative = y - (rockStart - terraceHeight);
+      const run = rockEnd - rockStart;
+      const sourceY = relative < 0 ? y + terraceHeight : y >= rockEnd ? y
+        : rockStart + Math.floor(relative * run / (run + terraceHeight));
+      image.data.copy(extended.data, pixel(y), pixel(sourceY), pixel(sourceY) + 4);
+    }
+  }
+  return extended;
 }
 
 function treatSeams(name, image) {
@@ -112,6 +154,7 @@ function trimFrame(name, image) {
 function readFrame(name, sourceName) {
   const image = PNG.sync.read(readFileSync(join(source, `${sourceName}.png`)));
   if (image.width !== 512 || image.height !== 512) throw new Error(`Unexpected source registration: ${name}`);
+  if (name.startsWith('derived_double_')) return trimFrame(name, extendCliffFace(image));
   if (name !== sourceName) treatSeams(name, image);
   return trimFrame(name, image);
 }

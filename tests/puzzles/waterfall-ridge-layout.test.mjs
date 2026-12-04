@@ -214,8 +214,8 @@ test('seeded dry ridgelines descend from the north, northwest or northeast', () 
     const { cells, waterway } = generateWaterfallRidge(roomy, seed, { operationBudget: 0 });
     if (waterway) continue;
     const board = new Map(cells.map(cell => [key(cell), cell]));
-    const rim = cells.filter(cell => cell.elevation === 1 && ['SE', 'SW'].some(direction =>
-      board.get(key(near(cell, direction)))?.elevation === 0)).map(cell => projectRidge(cell, cell.elevation));
+    const rim = cells.filter(cell => cell.elevation > 0 && ['SE', 'SW'].some(direction =>
+      board.get(key(near(cell, direction)))?.elevation === 0)).map(cell => projectRidge(cell));
     const average = side => {
       const heights = rim.filter(({ x }) => x * side > 400 && x * side < 900);
       assert.ok(heights.length);
@@ -254,6 +254,35 @@ test('ramps and stairs are spaced apart and raised dry tiles are supported by a 
   assert.ok(slopes > 0);
 });
 
+test('terraces limit crossings and can narrow locally into a double-height cliff', () => {
+  let doubleHeight = 0;
+  let singleHeight = 0;
+  let broadLandings = 0;
+  for (const seed of seeds.slice(0, 32)) {
+    const layout = generateWaterfallRidge(roomy, seed, { operationBudget: 0 });
+    const board = new Map(layout.cells.map(cell => [key(cell), cell]));
+    const crossings = new Map();
+    for (const cell of layout.cells) {
+      if (cell.slope) crossings.set(cell.elevation, (crossings.get(cell.elevation) ?? 0) + 1);
+      const { x, y } = projectRidge(cell, cell.elevation);
+      if (Math.abs(x) > 840 || Math.abs(y) > 420) continue;
+      for (const direction of ['SE', 'SW']) {
+        const lower = board.get(key(near(cell, direction)));
+        if (!lower) continue;
+        const drop = cell.elevation - lower.elevation;
+        assert.ok(drop <= 2, `Seed ${seed}: unsupported ${drop}-tier cliff`);
+        if (drop === 2) doubleHeight++;
+        if (drop === 1) singleHeight++;
+        if (drop === 1 && lower.elevation > 0 &&
+            board.get(key(near(lower, direction)))?.elevation === lower.elevation) broadLandings++;
+      }
+    }
+    for (const [tier, count] of crossings) assert.ok(count <= 2, `Seed ${seed}: ${count} crossings at tier ${tier}`);
+  }
+  assert.ok(doubleHeight > 0 && doubleHeight < singleHeight);
+  assert.ok(broadLandings > doubleHeight);
+});
+
 test('side-facing convex and concave corners fit their matching rotations', () => {
   for (const facing of ridgeDirections) {
     const side = ridgeOpposite(facing);
@@ -286,6 +315,23 @@ test('a raised grass tile fits a matching rim to every exposed side', () => {
   }
 });
 
+test('a cliff corner stays capped where the rock changes or a landmark reserves flat bank ground', () => {
+  const lower = { column: 0, row: 0, elevation: 0, ground: 'grass', openings: 0, cliff: 'rock' };
+  const left = { ...lower, ...near(lower, 'NW'), elevation: 1 };
+  const right = { ...lower, ...near(lower, 'NE'), elevation: 1, cliff: 'stone' };
+  const diagonal = { ...right, ...near(left, 'NE') };
+  const cells = [lower, left, right, diagonal];
+  const find = at => cells.find(cell => key(at) === key(cell));
+  const artwork = placeRidgeCliffArtwork(cells, find, new Set([key(right)]), () => 0.5);
+  assert.deepEqual(artwork.filter(art => key(art) === key(lower)).map(art => art.frame), ['cliff_cornerInnerTop_stone_SE']);
+});
+
+test('overlapping cliff faces on the same receiving tile draw right over left', () => {
+  const left = { column: 0, row: 0, elevation: 0, layer: 'ledge', frame: 'cliff_top_rock_SE' };
+  const right = { ...left, frame: 'cliff_top_stone_SW' };
+  assert.deepEqual(orderRidgeArtwork([right, left]), [left, right]);
+});
+
 test('a raised creek fits rims beside the channel but not across the cascade opening', () => {
   for (const module of ridgeModules.cascade) {
     const { orientation } = module;
@@ -311,31 +357,39 @@ test('a raised creek fits rims beside the channel but not across the cascade ope
   }
 });
 
+test('double-height cliffs use one continuous face with optional relief on unreserved ground', () => {
+  const upper = { column: 0, row: 0, elevation: 2, ground: 'grass', openings: 0, cliff: 'stone', tint: 0xbee5c8 };
+  const lower = { ...upper, ...near(upper, 'SE'), elevation: 0 };
+  const cells = [upper, lower];
+  const find = at => cells.find(cell => key(cell) === key(at));
+  const artwork = reserved => placeRidgeCliffArtwork(cells, find, reserved, () => 0);
+  assert.deepEqual(artwork(new Set()).map(({ frame, elevation }) => [frame, elevation]), [
+    ['derived_double_cliff_top_stone_SE', 0], ['cliff_cornerLarge_stone_SE', 0],
+  ]);
+  assert.deepEqual(artwork(new Set([key(lower)])).map(({ frame }) => frame), ['derived_double_cliff_top_stone_SE']);
+});
+
 test('seeded ridges fit grassy ledges, corners and textured faces to exposed drops', () => {
   const shapes = new Set();
   for (const seed of seeds.slice(0, 16)) {
     const { cells, features, placements } = generateWaterfallRidge(roomy, seed);
     const grid = new Map(cells.map(cell => [key(cell), cell]));
-    const reserved = new Set(features.flatMap(feature => feature.reserved.map(key)));
     for (const art of placements.filter(art => /^cliff_(?:top(?:Diagonal)?|corner(?:Inner)?Top)_/.test(art.frame))) {
       assert.equal(art.layer, 'ledge', art.frame);
     }
     for (const art of placements.filter(art => art.layer === 'ledge')) {
-      const [, shape = '', material, facing] = /^cliff_(?:(\w+)_)?(rock|stone)_(NE|SE|SW|NW)$/.exec(art.frame);
+      const [, double, shape = '', material, facing] = /^(derived_double_)?cliff_(?:(\w+)_)?(rock|stone)_(NE|SE|SW|NW)$/.exec(art.frame);
       shapes.add(shape);
       const side = ridgeOpposite(facing);
       const next = ridgeDirections[(ridgeDirections.indexOf(side) + 1) % 4];
       const diagonal = near(near(art, side), next);
-      const supports = shape.startsWith('cornerInner') ? [near(art, side), near(art, next), diagonal]
-        : shape.startsWith('corner') ? [diagonal] : [near(art, side)];
+      const inner = shape.startsWith('cornerInner');
+      const outer = /^corner(?:Top)?$/.test(shape);
+      const supports = inner ? [near(art, side), near(art, next), diagonal] : outer ? [diagonal] : [near(art, side)];
       for (const at of [art, ...supports]) {
         assert.equal(grid.get(key(at)).slope, undefined);
-        if (shape.startsWith('corner')) {
-          assert.ok(!reserved.has(key(at)));
-          assert.ok(['grass', 'trail'].includes(grid.get(key(at)).ground));
-        }
       }
-      if (!shape.startsWith('corner')) {
+      if (!inner && !outer) {
         const edge = (at, direction) => ridgeCanonicalTile(grid.get(key(at))).edges[ridgeDirections.indexOf(direction)];
         assert.equal(edge(art, ridgeOpposite(facing)).medium, 'bank');
         assert.equal(edge(supports[0], facing).medium, 'bank');
@@ -344,14 +398,16 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
       for (const at of supports) {
         const wall = grid.get(key(at));
         assert.ok(wall.elevation > art.elevation);
-        if (shape.startsWith('cornerInner') && at === diagonal) continue;
-        assert.equal(wall.cliff, material);
-        assert.equal(art.tint, wall.tint, art.frame);
-        assert.equal(wall.elevation === art.elevation + 1, /top/i.test(shape), art.frame);
+        if (inner && at === diagonal) continue;
+        if (!inner || at === supports[facing === 'SE' ? 1 : 0]) {
+          assert.equal(wall.cliff, material);
+          assert.equal(art.tint, wall.tint, art.frame);
+        }
+        assert.equal(wall.elevation === art.elevation + (double ? 2 : 1), /top/i.test(shape), art.frame);
       }
     }
   }
-  for (const shape of ['top', 'cornerTop', 'cornerInnerTop']) assert.ok(shapes.has(shape), shape);
+  for (const shape of ['top', 'cornerTop', 'cornerInnerTop', 'cornerLarge']) assert.ok(shapes.has(shape), shape);
 });
 
 test('WFC solves seeded ridges with distinct noncanonical surface fills', () => {

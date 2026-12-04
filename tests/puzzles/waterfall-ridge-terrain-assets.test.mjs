@@ -94,11 +94,12 @@ test('all landmark parts have positive seeded choices on fitted module footprint
     for (let sample = 0; sample < 512; sample++) {
       for (const placement of varyRidgeModuleArtwork(fitted, random).placements) {
         assert.ok(reserved.has(key(placement)));
+        if (recipe.feature === 'cascade') assert.match(placement.frame, /^cliff_waterfallTop_/);
         seen.add(placement.frame);
       }
     }
   }
-  assert.deepEqual([...seen].sort(), inventory(featureInventory).sort());
+  assert.deepEqual([...seen].sort(), inventory(featureInventory).filter(frame => !frame.startsWith('cliff_waterfall_')).sort());
 });
 
 test('ordinary seeds generate legal sites for every ground transition', () => {

@@ -15,6 +15,13 @@ const inventory = pattern => Object.keys(ridgeFrameAnchors).filter(frame => patt
 const terrainInventory = /^(?:ground_|cliff_(?:block_|blockSlope_|steps_))/;
 const featureInventory = /^(?:bridge_|bed(?:_|$)|campfire_|tent_|cliff_waterfall)/;
 
+function seamSafeTerrainFrame(frame) {
+  if (/^ground_(?:grass|riverOpen)_/.test(frame)) return `derived_${frame.slice(0, -2)}NE`;
+  const block = /^(cliff_block_(?:rock|stone))_(NE|SE|SW|NW)$/.exec(frame);
+  if (block) return `derived_${block[1]}_${['NE', 'SW'].includes(block[2]) ? 'NE' : 'SE'}`;
+  return frame;
+}
+
 function terrainSites() {
   const legal = [];
   for (const ground of ['grass', 'trail', 'river', 'pond']) {
@@ -24,20 +31,25 @@ function terrainSites() {
         const cell = { ...origin, ground, openings, elevation: 1 };
         if (typeof shape === 'string') cell.slope = shape;
         if (typeof shape === 'number') cell[ground === 'pond' ? 'shoreCorners' : 'pathCorners'] = shape;
-        if (ridgeCanonicalTile(cell)) legal.push(cell);
+        if (!ridgeCanonicalTile(cell)) continue;
+        legal.push(cell);
+        if (ground === 'grass' && !cell.slope) legal.push({ ...cell, cliff: 'stone' });
       }
     }
   }
   return legal;
 }
 
-test('every base terrain orientation can be placed by the local transition fill', () => {
+test('every terrain design or its seam-safe replacement can be placed by the local transition fill', () => {
   const sites = terrainSites();
+  const expected = new Set(inventory(terrainInventory).map(seamSafeTerrainFrame));
   const seen = new Set();
+  const draws = (site, tile, target) => ridgeTerrainPlacements(site, site, tile).some(({ frame }) => frame === target);
   for (const site of sites) {
     for (const tile of ridgeTileVariants(site)) {
-      const target = tile.wallFrame ?? tile.frame;
-      if (!terrainInventory.test(target) || seen.has(target)) continue;
+      const targets = ridgeTerrainPlacements(site, site, tile).map(art => art.frame)
+        .filter(frame => expected.has(frame) && !seen.has(frame));
+      if (!targets.length) continue;
       const cells = [site];
       for (const [index, direction] of ridgeDirections.entries()) {
         const opposite = (index + 2) % 4;
@@ -46,19 +58,21 @@ test('every base terrain orientation can be placed by the local transition fill'
           ? [{ ground: 'grass', openings: 0, elevation: 0 }]
           : sites.map(candidate => ({ ...candidate, elevation: edge.elevation }));
         const neighbor = options.find(candidate => ridgeEdgesJoin(edge, ridgeCanonicalTile(candidate).edges[opposite]));
-        assert.ok(neighbor, `${target} edge ${direction}`);
+        assert.ok(neighbor, `${tile.frame} edge ${direction}`);
         cells.push({ ...neighbor, ...ridgeStep(direction) });
       }
       assert.ok(ridgeHasCanonicalFill(cells, at => cells.find(cell => key(cell) === key(at))));
-      const result = solveRidgeTransitions(cells, new Set(cells.slice(1).map(key)), 31, {
-        domainFilter: ({ frame, wallFrame }) => (wallFrame ?? frame) === target,
-      });
-      assert.equal(result.status, 'solved', target);
-      assert.ok(ridgeTerrainPlacements(site, site, result.tiles[0]).some(({ frame }) => frame === target), target);
-      seen.add(target);
+      for (const target of targets) {
+        const result = solveRidgeTransitions(cells, new Set(cells.slice(1).map(key)), 31, {
+          domainFilter: variant => draws(site, variant, target),
+        });
+        assert.equal(result.status, 'solved', target);
+        assert.ok(draws(site, result.tiles[0], target), target);
+        seen.add(target);
+      }
     }
   }
-  assert.deepEqual([...seen].sort(), inventory(terrainInventory).sort());
+  assert.deepEqual([...seen].sort(), [...expected].sort());
 });
 
 test('all landmark parts have positive seeded choices on fitted module footprints', () => {
@@ -93,5 +107,5 @@ test('ordinary seeds generate legal sites for every ground transition', () => {
     const { cells } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed);
     for (const cell of cells) for (const tile of ridgeTileVariants(cell)) reached.add(tile.frame);
   }
-  assert.deepEqual(inventory(/^ground_/).filter(frame => !reached.has(frame)), []);
+  assert.deepEqual(inventory(/^ground_/).filter(frame => !reached.has(seamSafeTerrainFrame(frame))), []);
 });

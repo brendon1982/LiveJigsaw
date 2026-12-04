@@ -61,7 +61,7 @@ test('the manifest includes the complete sorted source inventory alongside deriv
   assert.equal(createHash('sha256').update(rawNames.join('\n')).digest('hex'),
     'dc6680e512dfbd7979287c23a6c02a0080c8ef1d593e05409bea116dffea58a7');
   const derivedNames = names.filter(name => name.startsWith('derived_'));
-  assert.equal(derivedNames.length, 68);
+  assert.equal(derivedNames.length, 70);
   for (const name of derivedNames) {
     const sourceName = name === 'derived_ground_routeBed_NE' ? 'ground_grass_NE' : name.slice(8);
     assert.ok(rawNames.includes(sourceName), name);
@@ -109,27 +109,40 @@ test('every trimmed frame has two extruded edge pixels including the corners', (
   }
 });
 
-test('derived grass and the route bed keep raw grass registration without overwriting its pixels', () => {
+test('the route bed keeps raw grass registration without overwriting its pixels', () => {
   const raw = frames.get('ground_grass_NE');
-  const grass = frames.get('derived_ground_grass_NE');
   const bed = frames.get('derived_ground_routeBed_NE');
   const { page: rawPage, ...rawAnchor } = ridgeFrameAnchors[raw.name];
-  for (const frame of [grass, bed]) {
-    const { page, ...anchor } = ridgeFrameAnchors[frame.name];
-    assert.deepEqual(anchor, rawAnchor);
-  }
+  const { page: bedPage, ...bedAnchor } = ridgeFrameAnchors[bed.name];
+  assert.deepEqual(bedAnchor, rawAnchor);
   const at = (frame, x, y) => pixel(frame.page, frame.x + x, frame.y + y);
   let softenedPixels = 0;
   for (let row = 0; row < raw.height; row += 1) {
     for (let column = 0; column < raw.width; column += 1) {
-      const [red, green, blue, alpha] = at(raw, column, row);
+      const alpha = at(raw, column, row)[3];
       const treatedAlpha = alpha >= 96 ? 255 : alpha;
       if (alpha !== treatedAlpha) softenedPixels += 1;
-      assert.deepEqual([...at(grass, column, row)], [red, green, blue, treatedAlpha]);
       if (alpha) assert.deepEqual([...at(bed, column, row)], [181, 102, 65, treatedAlpha]);
     }
   }
   assert.ok(softenedPixels > 0);
+});
+
+test('flat grass and recessed open water cover shared edges with an opaque, uniform color', () => {
+  for (const [source, depth] of [['ground_grass_NE', 0], ['ground_riverOpen_NE', 4]]) {
+    const derived = `derived_${source}`;
+    const surface = [...registeredPixel(source, 0, 8)];
+    assert.equal(surface[3], 255);
+    assert.deepEqual([...registeredPixel(derived, 0, 0)], surface);
+    for (let x = -64; x <= 64; x += 2) {
+      const edge = 32 - Math.abs(x) / 2;
+      for (const y of [-edge, edge]) {
+        assert.deepEqual([...registeredPixel(derived, x, depth + y)], surface, `${derived} (${x}, ${depth + y})`);
+      }
+    }
+    assert.equal(registeredPixel(derived, 20, depth + 32)[3], 0);
+    assert.equal(registeredPixel(derived, 0, depth - 33)[3], 0);
+  }
 });
 
 test('derived cliff faces remove the cap and extend the two-pixel rim without altering the raw cliff', () => {

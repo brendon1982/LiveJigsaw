@@ -53,9 +53,7 @@ export function placeRidgeCliffArtwork(
       const addFace = (wall: CliffSite, facing: RidgeDirection, shape: keyof typeof faceDesigns) => {
         const rim = isRim(wall);
         if (!rim && random() >= 0.4) return false;
-        const front = facing === 'SE' || facing === 'SW';
-        const sculptedFace = rim && shape === 'edge' && random() < 0.12 && front && wall.ground === 'grass';
-        const design = sculptedFace ? 'large_' : faceDesigns[shape][rim ? 'rim' : 'wall'];
+        const design = faceDesigns[shape][rim ? 'rim' : 'wall'];
         const frame = `cliff_${design}${wall.cliff ?? 'rock'}_${facing}`;
         placements.push({ column: ledge.column, row: ledge.row, elevation, frame, layer: 'ledge', tint: wall.tint });
         return true;

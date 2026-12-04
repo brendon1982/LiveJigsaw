@@ -509,7 +509,7 @@ scenario('Nature Trails renders stairs between terraces, ponds and multi-feature
     { seed: 2, width: 768, height: 432, frames: ['derived_ground_riverOpen_NE', 'derived_ground_riverSideOpen_SW'], wet: true },
     { seed: 4, width: 500, height: 320, frames: ['cliff_waterfallTop_rock_SE', 'bridge_center_stoneRound_SW',
       'bridge_side_stoneRound_SW', 'bridge_side_stoneRound_NE', 'tent_smallClosed_NW', 'cliff_steps_rock_NW',
-      'cliff_cornerInnerTop_stone_SE', 'cliff_cornerTop_stone_SE', 'cliff_large_stone_SW'], wet: true },
+      'cliff_cornerInnerTop_stone_SE', 'cliff_cornerTop_stone_SE', 'cliff_top_stone_SW'], wet: true },
     { seed: 50, width: 768, height: 432, frames: ['cliff_steps_stone_SE', 'tent_detailedOpen_NE', 'tent_smallClosed_SW',
       'cliff_cornerTop_stone_NE', 'cliff_cornerTop_stone_SW', 'cliff_cornerInnerTop_stone_NE', 'cliff_cornerInnerTop_stone_SW'], wet: false },
   ];
@@ -518,6 +518,7 @@ scenario('Nature Trails renders stairs between terraces, ponds and multi-feature
     const render = await readRidgeRender(page, errors);
     const artwork = render.frames.map(({ frame }) => frame);
     for (const frame of frames) assert.ok(artwork.includes(frame), `Seed ${seed}: missing ${frame}`);
+    assert.ok(!artwork.some(frame => /^cliff_large_/.test(frame)), `Seed ${seed}: bare face on a grassy rim`);
     if (seed === 1) {
       for (const facing of ['NE', 'NW']) {
         assert.ok(artwork.some(frame => new RegExp(`^cliff_top_(rock|stone)_${facing}$`).test(frame)),

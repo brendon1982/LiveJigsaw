@@ -23,7 +23,7 @@ export type RidgePlacement = RidgePoint & {
 };
 
 export const ridgeProjection = { halfWidth: 64, halfHeight: 32, terraceHeight: 80 };
-const layers: Record<RidgeLayer, number> = { underlay: 0, cliff: 1, ledge: 2, cascade: 3, terrain: 4, bridge: 5, prop: 6 };
+const layers: Record<RidgeLayer, number> = { underlay: 0, cliff: 1, cascade: 2, terrain: 3, ledge: 4, bridge: 5, prop: 6 };
 
 export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
   const x = (column - row) * ridgeProjection.halfWidth;
@@ -99,6 +99,10 @@ const riverArt = orientedRoutes('river');
 function areaArt(route: 'river' | 'path') {
   const tiles = new Map<string, TileArt[]>();
   function register(shape: string, openings: number, corners: number) {
+    if (route === 'river' && shape === 'Open') {
+      tiles.set(`${openings}:${corners}`, [{ frame: 'derived_ground_riverOpen_NE', weight: 1 }]);
+      return;
+    }
     for (const [turn, orientation] of ridgeDirections.entries()) {
       const key = `${rotateMask(openings, turn)}:${rotateMask(corners, turn)}`;
       const frame = `ground_${route}${shape}_${orientation}`;
@@ -124,16 +128,11 @@ function areaArt(route: 'river' | 'path') {
 
 const pondArt = areaArt('river');
 const plazaArt = areaArt('path');
-const grassArt: TileArt[] = [
-  { frame: 'derived_ground_grass_NE', weight: 12 },
-  ...ridgeDirections.map(direction => ({ frame: `ground_grass_${direction}`, weight: 1 })),
-];
+const grassArt: TileArt = { frame: 'derived_ground_grass_NE', weight: 12 };
 
 function terraces(cell: RidgeCell): TileArt[] {
-  if (cell.elevation === 0) return grassArt;
-  return [...grassArt, ...(['stone', 'rock'] as const).flatMap(material => ridgeDirections.map(direction => ({
-    frame: grassArt[0].frame, wallFrame: `cliff_block_${material}_${direction}`, weight: 0.35,
-  })))];
+  if (cell.elevation === 0) return [grassArt];
+  return [grassArt, { ...grassArt, wallFrame: `derived_cliff_block_${cell.cliff ?? 'rock'}_SE`, weight: 1.4 }];
 }
 
 function slopeTile(downhill: RidgeDirection, elevation: number, frame: RidgeFrame, carriesTrail = false): RidgeTile {
@@ -211,7 +210,7 @@ export function ridgeTerrainPlacements(point: RidgePoint, cell: RidgeCell, tile 
   // A solid bed supports recessed trail grooves, including where they meet stairs and bridges.
   if (cell.ground === 'trail' || cell.crossing || (cell.ground !== 'grass' && !tile.frame.startsWith('derived_'))) {
     placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay', tint: cell.tint });
-  } else if (cell.slope || tile.frame.startsWith('ground_grass')) {
+  } else if (cell.slope) {
     placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_grass_NE', layer: 'underlay', tint: cell.tint });
   }
   placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: 'terrain', tint: cell.tint });

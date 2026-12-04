@@ -171,6 +171,17 @@ test('same seed and viewport repeat the ordered artwork, topology and effect anc
   }
 });
 
+test('fitted cliff faces cover the receiving terrain without covering foreground props or terraces', () => {
+  const lower = { column: 0, row: 0, elevation: 0 };
+  const terrain = { ...lower, layer: 'terrain', frame: 'derived_ground_grass_NE' };
+  const ledge = { ...lower, layer: 'ledge', frame: 'cliff_top_rock_SE' };
+  const adjacent = { ...terrain, column: 1, row: -1 };
+  const foreground = { ...terrain, row: 1, elevation: 1 };
+  const prop = { ...lower, layer: 'prop', frame: 'rock_small_NE' };
+  assert.deepEqual(orderRidgeArtwork([foreground, ledge, prop, terrain, adjacent]),
+    [terrain, adjacent, ledge, prop, foreground]);
+});
+
 test('each board uses one grass tint, with seed-to-seed variation', () => {
   const palette = new Set();
   for (const seed of seeds.slice(0, 12)) {
@@ -306,11 +317,11 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
         if (shape.startsWith('cornerInner') && at === diagonal) continue;
         assert.equal(wall.cliff, material);
         assert.equal(art.tint, wall.tint, art.frame);
-        assert.equal(wall.elevation === art.elevation + 1, /top/i.test(shape) || shape === 'large');
+        assert.equal(wall.elevation === art.elevation + 1, /top/i.test(shape), art.frame);
       }
     }
   }
-  for (const shape of ['top', 'cornerTop', 'cornerInnerTop', 'large']) assert.ok(shapes.has(shape), shape);
+  for (const shape of ['top', 'cornerTop', 'cornerInnerTop']) assert.ok(shapes.has(shape), shape);
 });
 
 test('WFC solves seeded ridges with distinct noncanonical surface fills', () => {

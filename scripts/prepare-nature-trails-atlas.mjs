@@ -19,7 +19,7 @@ const seamTreatedNames = [
   'ground_grass_NE', 'ground_routeBed_NE', 'ground_riverTile_NE', ...routes,
   'ground_riverOpen_NE', ...['Side', 'SideOpen', 'Corner', 'CornerSmall', 'End']
     .flatMap(shape => oriented(`ground_river${shape}`)),
-  'cliff_block_rock_NE', 'cliff_block_stone_NE',
+  ...['rock', 'stone'].flatMap(material => oriented(`cliff_block_${material}`, ['NE', 'SE'])),
 ];
 
 function frameInventory() {
@@ -59,7 +59,27 @@ function prepareCliffFace(image) {
   }
 }
 
+function prepareFlatCap(image, depth = 0) {
+  const centerX = 256, centerY = 315 + depth;
+  const sample = ((315 + 8) * image.width + centerX) * 4;
+  const surface = [...image.data.subarray(sample, sample + 3), 255];
+  image.data.fill(0);
+  for (let y = -32; y <= 32; y += 1) {
+    for (let x = -65; x <= 64; x += 1) {
+      // Give neighboring diamonds one pixel of bleed for linear filtering and fractional framing.
+      if (Math.abs(x + 0.5) / 2 + Math.abs(y) > 33) continue;
+      image.data.set(surface, ((centerY + y) * image.width + centerX + x) * 4);
+    }
+  }
+}
+
 function treatSeams(name, image) {
+  const openWater = name === 'derived_ground_riverOpen_NE';
+  if (name === 'derived_ground_grass_NE' || openWater) {
+    // Water sits four pixels below the bank surface in the source artwork.
+    prepareFlatCap(image, openWater ? 4 : 0);
+    return;
+  }
   if (name.startsWith('derived_cliff_block_')) prepareCliffFace(image);
   const routeBed = name === 'derived_ground_routeBed_NE';
   for (let alpha = 3; alpha < image.data.length; alpha += 4) {

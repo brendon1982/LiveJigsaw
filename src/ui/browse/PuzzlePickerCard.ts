@@ -7,6 +7,7 @@ import { clipCardInput } from './puzzleCardPanel';
 import { headerControlGap, puzzleSpacing } from '../components/puzzleHeader';
 import { makePuzzleRewardHalo, makePuzzleRewardPiece } from '../components/puzzleRewardPieces';
 import { metadataTextStyle, palette, styleWithTheme } from '../components/theme';
+import { makeUnderlinedText } from '../components/underlinedText';
 
 export const maxPickerCardWidth = 560;
 const previewSize = { width: 1024, height: 576 };
@@ -115,8 +116,11 @@ export function makePuzzlePickerCard(
 
   const container = scene.rexUI.add.container(0, 0, 0, 0).setOrigin(0)
     .addLocal([background, title]);
-  const makeFooterAction = (name: string, text: string, width: number, action: () => void) => {
-    const caption = scene.add.text(0, 0, text, { ...metadataTextStyle, color: palette.mutedText });
+  const makeFooterAction = (name: 'credits' | 'more', text: string, width: number, action: () => void) => {
+    const style = { ...metadataTextStyle, color: palette.mutedText };
+    const caption = name === 'credits'
+      ? makeUnderlinedText(scene, text, style)
+      : scene.add.text(0, 0, text, style);
     const button = scene.rexUI.add.label({ width, height: footerActionHeight, align: 'right', text: caption })
       .setName(`picker-${name}`).setOrigin(1, 0.5).layout();
     let actionPressed = false;

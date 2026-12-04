@@ -109,12 +109,16 @@ function checkLandmarks({ cells, features, placements }, find) {
     }
   }
   const decorated = new Map();
+  const farmSites = new Set(placements.filter(art => art.frame.startsWith('crops_dirt')).map(key));
+  const farmArt = /^(?:crop_|crops_|fence_)/;
   for (const art of placements) {
     assert.ok(Object.hasOwn(ridgeFrameAnchors, art.frame));
     if (art.layer !== 'prop' || featureArt.has(art)) continue;
     const site = key(art);
     assert.ok(!reserved.has(site));
-    if (decorated.has(site)) assert.ok(art.scatter && decorated.get(site).scatter, `Shared prop tile ${site}`);
+    const previous = decorated.get(site);
+    if (previous) assert.ok(art.scatter && previous.scatter ||
+      farmSites.has(site) && farmArt.test(art.frame) && farmArt.test(previous.frame), `Shared prop tile ${site}`);
     const cell = find(art);
     assert.ok((/^(lily_|canoe_(NE|SE|SW|NW)$)/.test(art.frame) ? ['river', 'pond'] : ['grass']).includes(cell.ground));
     assert.equal(cell.slope, undefined);

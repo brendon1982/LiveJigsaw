@@ -15,6 +15,8 @@ const key = ridgePointKey;
 const onlyOrigin = at => key(at) === key(origin);
 const terrainOrLandmark = /^(?:ground_|cliff_(?:block_|blockSlope_|steps_)|bridge_|bed(?:_|$)|campfire_|tent_|cliff_waterfall)/;
 const raisedTerrainProp = /^(?:(?:derived_(?:double_)?)?cliff_|platform_|statue_block_)/;
+const soilArt = /^crops_dirt/;
+const cropArt = /^(?:crop_|crops_(?:bamboo|corn|leafs|wheat))/;
 const decorationInventory = Object.keys(ridgeFrameAnchors)
   .filter(frame => !terrainOrLandmark.test(frame.replace(/^derived_/, '')) && !raisedTerrainProp.test(frame) &&
     !frame.startsWith('hanging_moss_'));
@@ -108,7 +110,8 @@ test('every decoration frame has a positive seeded choice on a legal site', () =
   for (const cover of ['grove', 'scree', 'meadow']) {
     for (const frame of sample(clearing(cover, undefined, 5), 500, () => true)) seen.add(frame);
   }
-  assert.deepEqual(decorationInventory.filter(frame => !seen.has(frame)), [], 'Unreachable frames');
+  assert.deepEqual(decorationInventory.filter(frame => !soilArt.test(frame) && !cropArt.test(frame) && !seen.has(frame)),
+    [], 'Unreachable ambient frames');
   assert.deepEqual([...seen].filter(frame => !decorationInventory.includes(frame)), [], 'Non-decoration frames');
 });
 
@@ -238,8 +241,11 @@ test('fence pieces join at their posts and reject a run with clipped or blocked 
   const reserved = new Set(cells.filter(at => Math.abs(at.column) === 2 || Math.abs(at.row) === 2).map(key));
   let runs = 0;
   for (let seed = 0; seed < 500; seed++) {
-    const fences = (inFrame, exclusions, landscape = cells) => placeRidgeDecorations(landscape, exclusions, seededRandom(seed), inFrame)
-      .filter(({ frame }) => frame.startsWith('fence_'));
+    const fences = (inFrame, exclusions, landscape = cells) => {
+      const placements = placeRidgeDecorations(landscape, exclusions, seededRandom(seed), inFrame);
+      const beds = new Set(placements.filter(({ frame }) => soilArt.test(frame)).map(key));
+      return placements.filter(art => art.frame.startsWith('fence_') && !beds.has(key(art)));
+    };
     const run = fences(interior, new Set());
     if (run.length) {
       runs++;
@@ -253,6 +259,50 @@ test('fence pieces join at their posts and reject a run with clipped or blocked 
     assert.equal(fences(interior, new Set(), terrace).length, 0);
   }
   assert.ok(runs > 10);
+});
+
+test('crop plots use connected soil beds and reserve their perimeter for fences and a gate', () => {
+  const cells = clearing('meadow', undefined, 4);
+  const enclosures = new Set();
+  const shapes = new Set();
+  const links = {
+    End_NE: 'SE', End_NW: 'NE', End_SE: 'SW', End_SW: 'NW',
+    _NE: 'SENW', _SE: 'NESW', Corner_NE: 'SWNW', Corner_SW: 'NESE',
+    Corner_NW: 'SESW', Corner_SE: 'NENW',
+  };
+  for (let seed = 0; seed < 120; seed++) {
+    const art = placeRidgeDecorations(cells, new Set(), seededRandom(seed), () => true);
+    const soil = art.filter(({ frame }) => soilArt.test(frame));
+    const plants = art.filter(({ frame }) => cropArt.test(frame));
+    assert.deepEqual(plants.map(key).sort(), soil.map(key).sort());
+    if (!soil.length) continue;
+    shapes.add(soil.length);
+    const beds = new Map(soil.map(bed => [key(bed), bed]));
+    const directions = bed => ridgeDirections.filter(dir => links[bed.frame.slice('crops_dirtRow'.length)].includes(dir));
+    const connected = new Set([soil[0]]);
+    for (const bed of connected) {
+      for (const dir of directions(bed)) {
+        const step = ridgeStep(dir);
+        const next = beds.get(key({ column: bed.column + step.column, row: bed.row + step.row }));
+        assert.ok(next && directions(next).includes(ridgeOpposite(dir)), bed.frame);
+        connected.add(next);
+      }
+    }
+    assert.equal(connected.size, soil.length);
+    const edgeKey = (bed, direction) => `${key(bed)}:${direction}`;
+    const perimeter = new Set(soil.flatMap(bed => ridgeDirections.flatMap(direction => {
+      const step = ridgeStep(direction);
+      return beds.has(key({ column: bed.column + step.column, row: bed.row + step.row })) ? [] : [edgeKey(bed, direction)];
+    })));
+    const fences = art.filter(piece => piece.frame.startsWith('fence_') && beds.has(key(piece)));
+    assert.ok(fences.every(piece => perimeter.has(edgeKey(piece, piece.frame.slice(-2)))));
+    const gates = fences.filter(({ frame }) => frame.startsWith('fence_gate_')).length;
+    assert.equal(gates, Number(fences.length === perimeter.size));
+    enclosures.add(fences.length === 0 ? 'open' : gates ? 'enclosed' : 'partial');
+  }
+  assert.deepEqual(shapes, new Set([3, 4, 6]));
+  assert.deepEqual(enclosures, new Set(['open', 'partial', 'enclosed']));
+  assert.ok([...sample(clearing('meadow'), 500)].every(frame => !cropArt.test(frame) && !soilArt.test(frame)));
 });
 
 test('cliff blocks, platforms and bare plinths are never scattered as props', () => {

@@ -57,8 +57,7 @@ const understoryPalettes = {
   }))],
   scree: [...greenPatches, { related: byVariety(cacti), companions: grasses }],
 };
-const tilledSoil = frames(/^crops_dirt/);
-const crops = frames(/^(?:crop_|crops_(?:bamboo|corn|leafs|wheat))/);
+const cropVarieties = byVariety(frames(/^(?:crop_|crops_(?:bamboo|corn|leafs|wheat))/));
 const fences = inventory.filter((frame): frame is FenceFrame => frame.startsWith('fence_'));
 const steppingStones = frames(/^path_/);
 const waymarkers = frames(/^(?:pot|sign)_/);
@@ -137,8 +136,7 @@ function landChoices(cell: DecorationCell, edges: EdgeNeighbors, clearing: boole
       if (clearing) choices.push({ frames: statues, weight: 4, spaced: true });
       break;
     case 'meadow':
-      if (clearing) choices.push({ frames: tilledSoil, weight: 2 }, { frames: crops, weight: 5 },
-        { frames: steppingStones, weight: 3 });
+      if (clearing) choices.push({ frames: steppingStones, weight: 3 });
       break;
   }
   return choices;
@@ -344,6 +342,81 @@ function placeFenceRuns(sites: readonly DecorationCell[], board: ReadonlyMap<str
   return placements;
 }
 
+const cropPlotPatterns = [
+  { path: [[0, 0], [1, 0], [2, 0]], loop: false },
+  { path: [[0, 0], [0, 1], [0, 2]], loop: false },
+  { path: [[0, 0], [1, 0], [1, 1], [0, 1]], loop: true },
+  { path: [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1]], loop: true },
+] as const;
+
+const soilByConnections: Record<string, Frame> = {
+  NE: 'crops_dirtRowEnd_NW', SE: 'crops_dirtRowEnd_NE',
+  SW: 'crops_dirtRowEnd_SE', NW: 'crops_dirtRowEnd_SW',
+  NESW: 'crops_dirtRow_SE', SENW: 'crops_dirtRow_NE',
+  NESE: 'crops_dirtRowCorner_SW', NENW: 'crops_dirtRowCorner_SE',
+  SESW: 'crops_dirtRowCorner_NW', SWNW: 'crops_dirtRowCorner_NE',
+};
+
+function cropBedFrame(cell: RidgePoint, connections: readonly (RidgePoint | undefined)[]) {
+  const directions = ridgeDirections.filter(direction => {
+    const next = key(neighbor(cell, direction));
+    return connections.some(at => at && key(at) === next);
+  });
+  return soilByConnections[directions.join('')];
+}
+
+function cropPlotFences(cells: readonly DecorationCell[], random: Random) {
+  const enclosure = random();
+  if (enclosure < 0.34) return [];
+  const members = new Set(cells.map(key));
+  const perimeter = cells.flatMap(cell => ridgeDirections.flatMap(direction =>
+    members.has(key(neighbor(cell, direction))) ? [] : [{ cell, direction }]));
+  const front = perimeter.filter(({ direction }) => direction === 'SE' || direction === 'SW');
+  const gate = pick(front, random);
+  const enclosed = enclosure >= 0.67;
+  const edges = enclosed ? perimeter : perimeter.filter(({ direction }) => direction === gate.direction);
+  return edges.map(({ cell, direction }) => {
+    const frame: FenceFrame = `fence_${enclosed && cell === gate.cell && direction === gate.direction ? 'gate' : 'simple'}_${direction}`;
+    return { cell, frame, front: direction === 'SE' || direction === 'SW' };
+  });
+}
+
+function placeCropPlot(sites: readonly DecorationCell[], board: ReadonlyMap<string, DecorationCell>,
+  reserved: ReadonlySet<string>, occupied: Set<string>, random: Random, inFrame: InFrame): RidgePlacement[] {
+  for (const center of sites) {
+    if (center.cover !== 'meadow' || !isFlatGrass(center, center.elevation) || !inFrame(center, center.elevation) ||
+        random() >= 0.12) continue;
+    for (const { path, loop } of shuffled(cropPlotPatterns, random)) {
+      const cells = path.map(([column, row]) => board.get(key({ column: center.column + column, row: center.row + row })));
+      if (!cells.every((cell): cell is DecorationCell => cell !== undefined &&
+        [cell, ...surroundings(cell)].every(at => !occupied.has(key(at)) && !reserved.has(key(at)) &&
+          isFlatGrass(board.get(key(at)), center.elevation)))) continue;
+
+      const crops = pick(cropVarieties, random);
+      const fences = cropPlotFences(cells, random);
+      const scatter = { x: 0, y: 0, scale: 0.8 };
+      const beds = cells.map((cell, index) => ({
+        cell,
+        soil: cropBedFrame(cell, [cells[index - 1] ?? (loop ? cells.at(-1) : undefined),
+          cells[index + 1] ?? (loop ? cells[0] : undefined)]),
+        crop: pick(crops, random),
+      }));
+      if (!beds.every(({ cell, soil, crop }) => fitsFrame(cell, soil, inFrame) && fitsFrame(cell, crop, inFrame, scatter)) ||
+          !fences.every(({ cell, frame }) => fitsFrame(cell, frame, inFrame))) continue;
+
+      const prop = ({ column, row, elevation }: DecorationCell, frame: Frame): RidgePlacement =>
+        ({ column, row, elevation, layer: 'prop', frame });
+      return beds.flatMap(({ cell, soil, crop }) => {
+        occupied.add(key(cell));
+        const border = fences.filter(edge => edge.cell === cell);
+        return [prop(cell, soil), ...border.filter(edge => !edge.front).map(({ frame }) => prop(cell, frame)),
+          { ...prop(cell, crop), scatter }, ...border.filter(edge => edge.front).map(({ frame }) => prop(cell, frame))];
+      });
+    }
+  }
+  return [];
+}
+
 function patchFootprint(center: DecorationCell, radius: number, available: ReadonlyMap<string, DecorationCell>) {
   const members = new Map([[key(center), center]]);
   for (const cell of members.values()) {
@@ -465,15 +538,16 @@ export function placeRidgeDecorations(cells: readonly DecorationCell[], reserved
   random: Random, inFrame: InFrame, pondFrames?: ReadonlyMap<string, string>): RidgePlacement[] {
   const board = new Map(cells.map(cell => [key(cell), cell]));
   const sites = shuffled(cells, random);
-  const fenced = new Set<string>();
-  const placements = placeFenceRuns(sites, board, reserved, fenced, random, inFrame);
-  const scatter = vegetationScatter(board, reserved, fenced, random, inFrame);
-  const trees = placeCanopy(sites, board, reserved, fenced, random, inFrame, scatter);
+  const blocked = new Set<string>();
+  const placements = placeFenceRuns(sites, board, reserved, blocked, random, inFrame);
+  placements.push(...placeCropPlot(sites, board, reserved, blocked, random, inFrame));
+  const scatter = vegetationScatter(board, reserved, blocked, random, inFrame);
+  const trees = placeCanopy(sites, board, reserved, blocked, random, inFrame, scatter);
   placements.push(...trees);
   const wooded = new Set(trees.map(key));
-  const occupied = new Set([...fenced, ...wooded]);
-  const understory = understoryPatches(sites, board, fenced, reserved, random, inFrame);
-  const clearance = new Set(fenced);
+  const occupied = new Set([...blocked, ...wooded]);
+  const understory = understoryPatches(sites, board, blocked, reserved, random, inFrame);
+  const clearance = new Set(blocked);
   const density = 0.31 + random() * 0.19;
 
   for (const cell of sites) {

@@ -15,24 +15,28 @@ function neighbor(at: RidgePoint, direction: RidgeDirection): RidgePoint {
   return { column: at.column + step.column, row: at.row + step.row };
 }
 
-function hasBankBetween(cell: CliffSite, other: CliffSite, direction: RidgeDirection) {
-  const index = ridgeDirections.indexOf(direction);
-  return !cell.slope && !other.slope && ridgeCanonicalTile(cell)?.edges[index].medium === 'bank' &&
-    ridgeCanonicalTile(other)?.edges[(index + 2) % 4].medium === 'bank';
-}
-
 export function placeRidgeCliffArtwork(
   cells: readonly CliffSite[], find: (at: RidgePoint) => CliffSite | undefined,
   reserved: ReadonlySet<string>, random: () => number,
 ): RidgePlacement[] {
   const placements: RidgePlacement[] = [];
   const buttresses = new Set<string>();
+  const profiles = new Map(cells.map(cell => [ridgePointKey(cell), ridgeCanonicalTile(cell)?.edges]));
+  const edgesAt = (cell: CliffSite) => profiles.get(ridgePointKey(cell));
+  const landHeightAt = (cell: CliffSite, vertex: number) => {
+    const edges = edgesAt(cell);
+    const start = edges?.[vertex % 4];
+    const end = edges?.[(vertex + 3) % 4];
+    return start?.shore?.[0] === false || end?.shore?.[1] === false ? undefined : start?.elevation;
+  };
   for (const ledge of cells) {
-    if (ledge.slope) continue;
-    const sides = ridgeDirections.map(direction => {
+    const sides = ridgeDirections.map((direction, index) => {
       const cell = find(neighbor(ledge, direction));
-      const wall = cell && hasBankBetween(ledge, cell, direction) ? cell : undefined;
-      return { direction, cell, wall };
+      const edge = edgesAt(ledge)?.[index];
+      const opposite = cell && edgesAt(cell)?.[(index + 2) % 4];
+      const wall = cell && !cell.slope && edge?.medium === 'bank' && opposite?.medium === 'bank' ? cell : undefined;
+      const base = edge && Math.min(edge.elevation, edge.endElevation ?? edge.elevation);
+      return { direction, cell, wall, base };
     });
     // Fit the front corner first, then the two side corners, then the back.
     const cornerStarts = ['NW', 'NE', 'SW', 'SE'] as const;
@@ -42,10 +46,14 @@ export function placeRidgeCliffArtwork(
       const { direction, cell: first } = sides[index];
       const { direction: otherDirection, cell: second } = sides[next];
       const diagonal = find(neighbor(neighbor(ledge, direction), otherDirection));
-      if (!first || !second || !diagonal ||
-          !hasBankBetween(ledge, first, direction) || !hasBankBetween(ledge, second, otherDirection) ||
-          !hasBankBetween(first, diagonal, otherDirection) || !hasBankBetween(second, diagonal, direction)) return [];
-      return [{ index, next, first, second, diagonal, facing: ridgeOpposite(direction) }];
+      if (!first || !second || !diagonal || diagonal.slope) return [];
+      // Four tiles meet at this vertex. The stair can be low here even when its other end is high.
+      const base = landHeightAt(ledge, index + 1);
+      const firstHeight = landHeightAt(first, index + 2);
+      const secondHeight = landHeightAt(second, index);
+      const top = landHeightAt(diagonal, index + 3);
+      if (base === undefined || firstHeight === undefined || secondHeight === undefined || top === undefined) return [];
+      return [{ index, next, firstHeight, secondHeight, diagonal, base, top, facing: ridgeOpposite(direction) }];
     });
     const highest = Math.max(ledge.elevation, ...sides.map(({ wall }) => wall?.elevation ?? 0),
       ...corners.map(({ diagonal }) => diagonal.elevation));
@@ -53,11 +61,14 @@ export function placeRidgeCliffArtwork(
     for (let elevation = ledge.elevation; elevation < highest; elevation += 1) {
       const isRim = (wall: CliffSite) => wall.elevation === elevation + 1;
       const covered = new Set<number>();
-      for (const { index, next, first, second, diagonal, facing } of corners) {
-        if (diagonal.elevation <= elevation) continue;
-        if (first.elevation <= elevation && second.elevation <= elevation) {
+      for (const { index, next, firstHeight, secondHeight, diagonal, base, top, facing } of corners) {
+        if (elevation < base || top <= elevation) continue;
+        const first = sides[index].wall;
+        const second = sides[next].wall;
+        if (firstHeight <= elevation && secondHeight <= elevation) {
           faces.push({ wall: diagonal, facing, shape: 'outer', elevation });
-        } else if (!covered.has(index) && !covered.has(next) && first.elevation > elevation && second.elevation > elevation &&
+        } else if (first && second && !covered.has(index) && !covered.has(next) &&
+          firstHeight > elevation && secondHeight > elevation &&
           isRim(first) === isRim(second)) {
           const wall = facing === 'SE' ? second : first;
           faces.push({ wall, facing, shape: 'inner', elevation });
@@ -65,8 +76,8 @@ export function placeRidgeCliffArtwork(
           covered.add(next);
         }
       }
-      for (const [index, { direction, wall }] of sides.entries()) {
-        if (wall && wall.elevation > elevation && !covered.has(index)) {
+      for (const [index, { direction, wall, base }] of sides.entries()) {
+        if (wall && base !== undefined && elevation >= base && wall.elevation > elevation && !covered.has(index)) {
           faces.push({ wall, facing: ridgeOpposite(direction), shape: 'edge', elevation });
         }
       }
@@ -84,7 +95,7 @@ export function placeRidgeCliffArtwork(
       const design = faceDesigns[shape][rim || upper ? 'rim' : 'wall'];
       const frame = `${upper ? 'derived_double_' : ''}cliff_${design}${material}_${facing}`;
       placements.push({ column: ledge.column, row: ledge.row, elevation, frame, layer: 'ledge', tint: wall.tint });
-      if (upper && shape === 'edge' && (facing === 'SE' || facing === 'SW') && ledge.ground === 'grass' &&
+      if (upper && shape === 'edge' && (facing === 'SE' || facing === 'SW') && ledge.ground === 'grass' && !ledge.slope &&
           wall.ground === 'grass' && !reserved.has(ridgePointKey(ledge)) && !reserved.has(ridgePointKey(wall)) &&
           !buttresses.has(ridgePointKey(ledge)) &&
           ridgeDirections.every(direction => !buttresses.has(ridgePointKey(neighbor(ledge, direction)))) && random() < 0.32) {

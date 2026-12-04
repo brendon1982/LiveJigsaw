@@ -9,13 +9,13 @@ const near = (at, offset) => point(at.column + offset.column, at.row + offset.ro
 
 export function visibleRidgeFrames({ placements, framing }, { width, height }) {
   return placements.flatMap(placement => {
-    const { frame, elevation } = placement;
+    const { frame, elevation, scatter = { x: 0, y: 0, scale: 1 } } = placement;
     const projected = projectRidge(placement, elevation);
     const anchor = ridgeFrameAnchors[frame];
-    const left = framing.x + (projected.x - anchor.x) * framing.scale;
-    const top = framing.y + (projected.y - anchor.y) * framing.scale;
-    const right = left + anchor.width * framing.scale;
-    const bottom = top + anchor.height * framing.scale;
+    const left = framing.x + (projected.x + scatter.x - anchor.x * scatter.scale) * framing.scale;
+    const top = framing.y + (projected.y + scatter.y - anchor.y * scatter.scale) * framing.scale;
+    const right = left + anchor.width * framing.scale * scatter.scale;
+    const bottom = top + anchor.height * framing.scale * scatter.scale;
     return right > 0 && bottom > 0 && left < width && top < height ? [{ frame, page: anchor.page }] : [];
   });
 }

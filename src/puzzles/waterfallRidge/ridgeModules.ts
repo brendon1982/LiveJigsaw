@@ -14,16 +14,17 @@ export type RidgeCell = {
   shoreCorners?: number;
   pathCorners?: number;
 };
-export type RidgeLayer = 'underlay' | 'cliff' | 'ledge' | 'cascade' | 'terrain' | 'bridge' | 'prop';
+export type RidgeLayer = 'underlay' | 'cliff' | 'ledge' | 'cascade' | 'terrain' | 'slope' | 'bridge' | 'prop';
 export type RidgePlacement = RidgePoint & {
   frame: RidgeFrame;
   elevation: number;
   layer: RidgeLayer;
   tint?: number;
+  scatter?: { x: number; y: number; scale: number };
 };
 
 export const ridgeProjection = { halfWidth: 64, halfHeight: 32, terraceHeight: 80 };
-const layers: Record<RidgeLayer, number> = { underlay: 0, cliff: 1, cascade: 2, terrain: 3, ledge: 4, bridge: 5, prop: 6 };
+const layers: Record<RidgeLayer, number> = { underlay: 0, cliff: 1, cascade: 2, terrain: 3, ledge: 4, slope: 5, bridge: 6, prop: 7 };
 
 export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
   const x = (column - row) * ridgeProjection.halfWidth;
@@ -34,7 +35,8 @@ export function projectRidge({ column, row }: RidgePoint, elevation = 0) {
 export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
   return [...placements].sort((a, b) => Number(b.layer === 'underlay') - Number(a.layer === 'underlay') ||
     (a.column + a.row) - (b.column + b.row) || layers[a.layer] - layers[b.layer] ||
-    a.elevation - b.elevation || a.column - b.column || ledgeSide(a) - ledgeSide(b));
+    a.elevation - b.elevation || (a.scatter?.y ?? 0) - (b.scatter?.y ?? 0) ||
+    a.column - b.column || ledgeSide(a) - ledgeSide(b));
 }
 
 function ledgeSide(art: RidgePlacement) {
@@ -219,7 +221,7 @@ export function ridgeTerrainPlacements(point: RidgePoint, cell: RidgeCell, tile 
   } else if (cell.slope) {
     placements.push({ ...point, elevation: cell.elevation, frame: 'derived_ground_grass_NE', layer: 'underlay', tint: cell.tint });
   }
-  placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: 'terrain', tint: cell.tint });
+  placements.push({ ...point, elevation: cell.elevation, frame: tile.frame, layer: cell.slope ? 'slope' : 'terrain', tint: cell.tint });
   return placements;
 }
 

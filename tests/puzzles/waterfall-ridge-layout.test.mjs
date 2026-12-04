@@ -107,22 +107,24 @@ function checkLandmarks({ cells, features, placements }, find) {
       assert.ok(reached.has(key(near(port, port.direction))));
     }
   }
-  const decorated = new Set();
+  const decorated = new Map();
   for (const art of placements) {
     assert.ok(Object.hasOwn(ridgeFrameAnchors, art.frame));
     if (art.layer !== 'prop' || featureArt.has(art)) continue;
-    assert.ok(!reserved.has(key(art)) && !decorated.has(key(art)));
+    const site = key(art);
+    assert.ok(!reserved.has(site));
+    if (decorated.has(site)) assert.ok(art.scatter && decorated.get(site).scatter, `Shared prop tile ${site}`);
     const cell = find(art);
     assert.ok((/^(lily_|canoe_(NE|SE|SW|NW)$)/.test(art.frame) ? ['river', 'pond'] : ['grass']).includes(cell.ground));
     assert.equal(cell.slope, undefined);
     assert.equal(cell.elevation, art.elevation);
-    decorated.add(key(art));
+    decorated.set(site, art);
   }
   assert.ok(decorated.size >= 5);
 }
 
 function checkSurfaces({ cells, placements }, find) {
-  const surfaces = placements.filter(art => art.layer === 'terrain');
+  const surfaces = placements.filter(art => art.layer === 'terrain' || art.layer === 'slope');
   assert.equal(surfaces.length, cells.length);
   assert.equal(new Set(surfaces.map(key)).size, cells.length);
   for (const surface of surfaces) {
@@ -185,8 +187,9 @@ test('fitted cliff faces cover the receiving terrain without covering foreground
   const adjacent = { ...terrain, column: 1, row: -1 };
   const foreground = { ...terrain, row: 1, elevation: 1 };
   const prop = { ...lower, layer: 'prop', frame: 'rock_small_NE' };
-  assert.deepEqual(orderRidgeArtwork([foreground, ledge, prop, terrain, adjacent]),
-    [terrain, adjacent, ledge, prop, foreground]);
+  const plant = { ...prop, frame: 'flower_yellowA_NE', scatter: { x: 12, y: -10, scale: 0.8 } };
+  assert.deepEqual(orderRidgeArtwork([foreground, ledge, prop, terrain, adjacent, plant]),
+    [terrain, adjacent, ledge, plant, prop, foreground]);
 });
 
 test('each grass elevation has one tint, with variation across terraces and seeds', () => {
@@ -332,6 +335,28 @@ test('overlapping cliff faces on the same receiving tile draw right over left', 
   assert.deepEqual(orderRidgeArtwork([right, left]), [left, right]);
 });
 
+test('stairs cover their supporting cliff face without interrupting the adjoining cliff corner', () => {
+  for (const downhill of ['SE', 'SW']) {
+    const uphill = ridgeOpposite(downhill);
+    const side = downhill === 'SE' ? 'NE' : 'NW';
+    const stair = { column: 0, row: 0, ground: 'trail', elevation: 0, slope: downhill,
+      openings: ridgeOpening(uphill) | ridgeOpening(downhill) };
+    const upperTrail = { ...near(stair, uphill), ground: 'trail', elevation: 1, openings: ridgeOpening(downhill) };
+    const upperBank = { ...near(stair, side), ground: 'grass', elevation: 1, openings: 0, cliff: 'stone' };
+    const lower = { ...near(stair, downhill), ground: 'trail', elevation: 0, openings: ridgeOpening(uphill) };
+    const corner = { ...near(lower, side), ground: 'grass', elevation: 0, openings: 0 };
+    const cells = [stair, upperTrail, upperBank, lower, corner];
+    const find = at => cells.find(cell => key(cell) === key(at));
+    const ledges = placeRidgeCliffArtwork(cells, find, new Set(), () => 0.5);
+    const backing = ledges.filter(art => key(art) === key(stair));
+    assert.deepEqual(backing.map(art => art.frame), [`cliff_top_stone_${ridgeOpposite(side)}`]);
+    const ordered = orderRidgeArtwork([...ridgeTerrainPlacements(stair, stair), ...backing]);
+    assert.equal(ordered.at(-2), backing[0]);
+    assert.match(ordered.at(-1).frame, /^cliff_steps_/);
+    assert.ok(ledges.some(art => key(art) === key(lower) && art.frame.startsWith('cliff_cornerTop_stone_')));
+  }
+});
+
 test('a raised creek fits rims beside the channel but not across the cascade opening', () => {
   for (const module of ridgeModules.cascade) {
     const { orientation } = module;
@@ -386,9 +411,6 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
       const inner = shape.startsWith('cornerInner');
       const outer = /^corner(?:Top)?$/.test(shape);
       const supports = inner ? [near(art, side), near(art, next), diagonal] : outer ? [diagonal] : [near(art, side)];
-      for (const at of [art, ...supports]) {
-        assert.equal(grid.get(key(at)).slope, undefined);
-      }
       if (!inner && !outer) {
         const edge = (at, direction) => ridgeCanonicalTile(grid.get(key(at))).edges[ridgeDirections.indexOf(direction)];
         assert.equal(edge(art, ridgeOpposite(facing)).medium, 'bank');

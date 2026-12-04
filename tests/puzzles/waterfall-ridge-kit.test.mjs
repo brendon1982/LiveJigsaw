@@ -269,7 +269,7 @@ test('trail steps join both approaches only at their authored heights and orient
     for (const at of [site, low]) {
       const [bed, surface] = ridgeTerrainPlacements(at, find(at));
       assert.deepEqual(bed, { ...at, elevation: surface.elevation, frame: 'derived_ground_routeBed_NE', layer: 'underlay', tint });
-      assert.equal(surface.layer, 'terrain');
+      assert.equal(surface.layer, at === site ? 'slope' : 'terrain');
       assert.equal(surface.tint, tint);
     }
     assert.ok(ridgeHasCanonicalFill([site], find));

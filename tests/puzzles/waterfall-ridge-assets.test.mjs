@@ -11,6 +11,14 @@ import {
 const origin = { column: 0, row: 0 };
 const key = ridgePointKey;
 const onlyOrigin = at => key(at) === key(origin);
+const variety = ({ frame }) => frame.replace(/_(?:NE|NW|SE|SW)$/, '');
+const edgeDistance = (a, b) => Math.abs(a.column - b.column) + Math.abs(a.row - b.row);
+function plantDistance(a, b) {
+  const first = projectRidge(a);
+  const second = projectRidge(b);
+  return Math.hypot(first.x + a.scatter.x - second.x - b.scatter.x,
+    2 * (first.y + a.scatter.y - second.y - b.scatter.y));
+}
 const terrainOrLandmark = /^(?:ground_|cliff_(?:block_|blockSlope_|steps_)|bridge_|bed(?:_|$)|campfire_|tent_|cliff_waterfall)/;
 const raisedTerrainProp = /^(?:(?:derived_(?:double_)?)?cliff_|platform_|statue_block_)/;
 const decorationInventory = Object.keys(ridgeFrameAnchors)
@@ -102,7 +110,9 @@ test('every decoration frame has a positive seeded choice on a legal site', () =
   ]) {
     for (const frame of sample(cells, count)) seen.add(frame);
   }
-  for (const frame of sample(clearing('meadow', undefined, 5), 500, () => true)) seen.add(frame);
+  for (const cover of ['grove', 'scree', 'meadow']) {
+    for (const frame of sample(clearing(cover, undefined, 5), 500, () => true)) seen.add(frame);
+  }
   assert.deepEqual(decorationInventory.filter(frame => !seen.has(frame)), [], 'Unreachable frames');
   assert.deepEqual([...seen].filter(frame => !decorationInventory.includes(frame)), [], 'Non-decoration frames');
 });
@@ -175,26 +185,78 @@ test('fence pieces join at their posts and reject a run with clipped or blocked 
 
 test('understory forms dense patches separated by bare grass on the same terrace', () => {
   const cells = clearing('grove', undefined, 12);
+  const groupedVarieties = new Set();
   let occupiedWindows = 0;
   let bareWindows = 0;
   for (let seed = 0; seed < 12; seed++) {
-    const understory = new Set(placeRidgeDecorations(cells, new Set(), seededRandom(seed), () => true)
-      .filter(({ frame }) => /^(?:flower|grass|plant|log|mushroom|stump)(?:_|$)/.test(frame)).map(key));
+    const placements = placeRidgeDecorations(cells, new Set(), seededRandom(seed), () => true);
+    const understory = new Map(placements.filter(({ frame }) => /^(?:flower|grass|plant|mushroom)_/.test(frame))
+      .map(piece => [key(piece), variety(piece)]));
     for (let row = -10; row <= 10; row += 5) {
       for (let column = -10; column <= 10; column += 5) {
-        let neighbors = 0;
+        const neighbors = [];
         for (let y = -1; y <= 1; y++) {
           for (let x = -1; x <= 1; x++) {
-            if (understory.has(key({ column: column + x, row: row + y }))) neighbors++;
+            const plant = understory.get(key({ column: column + x, row: row + y }));
+            if (plant) neighbors.push(plant);
           }
         }
-        if (neighbors >= 6) occupiedWindows++;
-        if (neighbors === 0) bareWindows++;
+        const kinds = new Set(neighbors);
+        if (neighbors.length >= 6 && kinds.size === 1) {
+          occupiedWindows++;
+          groupedVarieties.add(neighbors[0]);
+        }
+        if (neighbors.length === 0) bareWindows++;
       }
     }
   }
-  assert.ok(occupiedWindows >= 30, `Only ${occupiedWindows} dense windows`);
+  assert.ok(occupiedWindows >= 30, `Only ${occupiedWindows} dense single-variety windows`);
   assert.ok(bareWindows >= 45, `Only ${bareWindows} bare windows`);
+  assert.ok([...groupedVarieties].some(kind => kind.startsWith('flower_')));
+  assert.ok([...groupedVarieties].some(kind => /^grass(?:_|$)/.test(kind)));
+});
+
+test('vegetation scatters off-center with more than one plant on some tiles', () => {
+  const cells = clearing('grove', undefined, 10);
+  const placements = placeRidgeDecorations(cells, new Set(), seededRandom(35), () => true);
+  const vegetation = placements.filter(({ frame }) => /^(?:tree|flower|grass|plant|mushroom)_/.test(frame));
+  assert.ok(vegetation.length > 20);
+  assert.ok(new Set(vegetation.map(art => JSON.stringify(art.scatter))).size > 20);
+  assert.ok(new Set(vegetation.map(key)).size < vegetation.length);
+  const rootRadius = ({ frame, scatter }) => Math.max(5, ridgeFrameAnchors[frame].width * scatter.scale / 4);
+  for (const [index, plant] of vegetation.entries()) {
+    const { x, y, scale } = plant.scatter;
+    assert.ok(Math.abs(x) + 2 * Math.abs(y) + rootRadius(plant) * Math.SQRT2 < 64, 'plant stays inside its grass tile');
+    assert.ok(scale > 0 && scale <= 1, 'plants are not upsampled');
+    assert.ok(vegetation.slice(0, index).every(other => plantDistance(plant, other) >= rootRadius(plant) + rootRadius(other)));
+  }
+});
+
+test('vegetation groups leave crossings, slopes, routes and landmark buffers open', () => {
+  const river = straight('river', 'SE');
+  const trail = straight('trail', 'NE');
+  const cells = clearing('grove', at => {
+    if (at.column === -3) return { slope: 'SE' };
+    if (at.column === 3) return { elevation: 1 };
+    if (onlyOrigin(at)) return { ...river(at), crossing: 'NE' };
+    return river(at) ?? trail(at);
+  }, 5);
+  const board = new Map(cells.map(cell => [key(cell), cell]));
+  const landmark = { column: 2, row: 2 };
+  const visible = at => at.row > -5;
+  let plants = 0;
+  for (let seed = 0; seed < 24; seed++) {
+    const placements = placeRidgeDecorations(cells, new Set([key(landmark)]), seededRandom(seed), visible);
+    for (const piece of placements.filter(({ frame }) => /^(?:tree|flower|grass|plant|mushroom)_/.test(frame))) {
+      plants++;
+      const cell = board.get(key(piece));
+      assert.ok(cell.ground === 'grass' && !cell.slope && !cell.crossing, `${piece.frame} on ${key(piece)}`);
+      assert.equal(piece.elevation, cell.elevation);
+      assert.ok(edgeDistance(piece, landmark) > 1);
+      assert.ok(visible(piece));
+    }
+  }
+  assert.ok(plants > 100);
 });
 
 test('cliff blocks, platforms and bare plinths are never scattered as props', () => {
@@ -216,19 +278,21 @@ test('decoration placement is repeatable and keeps the whole sprite in frame', (
   const placements = place();
   assert.ok(placements.length > 0);
   assert.deepEqual(place(), placements);
-  assert.equal(new Set(placements.map(key)).size, placements.length);
   for (const art of placements) {
     const at = projectRidge(art, art.elevation);
     const { x, y, width, height } = ridgeFrameAnchors[art.frame];
-    assert.ok(at.x - x >= -130 && at.x - x + width <= 130, art.frame);
-    assert.ok(at.y - y >= -130 && at.y - y + height <= 130, art.frame);
+    const { x: offsetX, y: offsetY, scale } = art.scatter ?? { x: 0, y: 0, scale: 1 };
+    const left = at.x + offsetX - x * scale;
+    const top = at.y + offsetY - y * scale;
+    assert.ok(left >= -130 && left + width * scale <= 130, art.frame);
+    assert.ok(top >= -130 && top + height * scale <= 130, art.frame);
   }
 });
 
 test('seeded woodland has same-terrace clutches, open grass and room between trunks', () => {
-  const distance = (a, b) => Math.abs(a.column - b.column) + Math.abs(a.row - b.row);
   let denseGroves = 0;
   let solitaryTrees = 0;
+  const groupedVarieties = new Set();
   for (let seed = 0; seed < 32; seed++) {
     const { cells, placements, features } = generateWaterfallRidge({ width: 1920, height: 1080 }, seed, { operationBudget: 0 });
     const board = new Map(cells.map(cell => [key(cell), cell]));
@@ -238,14 +302,18 @@ test('seeded woodland has same-terrace clutches, open grass and room between tru
       const cell = board.get(key(tree));
       assert.ok(cell.ground === 'grass' && !cell.slope && cell.cover === 'grove' && !reserved.has(key(tree)));
       const sameTerrace = trees.filter(other => tree !== other && other.elevation === tree.elevation);
-      assert.ok(sameTerrace.every(other => distance(tree, other) > 1), `Crowded trunks in seed ${seed}`);
-      if (sameTerrace.filter(other => distance(tree, other) <= 3).length >= 2) denseGroves++;
-      if (sameTerrace.every(other => distance(tree, other) > 4)) solitaryTrees++;
+      assert.ok(sameTerrace.every(other => plantDistance(tree, other) >= 54), `Crowded trunks in seed ${seed}`);
+      if (sameTerrace.filter(other => edgeDistance(tree, other) <= 3 && variety(tree) === variety(other)).length >= 2) {
+        denseGroves++;
+        groupedVarieties.add(variety(tree));
+      }
+      if (sameTerrace.every(other => edgeDistance(tree, other) > 4)) solitaryTrees++;
     }
     const openGrass = cells.filter(cell => cell.cover === 'meadow' && cell.ground === 'grass' && !cell.slope &&
-      trees.every(tree => tree.elevation !== cell.elevation || distance(tree, cell) > 2));
+      trees.every(tree => tree.elevation !== cell.elevation || edgeDistance(tree, cell) > 2));
     if (cells.some(cell => cell.cover === 'meadow')) assert.ok(openGrass.length > 0);
   }
   assert.ok(denseGroves > 5);
+  assert.ok(groupedVarieties.size > 1);
   assert.ok(solitaryTrees > 0);
 });

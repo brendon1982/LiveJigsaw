@@ -1,5 +1,5 @@
 import { ridgeFrameAnchors } from './assets/ridgeFrameAnchors.ts';
-import { ridgeDirections, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep } from './ridgeModules.ts';
+import { projectRidge, ridgeDirections, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep } from './ridgeModules.ts';
 import type { RidgeCell, RidgeDirection, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 
 type DecorationCell = RidgePoint & RidgeCell & { cover: 'grove' | 'scree' | 'meadow' };
@@ -9,17 +9,37 @@ type Frame = keyof typeof ridgeFrameAnchors;
 type FenceFrame = Extract<Frame, `fence_${string}`>;
 type FenceStyle = FenceFrame extends `fence_${infer Style}_${RidgeDirection}` ? Style : never;
 type FencePiece = RidgePlacement & { frame: FenceFrame };
-type Choice = { frames: readonly Frame[]; weight: number; spaced?: boolean; vegetation?: boolean };
+type Decoration = { frames: readonly Frame[]; spaced?: boolean; chance: number };
+type Choice = Omit<Decoration, 'chance'> & { weight: number; chance?: number };
 
 const inventory = Object.keys(ridgeFrameAnchors) as Frame[];
 const frames = (pattern: RegExp) => inventory.filter(frame => pattern.test(frame));
 
+function byVariety(frames: readonly Frame[]) {
+  const varieties = new Map<string, Frame[]>();
+  for (const frame of frames) {
+    const variety = frame.replace(/_(?:NE|NW|SE|SW)$/, '');
+    const orientations = varieties.get(variety);
+    if (orientations) orientations.push(frame);
+    else varieties.set(variety, [frame]);
+  }
+  return [...varieties.values()];
+}
+
 const flowersAndBrush = frames(/^(?:flower|grass|plant)_/);
-const forestFloor = frames(/^(?:log|mushroom|stump)(?:_|$)/);
+const mushrooms = frames(/^mushroom_/);
+const deadwood = frames(/^(?:log|stump)(?:_|$)/);
 const canopy = frames(/^tree_(?!palm)/);
+const canopyVarieties = byVariety(canopy);
 const palms = frames(/^tree_palm/);
 const looseStone = frames(/^(?:rock|stone)_/);
 const cacti = frames(/^cactus_/);
+const landVegetation = /^(?:tree|flower|grass|plant|mushroom|cactus)_/;
+const understoryVarieties = {
+  meadow: byVariety(flowersAndBrush),
+  grove: byVariety([...flowersAndBrush, ...mushrooms]),
+  scree: byVariety([...flowersAndBrush, ...cacti]),
+};
 const tilledSoil = frames(/^crops_dirt/);
 const crops = frames(/^(?:crop_|crops_(?:bamboo|corn|leafs|wheat))/);
 const fences = inventory.filter((frame): frame is FenceFrame => frame.startsWith('fence_'));
@@ -33,6 +53,7 @@ const mossOnFace: Record<RidgeDirection, Frame> = {
   NE: 'hanging_moss_NW', SE: 'hanging_moss_SW', SW: 'hanging_moss_SE', NW: 'hanging_moss_NE',
 };
 const openPond = ridgeDirections.reduce((mask, direction) => mask | ridgeOpening(direction), 0);
+const strayPlantChance = 0.07;
 const key = ridgePointKey;
 
 function neighbor(at: RidgePoint, direction: RidgeDirection): RidgePoint {
@@ -49,8 +70,16 @@ function isWater(cell: RidgeCell | undefined) {
   return cell?.ground === 'river' || cell?.ground === 'pond';
 }
 
+function isShore(cell: DecorationCell, neighbors: Iterable<DecorationCell | undefined>) {
+  return [...neighbors].some(next => isWater(next) && next?.elevation === cell.elevation);
+}
+
 function isFlatGrass(cell: RidgeCell | undefined, elevation: number) {
-  return cell?.ground === 'grass' && !cell.slope && cell.elevation === elevation;
+  return cell?.ground === 'grass' && !cell.slope && !cell.crossing && cell.elevation === elevation;
+}
+
+function nearLandmark(cell: DecorationCell, reserved: ReadonlySet<string>) {
+  return reserved.has(key(cell)) || ridgeDirections.some(direction => reserved.has(key(neighbor(cell, direction))));
 }
 
 type EdgeNeighbors = ReadonlyMap<RidgeDirection, DecorationCell | undefined>;
@@ -74,11 +103,10 @@ function waterChoices(cell: DecorationCell, edges: EdgeNeighbors): Choice[] {
 
 function landChoices(cell: DecorationCell, edges: EdgeNeighbors, clearing: boolean): Choice[] {
   const nearby = [...edges.values()];
-  const shore = nearby.some(next => isWater(next) && next?.elevation === cell.elevation);
   const trailSide = nearby.some(next => next?.ground === 'trail' && !next.slope && next.elevation === cell.elevation);
-  const choices: Choice[] = [{ frames: flowersAndBrush, weight: cell.cover === 'meadow' ? 10 : 5, vegetation: true }];
-  if (shore) choices.push({ frames: paddles, weight: 1 },
-    { frames: palms, weight: 4, spaced: true, vegetation: true });
+  const choices: Choice[] = [{ frames: flowersAndBrush, weight: cell.cover === 'meadow' ? 10 : 5, chance: strayPlantChance }];
+  if (isShore(cell, nearby)) choices.push({ frames: paddles, weight: 1 },
+    { frames: palms, weight: 4, spaced: true });
   if (trailSide) choices.push({ frames: waymarkers, weight: 3 });
   const moss = ridgeDirections.filter(direction => {
     const next = edges.get(direction);
@@ -88,10 +116,10 @@ function landChoices(cell: DecorationCell, edges: EdgeNeighbors, clearing: boole
 
   switch (cell.cover) {
     case 'grove':
-      choices.push({ frames: forestFloor, weight: 4, vegetation: true });
+      choices.push({ frames: mushrooms, weight: 2, chance: strayPlantChance }, { frames: deadwood, weight: 2, chance: 0.24 });
       break;
     case 'scree':
-      choices.push({ frames: looseStone, weight: 10 }, { frames: cacti, weight: 2, vegetation: true });
+      choices.push({ frames: looseStone, weight: 10 }, { frames: cacti, weight: 2, chance: strayPlantChance });
       if (clearing) choices.push({ frames: statues, weight: 4, spaced: true });
       break;
     case 'meadow':
@@ -116,9 +144,66 @@ function pickChoice(choices: readonly Choice[], random: Random) {
   return choices.find(choice => (roll -= choice.weight) < 0);
 }
 
-function fitsFrame(cell: DecorationCell, frame: Frame, inFrame: InFrame) {
+function pick<T>(items: readonly T[], random: Random) {
+  return items[Math.floor(random() * items.length)];
+}
+
+function pickAmbientDecoration(cell: DecorationCell, board: ReadonlyMap<string, DecorationCell>,
+  reserved: ReadonlySet<string>, occupied: ReadonlySet<string>, random: Random, density: number): Decoration | undefined {
+  const around = surroundings(cell);
+  const edges: EdgeNeighbors = new Map(ridgeDirections.map(direction => [direction, board.get(key(neighbor(cell, direction)))]));
+  const clearing = around.every(at => !reserved.has(key(at)) && isFlatGrass(board.get(key(at)), cell.elevation));
+  const space = around.every(at => !occupied.has(key(at)) && !reserved.has(key(at)));
+  const choices = isWater(cell) ? waterChoices(cell, edges) : landChoices(cell, edges, clearing);
+  const choice = pickChoice(choices.filter(option => !option.spaced || space), random);
+  if (!choice) return;
+  const fallbackChance = cell.ground === 'pond' ? 0.45 : cell.ground === 'river' ? 0.09 : density;
+  return { ...choice, chance: choice.chance ?? fallbackChance };
+}
+
+function fitsFrame(cell: DecorationCell, frame: Frame, inFrame: InFrame, scatter = { x: 0, y: 0, scale: 1 }) {
   const { x, y, width, height } = ridgeFrameAnchors[frame];
-  return inFrame(cell, cell.elevation, Math.max(x, width - x), Math.max(y, height - y));
+  const { scale } = scatter;
+  const marginX = Math.max(x * scale - scatter.x, (width - x) * scale + scatter.x);
+  const marginY = Math.max(y * scale - scatter.y, (height - y) * scale + scatter.y);
+  return inFrame(cell, cell.elevation, marginX, marginY);
+}
+
+function vegetationScatter(random: Random, inFrame: InFrame) {
+  type Footprint = { x: number; y: number; radius: number; elevation: number; tree: boolean };
+  const footprints = new Map<string, Footprint[]>();
+  const { halfWidth, halfHeight } = ridgeProjection;
+  const groundAspect = halfWidth / halfHeight;
+
+  return (cell: DecorationCell, frame: Frame): RidgePlacement | undefined => {
+    const { column, row, elevation } = cell;
+    const tree = frame.startsWith('tree_');
+    const minimumScale = tree ? 0.76 : 0.64;
+    const scale = minimumScale + random() * (1 - minimumScale);
+    const radius = Math.max(5, ridgeFrameAnchors[frame].width * scale * 0.25);
+    const center = projectRidge(cell);
+    const nearby = [cell, ...surroundings(cell)].flatMap(at => footprints.get(key(at)) ?? []);
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const x = (random() - 0.5) * halfWidth * 2;
+      const y = (random() - 0.5) * halfHeight;
+      // Inset the full footprint from the diamond's edges, not just the stem or trunk.
+      if (Math.abs(x) + Math.abs(y) * groundAspect + radius * Math.SQRT2 > halfWidth - 4) continue;
+      const footprint = { x: center.x + x, y: (center.y + y) * groundAspect, radius, elevation, tree };
+      const overlaps = nearby.some(other => {
+        if (other.elevation !== elevation) return false;
+        const spacing = Math.max(radius + other.radius, tree && other.tree ? 54 : 0);
+        return Math.hypot(footprint.x - other.x, footprint.y - other.y) < spacing;
+      });
+      if (overlaps) continue;
+      const scatter = { x, y, scale };
+      if (!fitsFrame(cell, frame, inFrame, scatter)) continue;
+      const site = key(cell);
+      const planted = footprints.get(site);
+      if (planted) planted.push(footprint);
+      else footprints.set(site, [footprint]);
+      return { column, row, elevation, layer: 'prop', frame, scatter };
+    }
+  };
 }
 
 // To continue through a vertex, place the next piece on the tile across that vertex.
@@ -180,44 +265,62 @@ function placeFenceRuns(sites: readonly DecorationCell[], board: ReadonlyMap<str
   return placements;
 }
 
-function understoryPatches(sites: readonly DecorationCell[], board: ReadonlyMap<string, DecorationCell>,
+function patchFootprint(center: DecorationCell, radius: number, available: ReadonlyMap<string, DecorationCell>) {
+  const members = new Map([[key(center), center]]);
+  for (const cell of members.values()) {
+    for (const direction of ridgeDirections) {
+      const at = neighbor(cell, direction);
+      const row = Math.abs(at.row - center.row);
+      const column = Math.abs(at.column - center.column);
+      if (Math.max(row, column) > radius || row + column > radius + 1) continue;
+      const site = key(at);
+      const next = available.get(site);
+      if (next && !members.has(site)) members.set(site, next);
+    }
+  }
+  return members;
+}
+
+function understoryPatches(sites: readonly DecorationCell[], board: ReadonlyMap<string, DecorationCell>, occupied: ReadonlySet<string>,
   reserved: ReadonlySet<string>, random: Random, inFrame: InFrame) {
   const habitats = new Map<string, DecorationCell[]>();
   for (const cell of sites) {
-    if (!isFlatGrass(cell, cell.elevation) || reserved.has(key(cell)) || !inFrame(cell, cell.elevation)) continue;
+    if (!isFlatGrass(cell, cell.elevation) || occupied.has(key(cell)) || nearLandmark(cell, reserved) ||
+        !inFrame(cell, cell.elevation)) continue;
+    const edgeNeighbors = ridgeDirections.map(direction => board.get(key(neighbor(cell, direction))));
+    if (isShore(cell, edgeNeighbors)) continue;
     const habitat = `${cell.cover}:${cell.elevation}`;
     const members = habitats.get(habitat);
     if (members) members.push(cell);
     else habitats.set(habitat, [cell]);
   }
 
-  const chances = new Map<string, number>();
+  const patches = new Map<string, Decoration>();
   for (const members of habitats.values()) {
+    const available = new Map(members.map(cell => [key(cell), cell]));
     const centers: DecorationCell[] = [];
     const patchCount = Math.ceil(members.length / 60);
     for (const center of members) {
+      if (!available.has(key(center))) continue;
       if (centers.some(other => Math.max(Math.abs(center.column - other.column), Math.abs(center.row - other.row)) < 5)) continue;
-      centers.push(center);
       const radius = random() < 0.75 ? 3 : 4;
-      for (let row = -radius; row <= radius; row++) {
-        for (let column = -radius; column <= radius; column++) {
-          const distance = Math.max(Math.abs(row), Math.abs(column));
-          if (Math.abs(row) + Math.abs(column) > radius + 1) continue;
-          const site = key({ column: center.column + column, row: center.row + row });
-          const cell = board.get(site);
-          if (cell?.cover !== center.cover || !isFlatGrass(cell, center.elevation)) continue;
-          const chance = 0.98 - distance * 0.065;
-          chances.set(site, Math.max(chance, chances.get(site) ?? 0));
-        }
+      const footprint = patchFootprint(center, radius, available);
+      if (footprint.size < 2) continue;
+      centers.push(center);
+      const frames = pick(understoryVarieties[center.cover], random);
+      for (const [site, cell] of footprint) {
+        const distance = Math.max(Math.abs(cell.row - center.row), Math.abs(cell.column - center.column));
+        patches.set(site, { frames, chance: 0.98 - distance * 0.055 });
+        available.delete(site);
       }
       if (centers.length >= patchCount) break;
     }
   }
-  return chances;
+  return patches;
 }
 
 function placeCanopy(sites: readonly DecorationCell[], board: ReadonlyMap<string, DecorationCell>,
-  reserved: ReadonlySet<string>, random: Random, inFrame: InFrame): RidgePlacement[] {
+  reserved: ReadonlySet<string>, random: Random, inFrame: InFrame, scatter: ReturnType<typeof vegetationScatter>): RidgePlacement[] {
   const groveSites = sites.filter(cell => cell.cover === 'grove' && isFlatGrass(cell, cell.elevation) &&
     !reserved.has(key(cell)) && inFrame(cell, cell.elevation) && ridgeDirections.every(direction => {
       const at = neighbor(cell, direction);
@@ -226,25 +329,20 @@ function placeCanopy(sites: readonly DecorationCell[], board: ReadonlyMap<string
     }));
   const distance = (a: RidgePoint, b: RidgePoint) => Math.abs(a.column - b.column) + Math.abs(a.row - b.row);
   const density = 0.35 + random() * 0.6;
-  const clutches: { center: DecorationCell; radius: number }[] = [];
+  const clutches: { center: DecorationCell; radius: number; frames: readonly Frame[] }[] = [];
   for (const center of groveSites) {
-    if (clutches.some(grove => distance(center, grove.center) < grove.radius + 3)) continue;
-    clutches.push({ center, radius: 2 + Math.floor(random() * 2) });
+    if (clutches.some(grove => center.elevation === grove.center.elevation && distance(center, grove.center) < grove.radius + 3)) continue;
+    clutches.push({ center, radius: 2 + Math.floor(random() * 2), frames: pick(canopyVarieties, random) });
     if (clutches.length >= Math.max(1, Math.ceil(groveSites.length / 22))) break;
   }
 
   const trees: RidgePlacement[] = [];
-  const trunks = new Set<string>();
   for (const cell of groveSites) {
     const grove = clutches.find(({ center, radius }) => center.elevation === cell.elevation && distance(cell, center) <= radius);
-    const chance = grove ? density * (1 - distance(cell, grove.center) / (2 * grove.radius + 1)) : 0.055;
+    const chance = grove ? density * (1 - distance(cell, grove.center) / (grove.radius + 1)) : 0.055;
     if (random() >= chance) continue;
-    const neighbors = grove && density >= 0.62 ? ridgeDirections.map(direction => neighbor(cell, direction)) : surroundings(cell);
-    if (neighbors.some(at => trunks.has(key(at)))) continue;
-    const frame = canopy[Math.floor(random() * canopy.length)];
-    if (!fitsFrame(cell, frame, inFrame)) continue;
-    trees.push({ column: cell.column, row: cell.row, elevation: cell.elevation, layer: 'prop', frame });
-    trunks.add(key(cell));
+    const tree = scatter(cell, pick(grove?.frames ?? canopy, random));
+    if (tree) trees.push(tree);
   }
   return trees;
 }
@@ -253,35 +351,41 @@ export function placeRidgeDecorations(cells: readonly DecorationCell[], reserved
   random: Random, inFrame: InFrame): RidgePlacement[] {
   const board = new Map(cells.map(cell => [key(cell), cell]));
   const sites = shuffled(cells, random);
-  const placements = placeCanopy(sites, board, reserved, random, inFrame);
+  const scatter = vegetationScatter(random, inFrame);
+  const placements = placeCanopy(sites, board, reserved, random, inFrame, scatter);
   const occupied = new Set(placements.map(key));
   placements.push(...placeFenceRuns(sites, board, reserved, occupied, random, inFrame));
-  const understory = understoryPatches(sites, board, reserved, random, inFrame);
-  const clearance = new Set([...reserved, ...occupied]);
+  const understory = understoryPatches(sites, board, occupied, reserved, random, inFrame);
+  const clearance = new Set(occupied);
   const density = 0.31 + random() * 0.19;
 
   for (const cell of sites) {
     const { column, row, elevation } = cell;
     const water = isWater(cell);
     if ((!water && cell.ground !== 'grass') || cell.slope || cell.crossing || clearance.has(key(cell)) ||
-        !inFrame(cell, elevation)) continue;
-    if (ridgeDirections.some(direction => reserved.has(key(neighbor(cell, direction))))) continue;
-    const around = surroundings(cell);
-    const edges: EdgeNeighbors = new Map(ridgeDirections.map(direction => [direction, board.get(key(neighbor(cell, direction)))]));
-    const clearing = around.every(at => !reserved.has(key(at)) && isFlatGrass(board.get(key(at)), elevation));
-    const space = around.every(at => !occupied.has(key(at)) && !reserved.has(key(at)));
-    const choices = water ? waterChoices(cell, edges) : landChoices(cell, edges, clearing);
-    const choice = pickChoice(choices.filter(option => !option.spaced || space), random);
-    if (!choice) continue;
-    const chance = water ? (cell.ground === 'pond' ? 0.45 : 0.09) : choice.vegetation
-      ? (understory.get(key(cell)) ?? 0.035) : density;
-    if (random() >= chance) continue;
+        nearLandmark(cell, reserved) || !inFrame(cell, elevation)) continue;
+    const patch = understory.get(key(cell));
+    const choice = patch ?? pickAmbientDecoration(cell, board, reserved, occupied, random, density);
+    if (!choice || random() >= choice.chance) continue;
 
-    const frame = choice.frames[Math.floor(random() * choice.frames.length)];
-    if (!fitsFrame(cell, frame, inFrame)) continue;
-    placements.push({ column, row, elevation, layer: 'prop', frame });
+    const frame = pick(choice.frames, random);
+    if (landVegetation.test(frame)) {
+      const plant = scatter(cell, frame);
+      if (!plant) continue;
+      placements.push(plant);
+    } else {
+      if (!fitsFrame(cell, frame, inFrame)) continue;
+      placements.push({ column, row, elevation, layer: 'prop', frame });
+    }
+    if (patch) {
+      const extraPlants = Math.floor(random() * 3);
+      for (let index = 0; index < extraPlants; index++) {
+        const plant = scatter(cell, pick(patch.frames, random));
+        if (plant) placements.push(plant);
+      }
+    }
     occupied.add(key(cell));
-    if (choice.spaced) around.forEach(at => clearance.add(key(at)));
+    if (choice.spaced) surroundings(cell).forEach(at => clearance.add(key(at)));
   }
   return placements;
 }

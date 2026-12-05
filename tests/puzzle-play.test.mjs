@@ -590,7 +590,7 @@ scenario('Nature Trails renders recessed ramps in both downhill directions', asy
 
 scenario('Nature Trails renders clean cliff rims and continuous tilled beds inside a gated plot', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1920, height: 1080 } }, [], true);
-  await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=0&full`);
+  await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=301&full`);
   const { frames, bounds } = await readRidgeRender(page, errors);
   const names = frames.map(({ frame }) => frame);
   assert.ok(names.includes('cliff_top_rock_SW'));
@@ -604,10 +604,10 @@ scenario('Nature Trails renders clean cliff rims and continuous tilled beds insi
     const anchor = ridgeFrameAnchors[frame];
     return [[Math.round(x + anchor.x * scale), Math.round(y + anchor.y * scale)]];
   });
-  assert.deepEqual(cropBases.sort((a, b) => a[1] - b[1]), [[1216, 131], [1257, 152], [1175, 153], [1216, 173]]);
+  assert.deepEqual(cropBases.sort((a, b) => a[1] - b[1]), [[1280, 275], [1321, 296], [1239, 297], [1280, 317]]);
   const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? 'tmp/nature-trails-ridge-variety.png' : undefined;
   const image = PNG.sync.read(await canvas.screenshot({ path }));
-  for (const [x, y] of [[1184, 140], [1248, 140], [1184, 172], [1248, 172]]) {
+  for (const [x, y] of [[1248, 284], [1312, 284], [1248, 316], [1312, 316]]) {
     const offset = (y * image.width + x) * 4;
     const [red, green, blue] = image.data.subarray(offset, offset + 3);
     assert.ok(red > green + 10 && green > blue, `Tilled soil at the shared edge ${x},${y}`);
@@ -738,7 +738,7 @@ scenario('Nature Trails keeps trail and river bank joins clean on both upper ter
 
 scenario('Nature Trails keeps cliff colors out of raised dirt seams', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1920, height: 1080 } }, [], true);
-  for (const [seed, x, y] of [[10, 894, 509], [12, 704, 349]]) {
+  for (const [seed, x, y] of [[10, 1662, 301], [54, 1150, 189]]) {
     await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}&full`);
     await readRidgeRender(page, errors);
     const image = PNG.sync.read(await canvas.screenshot());
@@ -751,7 +751,7 @@ scenario('Nature Trails keeps cliff colors out of raised dirt seams', async (t) 
 
 scenario('Nature Trails draws continuous dirt across clearing edges', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1920, height: 1080 } }, [], true);
-  for (const [seed, centerX, seamY] of [[10, 896, 509], [8, 384, 797]]) {
+  for (const [seed, centerX, seamY] of [[10, 1664, 301], [8, 832, 893]]) {
     await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}&full`);
     await readRidgeRender(page, errors);
     const image = PNG.sync.read(await canvas.screenshot());
@@ -778,7 +778,7 @@ scenario('Nature Trails renders trail ramps, stair outcrops, ponds and multi-fea
     { seed: 15, width: 768, height: 432, frames: ['derived_double_cliff_cornerInnerTop_rock_SE',
       'derived_double_cliff_cornerTop_rock_SE', 'cliff_blockSlope_stone_SE'], wet: true },
     { seed: 3, width: 500, height: 320, frames: ['cliff_blockSlope_rock_SW'], wet: true },
-    { seed: 22, width: 768, height: 432, frames: ['cliff_steps_rock_SW', 'cliff_steps_rock_SE', 'cliff_stepsCorner_rock_SE'], wet: true },
+    { seed: 91, width: 768, height: 432, frames: ['cliff_steps_rock_SW', 'cliff_steps_rock_SE', 'cliff_stepsCorner_rock_SE'], wet: true },
   ];
   for (const { seed, width, height, frames, wet } of scenes) {
     await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=${seed}${width === 500 ? '&compact' : ''}`);

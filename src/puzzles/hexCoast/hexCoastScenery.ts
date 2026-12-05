@@ -1,3 +1,4 @@
+import { samplePlacement } from '../procgen/samplePlacement.ts';
 import { pickRandom, randomInt, type Random } from '../procgen/random.ts';
 import type { CoastTile } from './hexCoastLayout.ts';
 
@@ -13,22 +14,21 @@ export function scatterHexScenery({ biome, wooded }: Pick<CoastTile, 'biome' | '
   const placements: Placement[] = [];
   if (biome === 'water') return placements;
   function place(sprite: ScenerySprite, radius: number) {
-    for (let attempt = 0; attempt < 16; attempt += 1) {
+    const position = samplePlacement(16, () => {
       const x = (random() - 0.5) * 56;
       const y = (random() - 0.5) * 56;
       // The ground face runs 32px from its center to the side and to either tip.
       // Inset the footprint from those edges, including the sloped sides.
       const sideReach = Math.abs(x) + radius;
       const tipReach = Math.abs(y) + radius * 0.6 + sideReach / 2;
-      if (sideReach > 29 || tipReach > 29) continue;
+      if (sideReach > 29 || tipReach > 29) return;
       const overlaps = placements.some((other) => {
         const distance = Math.hypot(x - other.x, (y - other.y) * 1.35);
         return distance < radius + other.radius;
       });
-      if (overlaps) continue;
-      placements.push({ ...sprite, x, y, radius });
-      return;
-    }
+      if (!overlaps) return { x, y };
+    });
+    if (position) placements.push({ ...sprite, ...position, radius });
   }
 
   const meadow = biome === 'grass' || biome === 'autumn';

@@ -1,3 +1,4 @@
+import { samplePlacement } from '../procgen/samplePlacement.ts';
 import { pickRandom, pickWeighted, randomInt, type Random } from '../procgen/random.ts';
 import { ridgeFrameAnchors } from './assets/ridgeFrameAnchors.ts';
 import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeNeighbor as neighbor } from './ridgeModules.ts';
@@ -246,26 +247,30 @@ function vegetationScatter(board: ReadonlyMap<string, DecorationCell>, reserved:
       if (next && isFlatGrass(next, elevation) && !blocked.has(key(at)) && !nearLandmark(next, reserved)) return [];
       return [{ ...at, clearance: next && next.elevation > elevation ? cliffFootClearance : 0 }];
     });
-    for (let attempt = 0; attempt < 16; attempt++) {
+    const placement = samplePlacement(16, () => {
       const columnOffset = random() - 0.5;
       const rowOffset = random() - 0.5;
       const x = (columnOffset - rowOffset) * halfWidth;
       const y = (columnOffset + rowOffset) * halfHeight;
-      if (barriers.some(at => distanceToTile(at, column + columnOffset, row + rowOffset) < radius + at.clearance)) continue;
+      if (barriers.some(at => distanceToTile(at, column + columnOffset, row + rowOffset) < radius + at.clearance)) return;
       const footprint = { x: center.x + x, y: (center.y + y) * groundAspect, radius, tree };
       const crowded = nearby.some(other => {
         const spacing = Math.max((radius + other.radius) * 0.6, tree && other.tree ? 34 : 0);
         return Math.hypot(footprint.x - other.x, footprint.y - other.y) < spacing;
       });
-      if (crowded) continue;
+      if (crowded) return;
       const scatter = { x, y, scale };
-      if (!fitsFrame(cell, frame, inFrame, scatter)) continue;
-      const site = key(cell);
-      const planted = footprints.get(site);
-      if (planted) planted.push(footprint);
-      else footprints.set(site, [footprint]);
-      return { column, row, elevation, layer: 'prop', frame, scatter };
-    }
+      if (!fitsFrame(cell, frame, inFrame, scatter)) return;
+      return { scatter, footprint };
+    });
+    if (!placement) return;
+
+    const { scatter, footprint } = placement;
+    const site = key(cell);
+    const planted = footprints.get(site);
+    if (planted) planted.push(footprint);
+    else footprints.set(site, [footprint]);
+    return { column, row, elevation, layer: 'prop', frame, scatter };
   };
 }
 

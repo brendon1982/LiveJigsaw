@@ -1,3 +1,4 @@
+import { samplePlacements } from '../procgen/samplePlacement.ts';
 import { pickRandom, randomInt, seededRandomStream, type Random } from '../procgen/random.ts';
 import type { Size } from '../../domain/geometry.ts';
 import { seededRandom } from '../../domain/seededRandom.ts';
@@ -385,7 +386,7 @@ function scatterScenery(grid: VillageGrid, woodland: Terrain[], reserved: Set<nu
   const { cells, neighbors, cellId } = grid;
   const props: Prop[] = [];
   const footprints = new Map<number, Bounds[]>();
-  const scatter = (cell: Cell, frames: readonly number[], scale: number, tree = false) => {
+  const scatter = (cell: Cell, frames: readonly number[], scale: number, tree = false): Prop | undefined => {
     const frame = pickRandom(random, frames);
     const { width, height } = environmentSize(frame);
     const position = point(cell, 0.08 + random() * 0.84, 0.18 + random() * 0.78);
@@ -407,7 +408,7 @@ function scatterScenery(grid: VillageGrid, woodland: Terrain[], reserved: Set<nu
       if (!footprints.has(id)) footprints.set(id, []);
       footprints.get(id)!.push(footprint);
     }
-    props.push({ ...position, kind: 'Environment', frames: [frame], scale });
+    return { ...position, kind: 'Environment', frames: [frame], scale };
   };
 
   // Place the taller trees first, then fill gaps with clumps of low cover.
@@ -418,18 +419,18 @@ function scatterScenery(grid: VillageGrid, woodland: Terrain[], reserved: Set<nu
     const woodedNeighbors = neighbors(cell).filter((neighbor) => woodland[cellId(neighbor)] === type).length;
     if (random() < 0.12) continue;
     const frames = type === 'pine' ? [2, 3] : [1, 21];
-    for (let attempt = 0; attempt < 2 + woodedNeighbors; attempt += 1) {
-      scatter(cell, frames, 0.20 + woodedNeighbors * 0.018 + random() * 0.15, true);
-    }
+    const trees = samplePlacements(2 + woodedNeighbors, () =>
+      scatter(cell, frames, 0.20 + woodedNeighbors * 0.018 + random() * 0.15, true));
+    props.push(...trees);
   }
   for (const cell of cells) {
     const id = cellId(cell);
     if (reserved.has(id)) continue;
     const woodlandEdge = woodland[id] !== 'meadow' || neighbors(cell).some((neighbor) => woodland[cellId(neighbor)] !== 'meadow');
     if (random() >= (woodlandEdge ? 0.68 : 0.24)) continue;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      scatter(cell, woodlandEdge || random() < 0.76 ? scrubFrames : stoneFrames, 0.12 + random() * 0.15);
-    }
+    const groundCover = samplePlacements(3, () =>
+      scatter(cell, woodlandEdge || random() < 0.76 ? scrubFrames : stoneFrames, 0.12 + random() * 0.15));
+    props.push(...groundCover);
   }
   return props;
 }

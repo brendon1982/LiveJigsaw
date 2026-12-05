@@ -223,6 +223,16 @@ test('a pine overhanging the next grass tile draws over its cap and supports', (
   assert.deepEqual(orderRidgeArtwork([pine, ...raised]), [pine, ...raised]);
 });
 
+test('tilled row joins draw their overhanging sidewalls over neighboring grass', () => {
+  const grass = { ground: 'grass', openings: 0, elevation: 0 };
+  for (const [direction, end, straight] of [['SE', 'End_NE', '_NE'], ['SW', 'End_SE', '_SE']]) {
+    const backBed = { column: 0, row: 0, elevation: 0, layer: 'cropBed', frame: `crops_dirtRow${end}` };
+    const frontBed = { ...backBed, ...near(backBed, direction), frame: `crops_dirtRow${straight}` };
+    const frontGrass = ridgeTerrainPlacements(frontBed, grass);
+    assert.deepEqual(orderRidgeArtwork([backBed, ...frontGrass, frontBed]), [...frontGrass, backBed, frontBed]);
+  }
+});
+
 test('a projecting cliff corner draws behind scenery rooted in front of its foot', () => {
   const corner = { column: 0, row: 0, elevation: 0, layer: 'ledge', frame: 'cliff_cornerTop_stone_SE' };
   const tree = { column: -1, row: 0, elevation: 0, layer: 'prop', frame: 'tree_fat_darkh_NE',
@@ -498,13 +508,14 @@ test('inside stairs need complete runs with matching caps in both cliff material
     assert.deepEqual(stairs(place(cells, new Set(['1,0']))), [], 'A reserved wing breaks the run');
     assert.deepEqual(stairs(place(cells, new Set(), () => false)), []);
     const ramp = ridgeStairCells(material, true);
-    const rampJoin = place(ramp, new Set());
-    assert.deepEqual(stairs(rampJoin), fitted.filter(art => !['-1,2', '0,2'].includes(key(art))));
-    assert.deepEqual(rampJoin.filter(art => key(art) === '0,1').map(({ frame }) => frame), [
-      `cliff_steps_${material}_SE`,
-    ]);
-    const wrongRamp = ramp.map(cell => cell.recessedRamp ? { ...cell, slope: 'SW' } : cell);
-    assert.deepEqual(stairs(place(wrongRamp, new Set())), []);
+    const mirroredRamp = ramp.map(cell => ({ ...cell, column: cell.row, row: cell.column,
+      ...(cell.recessedRamp ? { slope: 'SW' } : {}) }));
+    for (const [sites, end, facings] of [[ramp, '0,1', ['NE', 'SE']], [mirroredRamp, '1,0', ['SW', 'NW']]]) {
+      const rampJoin = place(sites, new Set());
+      assert.deepEqual(stairs(rampJoin), [], 'A recessed ramp leaves the stair treads exposed');
+      assert.deepEqual(rampJoin.filter(art => key(art) === end).map(art => art.frame).sort(),
+        facings.map(facing => `cliff_top_${material}_${facing}`).sort());
+    }
   }
   const mixedWalls = ridgeStairCells('rock').map(cell => key(cell) === '-1,1' ? { ...cell, cliff: 'stone' } : cell);
   assert.deepEqual(stairs(place(mixedWalls, new Set())), []);

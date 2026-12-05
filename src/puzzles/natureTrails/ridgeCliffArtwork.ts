@@ -95,12 +95,11 @@ function fitRidgeStairs(sites: ReadonlyMap<string, CliffFaces>, find: (at: Ridge
     cell.ground === 'grass' && !cell.slope && cell.elevation === elevation && hasRoom(cell, elevation);
   const materialOf = (cell: CliffSite) => cell.cliff ?? 'rock';
   const acceptsStairs = (face: Face, low: number) => face.elevation === low && !face.meetsTallerCliff && fits(face.wall, low + 1);
-  const stairFace = (at: RidgePoint, low: number, shape: FaceShape, facing: RidgeDirection, covered?: Face) => {
+  const stairFace = (at: RidgePoint, low: number, shape: FaceShape, facing: RidgeDirection) => {
     const site = sites.get(ridgePointKey(at));
     if (!site || !fits(site.ledge, low)) return;
-    const faces = site.faces.filter(face => face !== covered);
-    if (faces.length !== 1) return;
-    const [face] = faces;
+    if (site.faces.length !== 1) return;
+    const [face] = site.faces;
     if (face.shape === shape && face.facing === facing && acceptsStairs(face, low)) return face;
   };
   const outcropAt = (at: RidgePoint, low: number) => {
@@ -110,36 +109,26 @@ function fitRidgeStairs(sites: ReadonlyMap<string, CliffFaces>, find: (at: Ridge
     if (right?.wall === corner.wall && left?.wall === corner.wall) return [corner, right, left];
   };
   const stairs = new Set<Face>();
-  const rampSeams = new Set<Face>();
   for (const { ledge } of sites.values()) {
     const outcrop = outcropAt(ledge, ledge.elevation);
     if (!outcrop || random() >= 0.45) continue;
     for (const face of outcrop) stairs.add(face);
     break;
   }
-  if (!insideStairRandom) return { stairs, rampSeams };
+  if (!insideStairRandom) return stairs;
 
-  // Follow the straight treads away from the inside corner until their cut side
-  // meets a convex stair or the full-height sidewall of a recessed ramp.
+  // Each wing needs a convex stair to close its open treads.
   const fitWing = (at: RidgePoint, low: number, facing: 'SE' | 'SW', material: RidgeCliff) => {
     const along = facing === 'SE' ? 'SW' : 'SE';
     const run: Face[] = [];
     let next = neighbor(at, along);
     for (;;) {
       const cap = outcropAt(next, low);
-      if (cap?.includes(run[run.length - 1])) return { faces: [...run, ...cap] };
-      const following = neighbor(next, along);
-      const ramp = find(following);
-      const rampSeam = ramp?.recessedRamp && ramp.slope === facing && ramp.elevation === low + 1 &&
-        materialOf(ramp) === material && hasRoom(ramp, low)
-        ? sites.get(ridgePointKey(next))?.faces.find(face => face.wall === ramp &&
-          face.shape === 'edge' && face.facing === ridgeOpposite(along) && face.elevation === low)
-        : undefined;
-      const face = stairFace(next, low, 'edge', facing, rampSeam);
+      if (cap?.includes(run[run.length - 1])) return [...run, ...cap];
+      const face = stairFace(next, low, 'edge', facing);
       if (!face || materialOf(face.wall) !== material) return;
       run.push(face);
-      if (rampSeam) return { faces: run, rampSeam };
-      next = following;
+      next = neighbor(next, along);
     }
   };
   for (const { ledge } of sites.values()) {
@@ -155,13 +144,10 @@ function fitRidgeStairs(sites: ReadonlyMap<string, CliffFaces>, find: (at: Ridge
     const [right, left] = sides.map(facing => fitWing(ledge, low, facing, material));
     if (!right || !left || insideStairRandom() >= 0.32) continue;
     stairs.add(corner);
-    for (const wing of [right, left]) {
-      for (const face of wing.faces) stairs.add(face);
-      if (wing.rampSeam) rampSeams.add(wing.rampSeam);
-    }
+    for (const face of [...right, ...left]) stairs.add(face);
     break;
   }
-  return { stairs, rampSeams };
+  return stairs;
 }
 
 export function placeRidgeCliffArtwork(
@@ -252,7 +238,7 @@ export function placeRidgeCliffArtwork(
   }
 
   const ledgesBySite = new Map(sites.map(site => [ridgePointKey(site.ledge), site]));
-  const { stairs, rampSeams } = fitRidgeStairs(ledgesBySite, find, reserved, inFrame, random, insideStairRandom);
+  const stairs = fitRidgeStairs(ledgesBySite, find, reserved, inFrame, random, insideStairRandom);
   if (steppedRidge) {
     for (const face of fitSteppedRidgeLine(sites, find, reserved, inFrame)) stairs.add(face);
   }
@@ -270,7 +256,7 @@ export function placeRidgeCliffArtwork(
   for (const { ledge, faces } of sites) {
     const joined = new Set<Face>();
     for (const face of faces) {
-      if (joined.has(face) || rampSeams.has(face)) continue;
+      if (joined.has(face)) continue;
       const { wall, facing, shape, elevation } = face;
       const rim = hasCliffRim(wall, elevation);
       const upper = !wall.slope && wall.elevation === elevation + 2 && faces.find(next => next.elevation === elevation + 1 &&

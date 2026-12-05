@@ -626,18 +626,18 @@ scenario('Nature Trails renders clean cliff rims and continuous tilled beds insi
   assert.deepEqual(errors, []);
 });
 
-scenario('Nature Trails renders stone stair runs joined to convex stairs and a recessed ramp', async (t) => {
+scenario('Nature Trails renders capped stone stair runs and keeps recessed ramps clear of open treads', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
   for (const withRamp of [false, true]) {
     await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?stair${withRamp ? '&ramp' : ''}`);
     const { frames } = await readRidgeRender(page, errors);
     const names = frames.map(({ frame }) => frame);
     const stairs = names.filter(name => name.startsWith('cliff_steps'));
-    assert.deepEqual(stairs.sort(), [
+    assert.deepEqual(stairs.sort(), withRamp ? [] : [
       'cliff_stepsCornerInner_stone_SE',
-      ...Array(withRamp ? 1 : 2).fill('cliff_stepsCorner_stone_SE'),
+      ...Array(2).fill('cliff_stepsCorner_stone_SE'),
       ...Array(2).fill('cliff_steps_stone_SE'),
-      ...Array(withRamp ? 1 : 2).fill('cliff_steps_stone_SW'),
+      ...Array(2).fill('cliff_steps_stone_SW'),
     ].sort());
     assert.equal(names.includes('cliff_blockSlopeWalls_stone_SE'), withRamp);
     const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES

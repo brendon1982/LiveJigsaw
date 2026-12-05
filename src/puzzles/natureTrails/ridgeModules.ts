@@ -53,7 +53,7 @@ export function orderRidgeArtwork(placements: readonly RidgePlacement[]) {
     a.elevation - b.elevation || propGroundDepth(a) - propGroundDepth(b) ||
     Number(isDoubleLedge(b)) - Number(isDoubleLedge(a)) || a.column - b.column || ledgeSide(a) - ledgeSide(b));
   const ground = drawClearingBackingsBeforeDirt(ordered);
-  const scenery = drawSceneryInFrontOfCliffs(drawGrassBeforePlants(ground));
+  const scenery = drawSceneryInFrontOfCliffs(drawGrassBeforeScenery(ground));
   if (!moss.size) return scenery;
   return scenery.flatMap(art => {
     const rim = ridgeFrontRim(art);
@@ -102,7 +102,7 @@ function drawClearingBackingsBeforeDirt(ordered: readonly RidgePlacement[]) {
   return result;
 }
 
-function drawGrassBeforePlants(ordered: readonly RidgePlacement[]) {
+function drawGrassBeforeScenery(ordered: readonly RidgePlacement[]) {
   const site = (at: RidgePoint, elevation: number) => `${ridgePointKey(at)}:${elevation}`;
   const caps = new Map<string, RidgePlacement>();
   const supports = new Map<string, RidgePlacement[]>();
@@ -124,7 +124,7 @@ function drawGrassBeforePlants(ordered: readonly RidgePlacement[]) {
     result.push(art);
   };
   for (const art of ordered) {
-    if (art.layer === 'prop' && art.scatter) {
+    if (art.layer === 'cropBed' || (art.layer === 'prop' && art.scatter)) {
       // A flat neighbor on the same terrace is just ground, not a foreground occluder.
       for (let row = art.row - 1; row <= art.row + 1; row++) {
         for (let column = art.column - 1; column <= art.column + 1; column++) {
@@ -143,8 +143,8 @@ function drawGrassBeforePlants(ordered: readonly RidgePlacement[]) {
   return result;
 }
 
-function overlapsGrass(plant: RidgePlacement, grass: RidgePlacement) {
-  const bounds = artworkBounds(plant);
+function overlapsGrass(art: RidgePlacement, grass: RidgePlacement) {
+  const bounds = artworkBounds(art);
   if (!bounds) return false;
   const tile = projectRidge(grass, grass.elevation);
   const gapX = Math.max(0, bounds.left - tile.x, tile.x - bounds.right);

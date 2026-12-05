@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -1044,18 +1044,14 @@ scenario('settings wizard customizes a returning player save and previews every 
 
 function openDevServer(t) {
   // Isolate Vite's NODE_ENV from the production fixture builds in parallel scenarios.
-  const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '0'], {
-    env: { ...process.env, NODE_ENV: 'development', FORCE_COLOR: '0' },
-    stdio: ['ignore', 'pipe', 'inherit'],
+  const server = fork(new URL('./browser-fixture-server.mjs', import.meta.url), {
+    env: { ...process.env, NODE_ENV: 'development' },
   });
   t.after(() => { server.kill(); });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.once('exit', (code) => reject(new Error(`Vite dev server exited with code ${code}`)));
-    server.stdout.on('data', (chunk) => {
-      const origin = /http:\/\/127\.0\.0\.1:\d+/.exec(chunk.toString())?.[0];
-      if (origin) resolve(origin);
-    });
+    server.once('exit', (code, signal) => reject(new Error(`Vite dev server exited before startup (${signal ?? code})`)));
+    server.once('message', resolve);
   });
 }
 

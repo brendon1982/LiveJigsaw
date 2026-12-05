@@ -7,7 +7,7 @@ import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFr
 import { placeRidgeDecorations } from '../../src/puzzles/natureTrails/ridgeAssetRules.ts';
 import { generateNatureTrails } from '../../src/puzzles/natureTrails/ridgeLayout.ts';
 import {
-  projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep,
+  orderRidgeArtwork, projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep,
 } from '../../src/puzzles/natureTrails/ridgeModules.ts';
 
 const origin = { column: 0, row: 0 };
@@ -296,6 +296,13 @@ test('crop plots use connected soil beds and reserve their perimeter for fences 
     })));
     const fences = art.filter(piece => piece.frame.startsWith('fence_') && beds.has(key(piece)));
     assert.ok(fences.every(piece => perimeter.has(edgeKey(piece, piece.frame.slice(-2)))));
+    const ordered = orderRidgeArtwork(art);
+    const plantsByCell = new Map(plants.map(plant => [key(plant), plant]));
+    for (const fence of fences) {
+      const plant = plantsByCell.get(key(fence));
+      const behindPlant = fence.frame.endsWith('_NE') || fence.frame.endsWith('_NW');
+      assert.equal(ordered.indexOf(fence) < ordered.indexOf(plant), behindPlant, `${fence.frame} and ${plant.frame} on ${beds.get(key(fence)).frame}`);
+    }
     const gates = fences.filter(({ frame }) => frame.startsWith('fence_gate_')).length;
     assert.equal(gates, Number(fences.length === perimeter.size));
     enclosures.add(fences.length === 0 ? 'open' : gates ? 'enclosed' : 'partial');

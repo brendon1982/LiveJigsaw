@@ -216,11 +216,19 @@ function artworkBounds(art: RidgePlacement) {
 }
 
 function artworkDiagonal(art: RidgePlacement) {
-  return art.layer === 'prop' ? Math.round(propGroundDepth(art)) : art.column + art.row;
+  const diagonal = art.column + art.row;
+  return art.layer === 'prop' ? Math.round(diagonal + (art.scatter?.y ?? 0) / ridgeProjection.halfHeight) : diagonal;
 }
 
 function propGroundDepth(art: RidgePlacement) {
-  return art.layer === 'prop' ? art.column + art.row + (art.scatter?.y ?? 0) / ridgeProjection.halfHeight : 0;
+  if (art.layer !== 'prop') return 0;
+  const diagonal = art.column + art.row;
+  const fence = /^fence_(?:simple|gate)_(NE|NW|SE|SW)$/.exec(art.frame);
+  if (fence) {
+    // A fence sits halfway between the tile center and its back or front vertex.
+    return diagonal + (fence[1] === 'NE' || fence[1] === 'NW' ? -0.5 : 0.5);
+  }
+  return diagonal + (art.scatter?.y ?? 0) / ridgeProjection.halfHeight;
 }
 
 function isDoubleLedge(art: RidgePlacement) {

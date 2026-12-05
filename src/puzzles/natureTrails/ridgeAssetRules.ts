@@ -384,7 +384,7 @@ function cropPlotFences(cells: readonly DecorationCell[], random: Random) {
   const edges = enclosed ? perimeter : perimeter.filter(({ direction }) => direction === gate.direction);
   return edges.map(({ cell, direction }) => {
     const frame: FenceFrame = `fence_${enclosed && cell === gate.cell && direction === gate.direction ? 'gate' : 'simple'}_${direction}`;
-    return { cell, frame, front: direction === 'SE' || direction === 'SW' };
+    return { cell, frame };
   });
 }
 
@@ -414,9 +414,8 @@ function placeCropPlot(sites: readonly DecorationCell[], board: ReadonlyMap<stri
         ({ column, row, elevation, layer: 'prop', frame });
       return beds.flatMap(({ cell, soil, crop, scatter }) => {
         occupied.add(key(cell));
-        const border = fences.filter(edge => edge.cell === cell);
-        return [{ ...prop(cell, soil), layer: 'cropBed' }, ...border.filter(edge => !edge.front).map(({ frame }) => prop(cell, frame)),
-          { ...prop(cell, crop), scatter }, ...border.filter(edge => edge.front).map(({ frame }) => prop(cell, frame))];
+        const border = fences.filter(edge => edge.cell === cell).map(({ frame }) => prop(cell, frame));
+        return [{ ...prop(cell, soil), layer: 'cropBed' }, { ...prop(cell, crop), scatter }, ...border];
       });
     }
   }

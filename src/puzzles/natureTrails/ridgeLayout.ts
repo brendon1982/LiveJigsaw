@@ -7,6 +7,8 @@ import {
   ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeRampBase, ridgeStep, ridgeTerrainPlacements,
   varyRidgeModuleArtwork,
 } from './ridgeModules.ts';
+import { findTrailRoute, hasNearbySlope } from './ridgeTrailRoute.ts';
+import type { TrailStep } from './ridgeTrailRoute.ts';
 import { solveRidgeTransitions } from './ridgeWfc.ts';
 import type { RidgeTransitionOptions, RidgeTransitionStatus } from './ridgeWfc.ts';
 import type {
@@ -139,16 +141,6 @@ function fitTerraceEdits(cells: ReadonlyMap<string, TerrainCell>, edits: Edits, 
     if (!edits.has(id) && elevation !== cell.elevation) edits.set(id, { ...cell, elevation });
   }
   return true;
-}
-
-function sharesEdgeOrCorner(a: RidgePoint, b: RidgePoint) {
-  const columns = Math.abs(a.column - b.column);
-  const rows = Math.abs(a.row - b.row);
-  return Math.max(columns, rows) === 1;
-}
-
-function hasNearbySlope(at: RidgePoint, find: (at: RidgePoint) => TerrainCell | undefined) {
-  return rectangleAround(at, 3, 3).some(neighbor => sharesEdgeOrCorner(at, neighbor) && find(neighbor)?.slope);
 }
 
 function buildTerrain(grid: Grid, random: Random, shapeRandom: Random) {
@@ -392,8 +384,6 @@ function featureLimit(grid: Grid, feature: RidgeFeature, random: Random) {
   return between(random, 0, feature === 'bridge' ? Math.min(2, max) : max);
 }
 
-type TrailStep = RidgePoint & { slope?: RidgeDirection };
-
 function stageTrail(board: Board, edits: Edits, route: TrailStep[]) {
   for (const [index, at] of route.entries()) {
     const cell = edits.get(key(at)) ?? board.find(at)!;
@@ -419,40 +409,7 @@ function trailApproach(grid: Grid, board: Board, start: RidgePoint, blocked: Rea
         grid.inFrame(at, cell.elevation, 32, 40) && (cell.ground === 'grass' || cell.ground === 'trail')) return cell;
   }
 
-  const first = walkable(start);
-  if (!first) return;
-  const maxLength = 16;
-  const maxLandings = 256;
-  const queue: { landing: TerrainCell; route: TrailStep[] }[] = [{ landing: first, route: [start] }];
-  const seen = new Set([key(start)]);
-  function enqueue(landing: TerrainCell, route: TrailStep[], ramp?: TrailStep) {
-    const id = key(landing);
-    if (queue.length >= maxLandings || route.length + (ramp ? 2 : 1) > maxLength || seen.has(id) ||
-        route.some(step => key(step) === id)) return;
-    seen.add(id);
-    queue.push({ landing, route: ramp ? [...route, ramp, point(landing)] : [...route, point(landing)] });
-  }
-
-  for (const { landing, route } of queue) {
-    if (goal(landing)) return route;
-    if (route.length >= maxLength) continue;
-    for (const direction of directions) {
-      const next = walkable(near(landing, direction));
-      if (!next) continue;
-      if (next.elevation === landing.elevation) enqueue(next, route);
-
-      // A ramp occupies the lower cell and meets a flat trail landing at each end.
-      if (next.ground !== 'grass' || hasNearbySlope(next, board.find) ||
-          route.some(step => key(step) === key(next) || (step.slope && sharesEdgeOrCorner(step, next)))) continue;
-      if (board.crossings[next.elevation] + route.filter(step => step.slope &&
-          board.find(step)?.elevation === next.elevation).length >= maxCrossingsPerTier) continue;
-      const far = walkable(near(next, direction));
-      if (!far || Math.abs(landing.elevation - far.elevation) !== 1 ||
-          next.elevation !== Math.min(landing.elevation, far.elevation)) continue;
-      const downhill = landing.elevation > far.elevation ? direction : ridgeOpposite(direction);
-      enqueue(far, route, { ...point(next), slope: downhill });
-    }
-  }
+  return findTrailRoute(start, directions, walkable, goal, board.find, board.crossings, maxCrossingsPerTier);
 }
 
 function tryLandmark(grid: Grid, board: Board, recipe: RidgeModule, at: RidgePoint, directions: RidgeDirection[],

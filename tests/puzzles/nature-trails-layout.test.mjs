@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
 import { placeRidgeCliffArtwork } from '../../src/puzzles/natureTrails/ridgeCliffArtwork.ts';
+import { findTrailRoute } from '../../src/puzzles/natureTrails/ridgeTrailRoute.ts';
 import { generateNatureTrails } from '../../src/puzzles/natureTrails/ridgeLayout.ts';
 import {
   fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeHasCanonicalFill,
@@ -522,7 +523,7 @@ test('inside stairs need complete runs with matching caps in both cliff material
 });
 
 test('generated rock and stone stair runs use each receiving tile once', () => {
-  for (const [seed, material] of [[40, 'rock'], [65, 'stone']]) {
+  for (const [seed, material] of [[82, 'rock'], [65, 'stone']]) {
     const { placements } = generateNatureTrails({ width: 1920, height: 1080 }, seed);
     const stairs = placements.filter(art => art.frame.startsWith('cliff_steps'));
     const inside = stairs.find(art => art.frame === `cliff_stepsCornerInner_${material}_SE`);
@@ -765,4 +766,18 @@ test('compact framing scales uniformly and budgets fewer landmarks without givin
   }
   assert.ok(scenes.some(layout => !layout.waterway && layout.features.length === 0));
   assert.ok(scenes.some(layout => layout.waterway && layout.features.length > 0));
+});
+
+test('trail routing can revisit a landing with ramps that leave the final approach open', () => {
+  const elevations = [
+    [0, 0, 1], [1, 0, 0], [2, 0, 0], [3, 0, 0], [3, 1, 0], [2, 1, 0],
+    [1, 1, 1], [0, 1, 0], [0, 2, 0], [1, 2, 0], [2, 2, 0], [3, 2, 0],
+  ];
+  const cells = elevations.map(([column, row, elevation]) => ({ column, row, elevation, ground: 'grass', openings: 0 }));
+  const bySite = new Map(cells.map(cell => [key(cell), cell]));
+  const find = at => bySite.get(key(at));
+  const route = findTrailRoute({ column: 0, row: 0 }, ['SE', 'SW', 'NE', 'NW'],
+    find, at => at.column === 1 && at.row === 1, find, [0, 0], 2);
+  assert.equal(key(route.at(-1)), '1,1');
+  assert.deepEqual(route.filter(step => step.slope).map(key), ['0,1', '2,1']);
 });

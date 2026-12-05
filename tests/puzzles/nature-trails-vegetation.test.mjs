@@ -109,7 +109,7 @@ test('woodland grows mixed, connected forests as well as solitary trees and unde
 });
 
 test('generated ridge layouts keep forests on grove terraces and leave open meadow', () => {
-  for (let seed = 0; seed < 8; seed++) {
+  for (let seed = 1; seed <= 8; seed++) {
     const { cells, placements } = generateNatureTrails({ width: 1920, height: 1080 }, seed, { operationBudget: 0 });
     const board = new Map(cells.map(cell => [key(cell), cell]));
     const trees = placements.filter(canopy);

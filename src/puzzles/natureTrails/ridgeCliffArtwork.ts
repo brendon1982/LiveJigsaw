@@ -1,4 +1,4 @@
-import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeFrontRim, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep } from './ridgeModules.ts';
+import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeFrontRim, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeNeighbor as neighbor } from './ridgeModules.ts';
 import type { RidgeCell, RidgeCliff, RidgeDirection, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 
 type CliffSite = RidgePoint & RidgeCell;
@@ -12,11 +12,6 @@ const faceDesigns = {
   inner: { rim: 'cornerInnerTop_', wall: 'cornerInner_' },
 };
 const stairDesigns = { edge: 'steps', outer: 'stepsCorner', inner: 'stepsCornerInner' };
-
-function neighbor(at: RidgePoint, direction: RidgeDirection): RidgePoint {
-  const step = ridgeStep(direction);
-  return { column: at.column + step.column, row: at.row + step.row };
-}
 
 function hasCliffRim(wall: CliffSite, elevation: number) {
   // A ramp starts on its foundation's grassy top.

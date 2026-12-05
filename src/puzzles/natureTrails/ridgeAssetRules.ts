@@ -1,5 +1,5 @@
 import { ridgeFrameAnchors } from './assets/ridgeFrameAnchors.ts';
-import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeStep } from './ridgeModules.ts';
+import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeNeighbor as neighbor } from './ridgeModules.ts';
 import type { RidgeCell, RidgeDirection, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 
 type DecorationCell = RidgePoint & RidgeCell & { cover: 'grove' | 'scree' | 'meadow' };
@@ -73,11 +73,6 @@ const groundAspect = halfWidth / halfHeight;
 const tileSize = halfWidth * Math.SQRT2;
 // The atlas cliff feet extend past their grid edges, including at diagonal corner joins.
 const cliffFootClearance = 18;
-
-function neighbor(at: RidgePoint, direction: RidgeDirection): RidgePoint {
-  const step = ridgeStep(direction);
-  return { column: at.column + step.column, row: at.row + step.row };
-}
 
 function surroundings(at: RidgePoint) {
   return [-1, 0, 1].flatMap(row => [-1, 0, 1].flatMap(column => row || column

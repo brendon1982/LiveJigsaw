@@ -1,13 +1,8 @@
-import { ridgeOpposite, ridgePointKey, ridgeStep } from './ridgeModules.ts';
+import { ridgeNeighbor as nextPoint, ridgeOpposite, ridgePointKey } from './ridgeModules.ts';
 import type { RidgeCell, RidgeDirection, RidgePoint } from './ridgeModules.ts';
 
 export type TrailStep = RidgePoint & { slope?: RidgeDirection };
 type TrailCell = RidgePoint & RidgeCell;
-
-function nextPoint({ column, row }: RidgePoint, direction: RidgeDirection) {
-  const step = ridgeStep(direction);
-  return { column: column + step.column, row: row + step.row };
-}
 
 function sharesEdgeOrCorner(a: RidgePoint, b: RidgePoint) {
   return Math.max(Math.abs(a.column - b.column), Math.abs(a.row - b.row)) === 1;

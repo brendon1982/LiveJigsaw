@@ -2589,7 +2589,7 @@ scenario('the picker shows newest puzzles first and only loads nearby previews',
       await waitForText(title);
       await page.keyboard.press('Escape');
     };
-    await expectPuzzleAt(220, 'Moon over Pines', 'Target piece count');
+    await expectPuzzleAt(220, 'Vintage Christmas Baubles', 'Target piece count');
     await page.mouse.move(380, 400);
     await page.mouse.wheel(0, 100_000);
     await canvas.screenshot();
@@ -2753,6 +2753,21 @@ scenario('barsrsind static illustrations capture artwork and link to their own c
     assert.ok(source.attribution.sourceUrl.endsWith(`-${artworkId}`), `${key} should link to its own artwork`);
     await assertArtworkCapture(page, source);
   }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Vintage Christmas Baubles captures artwork and credits permission by email', async (t) => {
+  const { page, errors, catalogue } = await openCatalogueCapture(t);
+  const source = catalogue.find(({ key }) => key === 'VintageChristmasBaubles');
+  assert.ok(source, 'Vintage Christmas Baubles should be in the catalogue');
+  assert.equal(source.type, 'Flat Illustration');
+  assert.equal(source.motion, 'Static');
+  assert.equal(source.attribution?.name, 'barsrsind');
+  assert.equal(source.attribution.artistUrl, 'https://unsplash.com/@barsrsind/illustrations');
+  assert.match(source.attribution.description, /permission by email/);
+  assert.equal(source.attribution.sourceUrl, undefined);
+  assert.equal(source.attribution.license, undefined);
+  await assertArtworkCapture(page, source);
   assert.deepEqual(errors, []);
 });
 

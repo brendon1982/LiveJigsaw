@@ -129,6 +129,7 @@ import { santaFacesSource } from './santaFaces/santaFacesSource';
 import { adventCalendarSource } from './adventCalendar/adventCalendarSource';
 import { tealOrnamentSource } from './tealOrnament/tealOrnamentSource';
 import { moonOverPinesSource } from './moonOverPines/moonOverPinesSource';
+import { vintageChristmasBaublesSource } from './vintageChristmasBaubles/vintageChristmasBaublesSource';
 
 export const puzzleSources: readonly PuzzleSource[] = [
   windmillSource,
@@ -261,4 +262,5 @@ export const puzzleSources: readonly PuzzleSource[] = [
   adventCalendarSource,
   tealOrnamentSource,
   moonOverPinesSource,
+  vintageChristmasBaublesSource,
 ];

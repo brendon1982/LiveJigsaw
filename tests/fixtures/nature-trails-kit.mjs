@@ -1,7 +1,8 @@
+import { orderRidgeArtwork } from '../../src/puzzles/natureTrails/ridgeArtworkOrder.ts';
 import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
 import { placeRidgeCliffArtwork } from '../../src/puzzles/natureTrails/ridgeCliffArtwork.ts';
 import {
-  fitRidgeModule, orderRidgeArtwork, projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeModules,
+  fitRidgeModule, projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeModules,
   ridgeOpening, ridgePointKey, ridgeShoreCorners, ridgeStep, ridgeTerrainPlacements,
 } from '../../src/puzzles/natureTrails/ridgeModules.ts';
 

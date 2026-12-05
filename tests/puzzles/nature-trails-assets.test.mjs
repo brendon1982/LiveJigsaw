@@ -1,3 +1,4 @@
+import { orderRidgeArtwork } from '../../src/puzzles/natureTrails/ridgeArtworkOrder.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -7,7 +8,7 @@ import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFr
 import { placeRidgeDecorations } from '../../src/puzzles/natureTrails/ridgeAssetRules.ts';
 import { generateNatureTrails } from '../../src/puzzles/natureTrails/ridgeLayout.ts';
 import {
-  orderRidgeArtwork, projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep,
+  projectRidge, ridgeDirections, ridgeHasCanonicalFill, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeStep,
 } from '../../src/puzzles/natureTrails/ridgeModules.ts';
 
 const origin = { column: 0, row: 0 };

@@ -9,7 +9,7 @@
   import { defaultPieceShape, puzzleSizePresets } from '../../src/domain/puzzleSizes.ts';
   import { NatureTrailsScene, ridgeAtlasPageKey } from '../../src/puzzles/natureTrails/NatureTrailsScene.ts';
   import { ridgeFrameAnchors } from '../../src/puzzles/natureTrails/assets/ridgeFrameAnchors.ts';
-  import { dryRidgeFixture, frameRidgeFixture, ridgeHeightJoinFixture, ridgePageProbe, ridgeRampCornerFixture, ridgeTerraceSurfaceFixture, ridgeTreeCliffFixture,
+  import { dryRidgeFixture, frameRidgeFixture, ridgeHeightJoinFixture, ridgePageProbe, ridgeRampCornerFixture, ridgeStairFixture, ridgeTerraceSurfaceFixture, ridgeTreeCliffFixture,
     ridgeTreeCornerFixture, ridgeTreeSeamFixture, visibleRidgeFrames, wetRidgeFixture } from './nature-trails-kit.mjs';
 
   const params = new URLSearchParams(location.search);
@@ -18,13 +18,15 @@
   const seed = Number(params.get('seed'));
   const compact = params.has('compact');
   const full = params.has('full');
+  const panorama = params.has('panorama');
   const river = params.get('river');
   const tier40 = puzzleSizePresets[0][defaultPieceShape];
-  const width = river ? tier40.width : full ? 1920 : compact ? 500 : generated ? 768 : 760;
-  const height = river ? tier40.height : full ? 1080 : compact ? 320 : generated ? 432 : 560;
+  const width = river ? tier40.width : full ? 1920 : panorama ? 1170 : compact ? 500 : generated ? 768 : 760;
+  const height = river ? tier40.height : full ? 1080 : panorama ? 624 : compact ? 320 : generated ? 432 : 560;
   const artwork = generated || pageProbe ? undefined
     : params.has('terrace') ? ridgeTerraceSurfaceFixture(Number(params.get('terrace')), river)
       : params.has('rampCorner') ? ridgeRampCornerFixture(params.has('mirror'))
+        : params.has('stair') ? ridgeStairFixture(params.has('ramp'))
         : params.has('heightJoin') ? ridgeHeightJoinFixture(params.has('mirror'))
       : params.has('treeCliff') ? ridgeTreeCliffFixture(params.has('mirror'))
       : params.has('treeCorner') ? ridgeTreeCornerFixture() : params.has('treeSeam') ? ridgeTreeSeamFixture()

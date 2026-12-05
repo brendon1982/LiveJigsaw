@@ -156,7 +156,7 @@ function overlapsGrass(plant: RidgePlacement, grass: RidgePlacement) {
 function drawSceneryInFrontOfCliffs(ordered: RidgePlacement[]) {
   const cliffs = ordered.flatMap((art, index) => {
     if (art.layer !== 'ledge') return [];
-    const face = /^(?:derived_(?:double_)?)?cliff_(?:(corner(?:Inner)?)(?:Top(?:Large)?)?_|top(?:Large)?_)?(?:rock|stone)_(SE|SW)$/.exec(art.frame);
+    const face = /^(?:derived_double_)?cliff_(?:(corner(?:Inner)?)(?:Top)?_|top_)?(?:rock|stone)_(SE|SW)$/.exec(art.frame);
     if (!face || (face[1] && face[2] !== 'SE')) return [];
     const bounds = artworkBounds(art);
     return bounds ? [{ art, index, bounds, shape: face[1], facing: face[2] }] : [];
@@ -229,7 +229,7 @@ function isDoubleLedge(art: RidgePlacement) {
 
 export function ridgeFrontRim(art: RidgePlacement) {
   if (art.layer !== 'ledge' || art.trimCliffRim) return;
-  const rim = /^(?:(derived_double_)|derived_)?cliff_top(?:Large)?_(?:rock|stone)_(SE|SW)$/.exec(art.frame);
+  const rim = /^(derived_double_)?cliff_top_(?:rock|stone)_(SE|SW)$/.exec(art.frame);
   if (!rim) return;
   const facing = rim[2] === 'SE' ? 'SE' : 'SW';
   const mossFrame = `hanging_moss_${facing}`;
@@ -372,7 +372,8 @@ export function ridgeTileVariants(cell: RidgeCell): RidgeTile[] {
     const carriesTrail = ground === 'trail' && openings === axis(slope);
     if (carriesTrail || (ground === 'grass' && openings === 0)) {
       const shape = cell.recessedRamp ? 'blockSlopeWalls' : 'blockSlope';
-      return (['rock', 'stone'] as const).map(material =>
+      const materials: RidgeCliff[] = cell.recessedRamp ? [cell.cliff ?? 'rock'] : ['rock', 'stone'];
+      return materials.map(material =>
         slopeTile(slope, ridgeRampBase(cell), `cliff_${shape}_${material}_${slope}`, carriesTrail, cell.recessedRamp === true));
     }
     return [];

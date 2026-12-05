@@ -144,7 +144,7 @@ test('hanging moss is only drawn on matching front cliff rims', () => {
       assert.equal(moss.layer, 'cliffMoss');
       assert.equal(key(face), key(moss));
       assert.equal(face.elevation, moss.elevation);
-      assert.match(face.frame, new RegExp(`^(?:derived_(?:double_)?)?cliff_top(?:Large)?_(?:rock|stone)_${facing}$`));
+      assert.match(face.frame, new RegExp(`^(?:derived_double_)?cliff_top_(?:rock|stone)_${facing}$`));
       const sprite = ridgeFrameAnchors[moss.frame];
       const centerX = (moss.scatter?.x ?? 0) - sprite.x + sprite.width / 2;
       assert.equal(centerX, facing === 'SE' ? -32 : 32);

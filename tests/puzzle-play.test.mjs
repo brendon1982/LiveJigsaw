@@ -588,15 +588,15 @@ scenario('Nature Trails renders recessed ramps in both downhill directions', asy
   assert.deepEqual(errors, []);
 });
 
-scenario('Nature Trails renders directional cliff variety and continuous tilled beds inside a gated plot', async (t) => {
+scenario('Nature Trails renders clean cliff rims and continuous tilled beds inside a gated plot', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1920, height: 1080 } }, [], true);
   await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=0&full`);
   const { frames } = await readRidgeRender(page, errors);
   const names = frames.map(({ frame }) => frame);
-  for (const frame of ['cliff_stepsCornerInner_stone_SE', 'derived_cliff_topLarge_rock_SW',
-    'derived_cliff_cornerInnerTopLarge_stone_SE', 'fence_gate_SW']) {
-    assert.ok(names.includes(frame), frame);
-  }
+  assert.ok(names.includes('cliff_top_rock_SW'));
+  assert.ok(names.includes('cliff_cornerInnerTop_stone_SE'));
+  assert.ok(names.includes('fence_gate_SW'));
+  assert.ok(names.every(name => !/^derived_cliff_(?:top|cornerInnerTop)Large_/.test(name)));
   assert.equal(names.filter(name => name.startsWith('crops_dirtRowCorner')).length, 4);
   assert.equal(names.filter(name => name.startsWith('crops_bambooStageA')).length, 4);
   const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? 'tmp/nature-trails-ridge-variety.png' : undefined;
@@ -606,6 +606,45 @@ scenario('Nature Trails renders directional cliff variety and continuous tilled 
     const [red, green, blue] = image.data.subarray(offset, offset + 3);
     assert.ok(red > green + 10 && green > blue, `Tilled soil at the shared edge ${x},${y}`);
   }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Nature Trails renders stone stair runs joined to convex stairs and a recessed ramp', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 800, height: 600 } }, [], true);
+  for (const withRamp of [false, true]) {
+    await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?stair${withRamp ? '&ramp' : ''}`);
+    const { frames } = await readRidgeRender(page, errors);
+    const names = frames.map(({ frame }) => frame);
+    const stairs = names.filter(name => name.startsWith('cliff_steps'));
+    assert.deepEqual(stairs.sort(), [
+      'cliff_stepsCornerInner_stone_SE',
+      ...Array(withRamp ? 1 : 2).fill('cliff_stepsCorner_stone_SE'),
+      ...Array(2).fill('cliff_steps_stone_SE'),
+      ...Array(withRamp ? 1 : 2).fill('cliff_steps_stone_SW'),
+    ].sort());
+    assert.equal(names.includes('cliff_blockSlopeWalls_stone_SE'), withRamp);
+    const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES
+      ? `tmp/nature-trails-stairs${withRamp ? '-ramp' : ''}.png` : undefined;
+    await canvas.screenshot({ path });
+  }
+  assert.deepEqual(errors, []);
+});
+
+scenario('Nature Trails renders a continuous stepped ridge across the viewport', async (t) => {
+  const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1170, height: 624 } }, [], true);
+  await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=5&panorama`);
+  const { frames, bounds } = await readRidgeRender(page, errors);
+  const stairs = frames.flatMap(({ frame }, index) => frame.startsWith('cliff_steps') ? [bounds[index]] : []);
+  assert.ok(stairs.length >= 18);
+  assert.ok(stairs.some(({ x }) => x < 0));
+  assert.ok(stairs.some(({ right }) => right > 1170));
+  const screenshot = await canvas.screenshot({
+    path: process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? 'tmp/nature-trails-stepped-ridge.png' : undefined,
+  });
+  await page.evaluate(() => window.ridgeFixture.setBackground(0xff00ff));
+  const image = PNG.sync.read(screenshot);
+  const contrast = PNG.sync.read(await canvas.screenshot());
+  assert.ok(image.data.every((channel, index) => Math.abs(channel - contrast.data[index]) <= 192));
   assert.deepEqual(errors, []);
 });
 
@@ -720,7 +759,7 @@ scenario('Nature Trails renders trail ramps, stair outcrops, ponds and multi-fea
     { seed: 4, width: 768, height: 432, frames: ['cliff_waterfallTop_stone_SE', 'bridge_center_woodRound_SW',
       'bridge_side_woodRound_SE', 'bridge_side_woodRound_NW', 'cliff_blockSlope_stone_SE'], wet: true },
     { seed: 15, width: 768, height: 432, frames: ['derived_double_cliff_cornerInnerTop_rock_SE',
-      'derived_double_cliff_cornerTop_rock_SE', 'cliff_blockSlope_rock_SE'], wet: true },
+      'derived_double_cliff_cornerTop_rock_SE', 'cliff_blockSlope_stone_SE'], wet: true },
     { seed: 3, width: 500, height: 320, frames: ['cliff_blockSlope_rock_SW'], wet: true },
     { seed: 22, width: 768, height: 432, frames: ['cliff_steps_rock_SW', 'cliff_steps_rock_SE', 'cliff_stepsCorner_rock_SE'], wet: true },
   ];

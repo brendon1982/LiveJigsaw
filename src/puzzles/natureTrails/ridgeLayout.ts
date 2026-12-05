@@ -577,6 +577,37 @@ function addRecessedRamp(grid: Grid, board: Board, random: Random) {
   }
 }
 
+function prepareInsideStair(grid: Grid, board: Board, random: Random) {
+  if (random() >= 0.32) return false;
+  for (const at of ranked(grid.interior, random)) {
+    const landing = board.find(at)!;
+    const low = landing.elevation;
+    const upper = [board.find(near(at, 'NW')), board.find(near(at, 'NE'))];
+    if (landing.ground !== 'grass' || landing.slope || !grid.inFrame(at, low, 70, 115) ||
+        !upper.every(cell => cell?.ground === 'grass' && !cell.slope && cell.elevation === low + 1)) continue;
+
+    // Extend each arm of an existing inside corner by at most one grass tile.
+    const shoulders = [near(near(at, 'NW'), 'SW'), near(near(at, 'NE'), 'SE')];
+    const edits: Edits = new Map();
+    for (const shoulder of shoulders) {
+      const cell = board.find(shoulder);
+      if (cell?.ground !== 'grass' || cell.elevation !== low || cell.slope || board.reserved.has(key(cell)) ||
+          hasNearbySlope(cell, board.find)) continue;
+      const risesIntoTerrace = (['NE', 'NW'] as const).every(direction =>
+        board.find(near(cell, direction))?.elevation === low + 1);
+      const meetsLowerLanding = downhillDirections.every(direction => board.find(near(cell, direction))?.elevation === low);
+      if (risesIntoTerrace && meetsLowerLanding) edits.set(key(cell), { ...cell, elevation: low + 1 });
+    }
+    if (!edits.size) continue;
+    const find = (point: RidgePoint) => edits.get(key(point)) ?? board.find(point);
+    const patch = rectangleAround(at, 7, 7).flatMap(point => find(point) ?? []);
+    const fitted = placeRidgeCliffArtwork(patch, find, board.reserved, () => 1, grid.inFrame, () => 0);
+    if (fitted.some(art => key(art) === key(at) && art.frame.startsWith('cliff_stepsCornerInner_')) &&
+        board.commit(edits)) return true;
+  }
+  return false;
+}
+
 function collectEffects(grid: Grid, board: Board, waterway?: Waterway): RidgeEffectAnchor[] {
   const effects: RidgeEffectAnchor[] = [];
   for (const cell of board.cells.values()) {
@@ -617,14 +648,17 @@ export function generateNatureTrails(viewport: Size, seed: number, options?: Rid
   placeTrailClearing(grid, board, outlineRandom);
   addTerrainRamps(grid, board, random);
   addRecessedRamp(grid, board, seededRandom((seed ^ 0x1f83d9ab) >>> 0));
+  const stairRandom = seededRandom((seed ^ 0xa54ff53a) >>> 0);
+  const stairShelf = prepareInsideStair(grid, board, stairRandom);
 
   const cells = [...board.cells.values()];
   const transitions = solveRidgeTransitions(cells, board.reserved, (seed ^ 0x85ebca6b) >>> 0, options);
   const terrain = cells.flatMap((cell, index) => ridgeTerrainPlacements(point(cell), cell, transitions.tiles[index]));
   const pondFrames = new Map(cells.flatMap((cell, index) => cell.ground === 'pond'
     ? [[key(cell), transitions.tiles[index].frame] as const] : []));
+  const steppedRidge = seededRandom((seed ^ 0x54a3f73b) >>> 0)() < 0.5;
   const ledges = placeRidgeCliffArtwork(cells, board.find, board.reserved, seededRandom((seed ^ 0x3c6ef372) >>> 0),
-    grid.inFrame, seededRandom((seed ^ 0xa54ff53a) >>> 0));
+    grid.inFrame, stairShelf ? () => 0 : stairRandom, steppedRidge);
   const landmarkRandom = seededRandom((seed ^ 0xc2b2ae35) >>> 0);
   const features = board.features.map(feature => varyRidgeModuleArtwork(feature, landmarkRandom));
   const structures = features.flatMap(feature => feature.placements);

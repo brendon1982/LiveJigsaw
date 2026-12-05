@@ -8,7 +8,7 @@ import {
   ridgeEdgesJoin, ridgeModules, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeRampBase, ridgeStep, ridgeTerrainPlacements,
   ridgeTileVariants,
 } from '../../src/puzzles/natureTrails/ridgeModules.ts';
-import { ridgeRampCornerCells } from '../fixtures/nature-trails-kit.mjs';
+import { ridgeRampCornerCells, ridgeStairCells } from '../fixtures/nature-trails-kit.mjs';
 
 const roomy = { width: 1920, height: 1080 };
 const compact = { width: 500, height: 320 };
@@ -476,19 +476,64 @@ test('a grassy convex cliff can use matching stair wings and corner without chan
   assert.deepEqual(steps(new Set([key(left)])), [], 'Do not draw a partial outcrop on reserved ground');
 });
 
-test('inside-corner stairs need matching open landings on both terraces', () => {
-  const cells = ridgeRampCornerCells(false).map(({ slope, shoreCorners, ...cell }) => ({
-    ...cell, ground: 'grass', cliff: 'rock',
-  }));
+test('inside stairs need complete runs with matching caps in both cliff materials', () => {
   const place = (sites, reserved, fits = () => true) =>
     placeRidgeCliffArtwork(sites, at => sites.find(cell => key(cell) === key(at)),
       reserved, () => 1, fits, () => 0);
-  const stairs = art => art.filter(({ frame }) => frame.startsWith('cliff_stepsCornerInner_'));
-  assert.deepEqual(stairs(place(cells, new Set())).map(({ frame }) => frame), ['cliff_stepsCornerInner_rock_SE']);
-  assert.deepEqual(stairs(place(cells, new Set([key(near(cells[0], 'SE'))]))), []);
-  assert.deepEqual(stairs(place(cells, new Set(), () => false)), []);
-  const mixedWalls = cells.map(cell => cell.column === -1 && cell.row === 0 ? { ...cell, cliff: 'stone' } : cell);
+  const stairs = art => art.filter(({ frame }) => frame.startsWith('cliff_steps'));
+  for (const material of ['rock', 'stone']) {
+    const cells = ridgeStairCells(material);
+    const fitted = stairs(place(cells, new Set()));
+    assert.deepEqual(fitted.map(art => [key(art), art.frame]), [
+      ['2,-1', `cliff_steps_${material}_SE`],
+      ['0,0', `cliff_stepsCornerInner_${material}_SE`],
+      ['1,0', `cliff_steps_${material}_SW`],
+      ['2,0', `cliff_stepsCorner_${material}_SE`],
+      ['0,1', `cliff_steps_${material}_SE`],
+      ['-1,2', `cliff_steps_${material}_SW`],
+      ['0,2', `cliff_stepsCorner_${material}_SE`],
+    ]);
+    assert.deepEqual(stairs(place(cells, new Set(['0,2']))), [], 'A missing cap breaks the run');
+    assert.deepEqual(stairs(place(cells, new Set(['1,0']))), [], 'A reserved wing breaks the run');
+    assert.deepEqual(stairs(place(cells, new Set(), () => false)), []);
+    const ramp = ridgeStairCells(material, true);
+    const rampJoin = place(ramp, new Set());
+    assert.deepEqual(stairs(rampJoin), fitted.filter(art => !['-1,2', '0,2'].includes(key(art))));
+    assert.deepEqual(rampJoin.filter(art => key(art) === '0,1').map(({ frame }) => frame), [
+      `cliff_steps_${material}_SE`,
+    ]);
+    const wrongRamp = ramp.map(cell => cell.recessedRamp ? { ...cell, slope: 'SW' } : cell);
+    assert.deepEqual(stairs(place(wrongRamp, new Set())), []);
+  }
+  const mixedWalls = ridgeStairCells('rock').map(cell => key(cell) === '-1,1' ? { ...cell, cliff: 'stone' } : cell);
   assert.deepEqual(stairs(place(mixedWalls, new Set())), []);
+});
+
+test('generated rock and stone stair runs use each receiving tile once', () => {
+  for (const [seed, material] of [[40, 'rock'], [65, 'stone']]) {
+    const { placements } = generateNatureTrails({ width: 1920, height: 1080 }, seed);
+    const stairs = placements.filter(art => art.frame.startsWith('cliff_steps'));
+    const inside = stairs.find(art => art.frame === `cliff_stepsCornerInner_${material}_SE`);
+    assert.ok(inside, `Seed ${seed} is missing its inside stairs`);
+    for (const [along, facing] of [['SE', 'SW'], ['SW', 'SE']]) {
+      assert.ok(stairs.some(art => key(art) === key(near(inside, along)) &&
+        art.frame === `cliff_steps_${material}_${facing}` && art.elevation === inside.elevation));
+    }
+    for (const step of stairs) {
+      assert.deepEqual(placements.filter(art => art.layer === 'ledge' && key(art) === key(step) &&
+        art.elevation === step.elevation), [step]);
+    }
+  }
+});
+
+test('a seeded stepped ridge can cross the viewport at one elevation', () => {
+  const width = 1170;
+  const { placements, framing } = generateNatureTrails({ width, height: 624 }, 5);
+  const steps = placements.filter(art => art.elevation === 2 && art.frame.startsWith('cliff_steps'));
+  const centers = [...new Set(steps.map(art => projectRidge(art).x))].sort((a, b) => a - b);
+  assert.ok(framing.x + framing.scale * centers[0] < 0);
+  assert.ok(framing.x + framing.scale * centers.at(-1) > width);
+  assert.ok(centers.slice(1).every((x, index) => x - centers[index] === 64));
 });
 
 test('a raised ramp has a grassy foundation below its side and an open trail exit', () => {
@@ -564,7 +609,7 @@ test('a cliff buttress needs a continuous double-height face on both sides', () 
 
 test('seeded ridges fit grassy ledges, corners and textured faces to exposed drops', () => {
   const shapes = new Set();
-  for (const seed of seeds.slice(0, 16)) {
+  for (const seed of seeds.slice(0, 32)) {
     const { cells, features, placements } = generateNatureTrails(roomy, seed);
     const grid = new Map(cells.map(cell => [key(cell), cell]));
     for (const art of placements.filter(art => /^cliff_(?:top(?:Diagonal)?|corner(?:Inner)?Top)_/.test(art.frame))) {

@@ -98,6 +98,28 @@ export function ridgeRampCornerFixture(mirror) {
     ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1)];
 }
 
+export function ridgeStairCells(cliff, withRamp = false) {
+  const high = new Set(['-1,-1', '-1,0', '0,-1', '-1,1', '1,-1']);
+  const cells = [];
+  for (let row = -2; row <= 3; row++) {
+    for (let column = -2; column <= 3; column++) {
+      const at = point(column, row);
+      const ramp = withRamp && column === 0 && row === 2;
+      cells.push({ ...at, ground: 'grass', openings: 0, cliff,
+        elevation: Number(ramp || high.has(ridgePointKey(at))),
+        ...(ramp ? { recessedRamp: true, slope: 'SE' } : {}) });
+    }
+  }
+  return cells;
+}
+
+export function ridgeStairFixture(withRamp) {
+  const cells = ridgeStairCells('stone', withRamp);
+  const find = at => cells.find(cell => ridgePointKey(cell) === ridgePointKey(at));
+  return [...cells.flatMap(cell => ridgeTerrainPlacements(cell, cell)),
+    ...placeRidgeCliffArtwork(cells, find, new Set(), () => 1, () => true, () => 0)];
+}
+
 export function ridgeTerraceSurfaceFixture(elevation, water) {
   const artwork = [];
   const size = water ? 10 : 5;

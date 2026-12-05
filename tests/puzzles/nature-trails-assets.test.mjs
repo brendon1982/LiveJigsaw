@@ -84,7 +84,7 @@ test('seeded routes use both south-facing cascade and stair orientations', () =>
   const cascades = [];
   const stairs = [];
   for (let seed = 0; seed < 64; seed += 1) {
-    const { cells, features } = generateNatureTrails({ width: 1920, height: 1080 }, seed, { operationBudget: 0 });
+    const { cells, features } = generateNatureTrails({ width: 1920, height: 1080 }, seed);
     const board = new Map(cells.map(cell => [ridgePointKey(cell), cell]));
     assert.ok(ridgeHasCanonicalFill(cells, at => board.get(ridgePointKey(at)), features), `Seed ${seed}`);
     cascades.push(...features.filter(feature => feature.feature === 'cascade').map(feature => feature.orientation));

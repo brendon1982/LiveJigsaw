@@ -261,6 +261,7 @@ const offsets: Record<RidgeDirection, RidgePoint> = {
 };
 
 export const ridgeStep = (direction: RidgeDirection) => offsets[direction];
+export const ridgeNeighbor = (at: RidgePoint, direction: RidgeDirection) => add(at, ridgeStep(direction));
 export const ridgePointKey = ({ column, row }: RidgePoint) => `${column},${row}`;
 export const ridgeOpposite = (direction: RidgeDirection) => ridgeDirections[(ridgeDirections.indexOf(direction) + 2) % 4];
 export const ridgeOpening = (direction: RidgeDirection) => 1 << ridgeDirections.indexOf(direction);

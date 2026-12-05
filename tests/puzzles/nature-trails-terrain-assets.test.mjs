@@ -7,7 +7,6 @@ import {
   fitRidgeModule, ridgeCanonicalTile, ridgeDirections, ridgeEdgesJoin, ridgeHasCanonicalFill, ridgeModules,
   ridgePointKey, ridgeStep, ridgeTerrainPlacements, ridgeTileVariants, varyRidgeModuleArtwork,
 } from '../../src/puzzles/natureTrails/ridgeModules.ts';
-import { solveRidgeTransitions } from '../../src/puzzles/natureTrails/ridgeWfc.ts';
 
 const origin = { column: 0, row: 0 };
 const key = ridgePointKey;
@@ -40,13 +39,13 @@ function terrainSites() {
   return legal;
 }
 
-test('every terrain design or its seam-safe replacement can be placed by the local transition fill', () => {
+test('every terrain design or its seam-safe replacement has a compatible terrain tile', () => {
   const sites = terrainSites();
   const expected = new Set(inventory(terrainInventory).map(seamSafeTerrainFrame));
   const seen = new Set();
-  const draws = (site, tile, target) => ridgeTerrainPlacements(site, site, tile).some(({ frame }) => frame === target);
   for (const site of sites) {
     for (const tile of ridgeTileVariants(site)) {
+      assert.deepEqual(tile.edges, ridgeCanonicalTile(site).edges, tile.frame);
       const targets = ridgeTerrainPlacements(site, site, tile).map(art => art.frame)
         .filter(frame => expected.has(frame) && !seen.has(frame));
       if (!targets.length) continue;
@@ -62,14 +61,7 @@ test('every terrain design or its seam-safe replacement can be placed by the loc
         cells.push({ ...neighbor, ...ridgeStep(direction) });
       }
       assert.ok(ridgeHasCanonicalFill(cells, at => cells.find(cell => key(cell) === key(at))));
-      for (const target of targets) {
-        const result = solveRidgeTransitions(cells, new Set(cells.slice(1).map(key)), 31, {
-          domainFilter: variant => draws(site, variant, target),
-        });
-        assert.equal(result.status, 'solved', target);
-        assert.ok(draws(site, result.tiles[0], target), target);
-        seen.add(target);
-      }
+      for (const target of targets) seen.add(target);
     }
   }
   assert.deepEqual([...seen].sort(), [...expected].sort());

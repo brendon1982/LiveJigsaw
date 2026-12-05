@@ -147,16 +147,6 @@ function checkSurfaces({ cells, placements }, find) {
   return surfaces;
 }
 
-function canonicalPlacements({ cells, features, placements }) {
-  const terrain = cells.flatMap(cell => ridgeTerrainPlacements({ column: cell.column, row: cell.row }, cell));
-  const landmarks = features.flatMap(feature => feature.placements);
-  const landmarkProps = new Set(landmarks.filter(art => art.layer === 'prop').map(key));
-  const decorations = placements.filter(art => art.layer === 'cropBed' ||
-    (art.layer === 'prop' && !landmarkProps.has(key(art))));
-  const ledges = placements.filter(art => art.layer === 'ledge' || art.layer === 'cliffMoss');
-  return orderRidgeArtwork([...terrain, ...ledges, ...landmarks, ...decorations]);
-}
-
 test('seeded ridges retain legal terrain, continuous water and reachable landmarks across viewport shapes', () => {
   for (const viewport of viewports) {
     for (const seed of seeds.slice(0, 24)) {
@@ -294,7 +284,7 @@ test('each grass elevation has one tint, with variation across terraces and seed
 test('seeded dry ridgelines descend from the north, northwest or northeast', () => {
   const headings = new Set();
   for (const seed of seeds) {
-    const { cells, waterway } = generateNatureTrails(roomy, seed, { operationBudget: 0 });
+    const { cells, waterway } = generateNatureTrails(roomy, seed);
     if (waterway) continue;
     const board = new Map(cells.map(cell => [key(cell), cell]));
     const rim = cells.filter(cell => cell.elevation > 0 && ['SE', 'SW'].some(direction =>
@@ -314,7 +304,7 @@ test('ramps are spaced apart and raised dry tiles are supported by a terrace', (
   let slopes = 0;
   for (const viewport of [roomy, compact]) {
     for (const seed of seeds) {
-      const { cells } = generateNatureTrails(viewport, seed, { operationBudget: 0 });
+      const { cells } = generateNatureTrails(viewport, seed);
       const grid = new Map(cells.map(cell => [key(cell), cell]));
       for (const cell of cells) {
         const sides = ridgeDirections.map(direction => grid.get(key(near(cell, direction))));
@@ -342,7 +332,7 @@ test('terraces limit crossings and can narrow locally into a double-height cliff
   let singleHeight = 0;
   let broadLandings = 0;
   for (const seed of seeds.slice(0, 32)) {
-    const layout = generateNatureTrails(roomy, seed, { operationBudget: 0 });
+    const layout = generateNatureTrails(roomy, seed);
     const board = new Map(layout.cells.map(cell => [key(cell), cell]));
     const crossings = new Map();
     for (const cell of layout.cells) {
@@ -659,11 +649,10 @@ test('seeded ridges fit grassy ledges, corners and textured faces to exposed dro
   for (const shape of ['top', 'cornerTop', 'cornerInnerTop', 'cornerLarge']) assert.ok(shapes.has(shape), shape);
 });
 
-test('WFC solves seeded ridges with distinct noncanonical surface fills', () => {
+test('seeded ridges choose distinct compatible surface artwork', () => {
   const fills = new Set();
   for (const seed of [5, 12, 17]) {
     const layout = generateNatureTrails(roomy, seed);
-    assert.equal(layout.transitionStatus, 'solved', `Seed ${seed}`);
     const cells = new Map(layout.cells.map(cell => [key(cell), cell]));
     const find = at => cells.get(key(at));
     const alternates = checkSurfaces(layout, find)
@@ -674,33 +663,15 @@ test('WFC solves seeded ridges with distinct noncanonical surface fills', () => 
   assert.ok(fills.size > 1, 'Different seeds should use different sets of alternate frames');
 });
 
-for (const { seed, water, landmarks } of [
-  { seed: 5, water: undefined, landmarks: ['camp'] },
-  { seed: 6, water: 'creek', landmarks: ['bridge', 'camp', 'cascade'] },
-]) {
-  test(`WFC exhaustion and contradiction preserve the canonical ${water ?? 'dry'} ridge`, () => {
-    const solved = generateNatureTrails(roomy, seed);
-    const { placements: solvedPlacements, transitionStatus: solvedStatus, ...topology } = solved;
-    assert.equal(solvedStatus, 'solved');
-    assert.equal(solved.waterway?.kind, water);
-    assert.deepEqual(new Set(solved.features.map(feature => feature.feature)), new Set(landmarks));
-    const expectedPlacements = canonicalPlacements(solved);
-    const isPinnedArt = art => ['cropBed', 'prop', 'bridge', 'cascade', 'ledge', 'cliffMoss'].includes(art.layer);
-    assert.deepEqual(solvedPlacements.filter(isPinnedArt), expectedPlacements.filter(isPinnedArt));
-    assert.notDeepEqual(solvedPlacements.filter(art => art.layer === 'terrain'),
-      expectedPlacements.filter(art => art.layer === 'terrain'));
-
-    for (const { options, status } of [
-      { options: { operationBudget: 0 }, status: 'exhausted' },
-      { options: { domainFilter: () => false }, status: 'contradiction' },
-    ]) {
-      const { placements, transitionStatus, ...fallbackTopology } = generateNatureTrails(roomy, seed, options);
-      assert.equal(transitionStatus, status);
-      assert.deepEqual(fallbackTopology, topology, status);
-      assert.deepEqual(placements, expectedPlacements, status);
-    }
-  });
-}
+test('reserved terrain keeps the canonical surface beneath landmarks', () => {
+  const { cells, features, placements } = generateNatureTrails(roomy, 6);
+  const reserved = new Set(features.flatMap(feature => feature.reserved.map(key)));
+  const find = new Map(cells.map(cell => [key(cell), cell]));
+  assert.ok(reserved.size > 0);
+  for (const surface of placements.filter(art => art.layer === 'terrain' && reserved.has(key(art)))) {
+    assert.equal(surface.frame, ridgeCanonicalTile(find.get(key(surface))).frame);
+  }
+});
 
 test('roomy seeds route connected trails with capped ramp landings between camps on different terraces', () => {
   const rampFrames = new Set();

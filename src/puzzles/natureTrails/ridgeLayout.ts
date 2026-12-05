@@ -9,8 +9,7 @@ import {
 } from './ridgeModules.ts';
 import { findTrailRoute, hasNearbySlope } from './ridgeTrailRoute.ts';
 import type { TrailStep } from './ridgeTrailRoute.ts';
-import { solveRidgeTransitions } from './ridgeWfc.ts';
-import type { RidgeTransitionOptions, RidgeTransitionStatus } from './ridgeWfc.ts';
+import { selectRidgeTiles } from './ridgeSurfaceArtwork.ts';
 import type {
   RidgeCell, RidgeDirection, RidgeFeature, RidgeFeatureInstance, RidgeModule, RidgePlacement, RidgePoint,
 } from './ridgeModules.ts';
@@ -28,7 +27,6 @@ type FocalRegion = RidgePoint & { kind: TerrainCell['cover']; radius: number };
 
 export type RidgeLayout = {
   framing: RidgeFraming;
-  transitionStatus: RidgeTransitionStatus;
   cells: TerrainCell[];
   placements: RidgePlacement[];
   features: RidgeFeatureInstance[];
@@ -589,7 +587,7 @@ function collectEffects(grid: Grid, board: Board, waterway?: Waterway): RidgeEff
   return effects;
 }
 
-export function generateNatureTrails(viewport: Size, seed: number, options?: RidgeTransitionOptions): RidgeLayout {
+export function generateNatureTrails(viewport: Size, seed: number): RidgeLayout {
   const random = seededRandom(seed);
   const outlineRandom = seededRandom((seed ^ 0x6a09e667) >>> 0);
   const grid = buildGrid(viewport);
@@ -609,10 +607,10 @@ export function generateNatureTrails(viewport: Size, seed: number, options?: Rid
   const stairShelf = prepareInsideStair(grid, board, stairRandom);
 
   const cells = [...board.cells.values()];
-  const transitions = solveRidgeTransitions(cells, board.reserved, (seed ^ 0x85ebca6b) >>> 0, options);
-  const terrain = cells.flatMap((cell, index) => ridgeTerrainPlacements(point(cell), cell, transitions.tiles[index]));
+  const tiles = selectRidgeTiles(cells, board.reserved, (seed ^ 0x85ebca6b) >>> 0);
+  const terrain = cells.flatMap((cell, index) => ridgeTerrainPlacements(point(cell), cell, tiles[index]));
   const pondFrames = new Map(cells.flatMap((cell, index) => cell.ground === 'pond'
-    ? [[key(cell), transitions.tiles[index].frame] as const] : []));
+    ? [[key(cell), tiles[index].frame] as const] : []));
   const steppedRidge = seededRandom((seed ^ 0x54a3f73b) >>> 0)() < 0.5;
   const ledges = placeRidgeCliffArtwork(cells, board.find, board.reserved, seededRandom((seed ^ 0x3c6ef372) >>> 0),
     grid.inFrame, stairShelf ? () => 0 : stairRandom, steppedRidge);
@@ -627,7 +625,7 @@ export function generateNatureTrails(viewport: Size, seed: number, options?: Rid
   const props = placeRidgeDecorations(cells, decorationExclusions, seededRandom((seed ^ 0x9e3779b9) >>> 0), grid.inFrame, pondFrames);
   const placements = orderRidgeArtwork([...terrain, ...ledges, ...moss, ...structures, ...props]);
   return {
-    framing: grid.framing, transitionStatus: transitions.status, cells, placements, features,
+    framing: grid.framing, cells, placements, features,
     effects: collectEffects(grid, board, waterway), focalRegions: board.focalRegions, waterway,
   };
 }

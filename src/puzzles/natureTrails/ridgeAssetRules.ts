@@ -1,9 +1,9 @@
+import { pickRandom, pickWeighted, randomInt, type Random } from '../procgen/random.ts';
 import { ridgeFrameAnchors } from './assets/ridgeFrameAnchors.ts';
 import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeOpening, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeNeighbor as neighbor } from './ridgeModules.ts';
 import type { RidgeCell, RidgeDirection, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 
 type DecorationCell = RidgePoint & RidgeCell & { cover: 'grove' | 'scree' | 'meadow' };
-type Random = () => number;
 type InFrame = (at: RidgePoint, elevation?: number, marginX?: number, marginY?: number) => boolean;
 type Frame = keyof typeof ridgeFrameAnchors;
 type FenceFrame = Extract<Frame, `fence_${string}`>;
@@ -146,25 +146,16 @@ function shuffled<T>(items: readonly T[], random: Random) {
   return result;
 }
 
-function pickChoice(choices: readonly Choice[], random: Random) {
-  let roll = random() * choices.reduce((total, choice) => total + choice.weight, 0);
-  return choices.find(choice => (roll -= choice.weight) < 0);
-}
-
-function pick<T>(items: readonly T[], random: Random) {
-  return items[Math.floor(random() * items.length)];
-}
-
 function plantMix(related: readonly Frame[][], random: Random, companions: readonly Frame[][] = []): PlantMix {
-  const dominant = pick(related, random);
+  const dominant = pickRandom(random, related);
   return { dominant, related: related.filter(variety => variety !== dominant), companions };
 }
 
 function pickPlant(mix: PlantMix, random: Random) {
   const roll = random();
-  if (roll < 0.18 && mix.companions.length) return pick(pick(mix.companions, random), random);
-  if (roll < 0.48 && mix.related.length) return pick(pick(mix.related, random), random);
-  return pick(mix.dominant, random);
+  if (roll < 0.18 && mix.companions.length) return pickRandom(random, pickRandom(random, mix.companions));
+  if (roll < 0.48 && mix.related.length) return pickRandom(random, pickRandom(random, mix.related));
+  return pickRandom(random, mix.dominant);
 }
 
 function pickAmbientDecoration(cell: DecorationCell, board: ReadonlyMap<string, DecorationCell>,
@@ -174,7 +165,7 @@ function pickAmbientDecoration(cell: DecorationCell, board: ReadonlyMap<string, 
   const clearing = around.every(at => !reserved.has(key(at)) && isFlatGrass(board.get(key(at)), cell.elevation));
   const space = around.every(at => !occupied.has(key(at)) && !reserved.has(key(at)));
   const choices = isWater(cell) ? waterChoices(cell, edges) : landChoices(cell, edges, clearing);
-  const choice = pickChoice(choices.filter(option => !option.spaced || space), random);
+  const choice = pickWeighted(random, choices.filter(option => !option.spaced || space), option => option.weight);
   if (!choice) return;
   const fallbackChance = cell.ground === 'pond' ? 0.45 : cell.ground === 'river' ? 0.09 : density;
   return { ...choice, chance: choice.chance ?? fallbackChance };
@@ -319,7 +310,7 @@ function placeFenceRuns(sites: readonly DecorationCell[], board: ReadonlyMap<str
   for (const center of sites) {
     if (center.cover !== 'meadow' || !isFlatGrass(center, center.elevation) || occupied.has(key(center)) ||
         reserved.has(key(center)) || !inFrame(center, center.elevation) || random() >= 0.075) continue;
-    const frame = fences[Math.floor(random() * fences.length)];
+    const frame = pickRandom(random, fences);
     const run = fenceRun(center, frame);
     const fits = run.every(piece => {
       const cell = board.get(key(piece));
@@ -374,7 +365,7 @@ function cropPlotFences(cells: readonly DecorationCell[], random: Random) {
   const perimeter = cells.flatMap(cell => ridgeDirections.flatMap(direction =>
     members.has(key(neighbor(cell, direction))) ? [] : [{ cell, direction }]));
   const front = perimeter.filter(({ direction }) => direction === 'SE' || direction === 'SW');
-  const gate = pick(front, random);
+  const gate = pickRandom(random, front);
   const enclosed = enclosure >= 0.67;
   const edges = enclosed ? perimeter : perimeter.filter(({ direction }) => direction === gate.direction);
   return edges.map(({ cell, direction }) => {
@@ -394,13 +385,13 @@ function placeCropPlot(sites: readonly DecorationCell[], board: ReadonlyMap<stri
         [cell, ...surroundings(cell)].every(at => !occupied.has(key(at)) && !reserved.has(key(at)) &&
           isFlatGrass(board.get(key(at)), center.elevation)))) continue;
 
-      const crops = pick(cropVarieties, random);
+      const crops = pickRandom(random, cropVarieties);
       const fences = cropPlotFences(cells, random);
       const beds = cells.map((cell, index) => ({
         cell,
         ...cropBed(cell, [cells[index - 1] ?? (loop ? cells.at(-1) : undefined),
           cells[index + 1] ?? (loop ? cells[0] : undefined)]),
-        crop: pick(crops, random),
+        crop: pickRandom(random, crops),
       }));
       if (!beds.every(({ cell, soil, crop, scatter }) => fitsFrame(cell, soil, inFrame) && fitsFrame(cell, crop, inFrame, scatter)) ||
           !fences.every(({ cell, frame }) => fitsFrame(cell, frame, inFrame))) continue;
@@ -459,7 +450,7 @@ function understoryPatches(sites: readonly DecorationCell[], board: ReadonlyMap<
       const footprint = patchFootprint(center, radius, available);
       if (footprint.size < 2) continue;
       centers.push(center);
-      const { related, companions } = pick(understoryPalettes[center.cover], random);
+      const { related, companions } = pickRandom(random, understoryPalettes[center.cover]);
       const mix = plantMix(related, random, companions);
       for (const [site, cell] of footprint) {
         const distance = Math.max(Math.abs(cell.row - center.row), Math.abs(cell.column - center.column));
@@ -487,11 +478,11 @@ function forestPatches(sites: readonly DecorationCell[], random: Random) {
     const centers: { cell: DecorationCell; radius: number }[] = [];
     const limit = Math.ceil(available.size / 95);
     for (const center of available.values()) {
-      const radius = 3 + Math.floor(random() * 3);
+      const radius = randomInt(random, 3, 5);
       if (centers.some(other => edgeDistance(center, other.cell) < radius + other.radius + 2)) continue;
       const footprint = patchFootprint(center, radius, available);
       if (footprint.size < 5) continue;
-      const mix = plantMix(pick(forestPalettes, random), random);
+      const mix = plantMix(pickRandom(random, forestPalettes), random);
       for (const [site, cell] of footprint) {
         const falloff = edgeDistance(cell, center) / (radius + 1);
         forest.set(site, { mix, chance: 0.96 - falloff * 0.60, secondTreeChance: 0.65 * (1 - falloff) });
@@ -528,7 +519,7 @@ function placeCanopy(sites: readonly DecorationCell[], board: ReadonlyMap<string
   for (const cell of groveSites) {
     if (forest.has(key(cell)) || random() >= 0.12 ||
         trees.some(tree => tree.elevation === cell.elevation && edgeDistance(tree, cell) <= 4)) continue;
-    const tree = scatter(cell, pick(pick(canopyVarieties, random), random));
+    const tree = scatter(cell, pickRandom(random, pickRandom(random, canopyVarieties)));
     if (tree) trees.push(tree);
   }
   return trees;
@@ -558,7 +549,7 @@ export function placeRidgeDecorations(cells: readonly DecorationCell[], reserved
     const patch = understory.get(key(cell));
     if (patch) {
       if (random() >= patch.chance) continue;
-      const plantCount = 1 + Math.floor(random() * 3);
+      const plantCount = randomInt(random, 1, 3);
       for (let index = 0; index < plantCount; index++) {
         const plant = scatter(cell, pickPlant(patch.mix, random));
         if (!plant) continue;
@@ -571,7 +562,7 @@ export function placeRidgeDecorations(cells: readonly DecorationCell[], reserved
     const choice = pickAmbientDecoration(cell, board, reserved, occupied, random, density);
     if (!choice || random() >= choice.chance) continue;
 
-    const frame = pick(choice.frames, random);
+    const frame = pickRandom(random, choice.frames);
     if (landVegetation.test(frame)) {
       const plant = scatter(cell, frame);
       if (!plant) continue;

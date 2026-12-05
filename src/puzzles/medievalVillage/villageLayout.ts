@@ -1,3 +1,4 @@
+import { pickRandom, randomInt, seededRandomStream, type Random } from '../procgen/random.ts';
 import type { Size } from '../../domain/geometry.ts';
 import { seededRandom } from '../../domain/seededRandom.ts';
 import { findRoute } from '../procgen/findRoute.ts';
@@ -49,7 +50,6 @@ const villagers = [
 ] as const;
 
 type Terrain = 'meadow' | 'broadleaf' | 'pine';
-type Random = ReturnType<typeof seededRandom>;
 type Building = { frames: readonly number[]; scale: number };
 type Bounds = { left: number; right: number; top: number; bottom: number };
 type Lot = { entrance: number; position: VillagePoint; cells: number[] };
@@ -78,14 +78,6 @@ function offset(cell: Cell, delta: Cell): Cell {
   return { column: cell.column + delta.column, row: cell.row + delta.row };
 }
 
-function between(random: Random, min: number, max: number) {
-  return min + Math.floor(random() * (max - min + 1));
-}
-
-function choose<T>(random: Random, options: readonly T[]) {
-  return options[between(random, 0, options.length - 1)];
-}
-
 function best<T>(candidates: T[], score: (candidate: T) => number): T | undefined {
   let winner: T | undefined;
   let highest = -Infinity;
@@ -100,8 +92,8 @@ function best<T>(candidates: T[], score: (candidate: T) => number): T | undefine
 }
 
 function generateTerrain({ cells }: VillageGrid, random: Random): Terrain[] {
-  const main = choose(random, cells);
-  const grove = choose(random, cells.filter((cell) => distance(main, cell) >= 7));
+  const main = pickRandom(random, cells);
+  const grove = pickRandom(random, cells.filter((cell) => distance(main, cell) >= 7));
   const mainType = random() < 0.5 ? 'broadleaf' : 'pine';
   const woods = [
     { center: main, width: 4.8 + random() * 3, height: 3 + random() * 2, type: mainType },
@@ -126,11 +118,11 @@ function generateCountryside({ cells }: VillageGrid, districts: District[], rand
     const previous = districts[index];
     const center = districtCenter(district);
     return previous.row === district.row
-      ? { column: Math.max(previous.column, district.column), row: center.row + between(random, -2, 2) }
-      : { column: center.column + between(random, -3, 3), row: district.row };
+      ? { column: Math.max(previous.column, district.column), row: center.row + randomInt(random, -2, 2) }
+      : { column: center.column + randomInt(random, -3, 3), row: district.row };
   });
   for (let index = 0; index < count; index += 1) {
-    const center = index === 0 ? choose(random, seams) : best(Array.from({ length: 10 }, () => choose(random, cells)), (candidate) =>
+    const center = index === 0 ? pickRandom(random, seams) : best(Array.from({ length: 10 }, () => pickRandom(random, cells)), (candidate) =>
       Math.min(14, ...woods.map((wood) => distance(candidate, wood.center))) + random() * 2)!;
     woods.push({ center, width: 3.5 + random() * 4.5, height: 2.6 + random() * 3.5,
       type: random() < 0.5 ? 'pine' : 'broadleaf' });
@@ -167,13 +159,13 @@ function buildRoads(grid: VillageGrid, start: Cell, end: Cell, terrain: Terrain[
 
   if (role === 'village' && random() < 0.72) {
     const roots = main.slice(3, -3);
-    const root = choose(random, roots);
+    const root = pickRandom(random, roots);
     const spurSites = cells.filter((cell, id) => {
       const length = distance(root, cell);
       return length >= 2 && length <= 4 && roadInterior(cell) && !roads.has(id) && terrain[id] === 'meadow';
     });
     if (spurSites.length) {
-      const spur = routeRoad(grid, root, choose(random, spurSites), roadCosts, roads);
+      const spur = routeRoad(grid, root, pickRandom(random, spurSites), roadCosts, roads);
       if (spur && spur.length <= 6) connect(spur);
     }
   } else if (role !== 'woodland' && role !== 'village' && !roads.has(cellId(center))) {
@@ -273,7 +265,7 @@ function developVillage(grid: VillageGrid, roads: RoadNetwork, terrain: Terrain[
   }
 
   function placeMarket() {
-    const stall = { frames: choose(random, [[22], [7, 3]]), scale: 0.3 };
+    const stall = { frames: pickRandom(random, [[22], [7, 3]]), scale: 0.3 };
     const marketSites = lots(stall).flatMap((lot) => [...lotBoundary(grid, lot)].flatMap((yard) => {
       if (!free(yard) || lot.cells.includes(yard)) return [];
       const access = neighbors(cellAt(yard)).find((cell) => roads.has(cellId(cell)));
@@ -301,7 +293,7 @@ function developVillage(grid: VillageGrid, roads: RoadNetwork, terrain: Terrain[
   }
 
   function placeFarm(focus: Cell): Mill | undefined {
-    const blades = between(random, 13, 15);
+    const blades = randomInt(random, 13, 15);
     const bladeScale = blades === 13 ? 0.51 : 0.45;
     const { width, height } = structureSize(blades);
     const radius = Math.hypot(width + 2 * bladePadding, height + 2 * bladePadding) * bladeScale / 2;
@@ -335,7 +327,7 @@ function developVillage(grid: VillageGrid, roads: RoadNetwork, terrain: Terrain[
   }
 
   function placeHomes(focus: Cell, count: number, landmarks: boolean) {
-    const houses = Array.from({ length: count }, () => ({ frames: [choose(random, houseFrames)], scale: 0.35 }));
+    const houses = Array.from({ length: count }, () => ({ frames: [pickRandom(random, houseFrames)], scale: 0.35 }));
     const buildings = landmarks ? [...houses, { frames: [4, 23], scale: 0.38 }, { frames: [6, 2], scale: 0.4 }] : houses;
     for (const building of buildings) {
       const lot = best(lots(building), (candidate) => random() * 1.5
@@ -354,14 +346,14 @@ function developVillage(grid: VillageGrid, roads: RoadNetwork, terrain: Terrain[
       mill = placeFarm(market);
       if (!mill) return;
     }
-    placeHomes(market, between(random, 4, 7), true);
+    placeHomes(market, randomInt(random, 4, 7), true);
     if (destinations.size < 3 || props.length < 8) return;
   } else if (role === 'farm') {
     mill = placeFarm(center);
     if (!mill) return;
     placeHomes(cellAt([...destinations][0]), 2, false);
   } else if (role === 'hamlet') {
-    placeHomes(center, between(random, 3, 4), false);
+    placeHomes(center, randomInt(random, 3, 4), false);
     if (props.length < 3) return;
   }
   return { developed, fields, plaza, props, mill, destinations: [...destinations], workRounds };
@@ -373,9 +365,9 @@ function distanceFrom({ position }: Lot, cell: Cell) {
 }
 
 function paintVillage({ cells }: VillageGrid, roads: RoadNetwork, fields: Set<number>, plazas: Set<number>, random: Random) {
-  const cropOffset = between(random, 0, 1);
+  const cropOffset = randomInt(random, 0, 1);
   return cells.map((cell, id): GroundTile => {
-    const grass = between(random, 57, 58);
+    const grass = randomInt(random, 57, 58);
     const connections = roads.get(id);
     if (connections) {
       const frame = roadFrames[connections];
@@ -383,7 +375,7 @@ function paintVillage({ cells }: VillageGrid, roads: RoadNetwork, fields: Set<nu
       return random() < 0.5 ? { frame } : { frame: grass, road: { frame: frame + 5, x, y } };
     }
     if (fields.has(id)) return { frame: 55 + (cell.column + cropOffset) % 2 };
-    if (plazas.has(id)) return { frame: between(random, 15, 16) };
+    if (plazas.has(id)) return { frame: randomInt(random, 15, 16) };
     return { frame: grass };
   });
 }
@@ -394,7 +386,7 @@ function scatterScenery(grid: VillageGrid, woodland: Terrain[], reserved: Set<nu
   const props: Prop[] = [];
   const footprints = new Map<number, Bounds[]>();
   const scatter = (cell: Cell, frames: readonly number[], scale: number, tree = false) => {
-    const frame = choose(random, frames);
+    const frame = pickRandom(random, frames);
     const { width, height } = environmentSize(frame);
     const position = point(cell, 0.08 + random() * 0.84, 0.18 + random() * 0.78);
     const { x, y } = position;
@@ -459,8 +451,8 @@ function generateDistrict(
   })! : middle;
   // Keep countryside and crossings fixed while retrying local roads and lots.
   for (let attempt = 0; attempt < 48; attempt += 1) {
-    const start = crossings[0] ?? choose(random, approaches);
-    const end = crossings[1] ?? choose(random, approaches.filter((cell) =>
+    const start = crossings[0] ?? pickRandom(random, approaches);
+    const end = crossings[1] ?? pickRandom(random, approaches.filter((cell) =>
       distance(start, cell) >= 11 && grid.outwardHeading(start) !== grid.outwardHeading(cell)));
     const terrain = regionalTerrain ?? generateTerrain(grid, random);
     const roadCosts = terrain.map((type) => (type === 'meadow' ? 1 : 2.8) + random() * 0.45);
@@ -563,7 +555,7 @@ export function generateVillage(viewport: Size, seed: number, structureSize: (fr
   };
   const grid = villageGrid(columns, rows);
   const districts = villageDistricts(columns, rows);
-  const terrain = districts.length > 1 ? generateCountryside(grid, districts, seededRandom((seed ^ 0x61c88647) >>> 0)) : undefined;
+  const terrain = districts.length > 1 ? generateCountryside(grid, districts, seededRandomStream(seed, 0x61c88647)) : undefined;
   if (terrain) {
     planDistrictRoles(districts, grid, terrain, random);
     connectDistricts(districts, grid, terrain, random);
@@ -576,7 +568,7 @@ export function generateVillage(viewport: Size, seed: number, structureSize: (fr
   const props: Prop[] = [];
   const mills: Mill[] = [];
   const walks: ReturnType<typeof planWalk>[] = [];
-  const workerRandom = seededRandom((seed ^ 0x813da53b) >>> 0);
+  const workerRandom = seededRandomStream(seed, 0x813da53b);
 
   for (const district of districts) {
     const grid = villageGrid(district.columns, district.rows);
@@ -613,8 +605,8 @@ export function generateVillage(viewport: Size, seed: number, structureSize: (fr
       steps: walk.steps.map((step) => ({ ...step, from: translate(step.from), to: translate(step.to) })),
     });
   }
-  const ground = paintVillage(grid, roads, fields, plazas, seededRandom((seed ^ 0x7f4a7c15) >>> 0));
-  for (const prop of scatterScenery(grid, woodland, reserved, environmentSize, seededRandom((seed ^ 0x2b992ddf) >>> 0))) {
+  const ground = paintVillage(grid, roads, fields, plazas, seededRandomStream(seed, 0x7f4a7c15));
+  for (const prop of scatterScenery(grid, woodland, reserved, environmentSize, seededRandomStream(seed, 0x2b992ddf))) {
     props.push({ ...prop, x: prop.x + origin.x, y: prop.y + origin.y });
   }
   return { columns, origin, ground, props, mills, walks };
@@ -622,35 +614,35 @@ export function generateVillage(viewport: Size, seed: number, structureSize: (fr
 
 function planVillageWalks(grid: VillageGrid, destinations: number[], roads: RoadNetwork, random: Random, role: DistrictRole) {
   if (destinations.length < 2) return [];
-  const count = role === 'village' || role === 'market' ? between(random, 5, 7) : between(random, 2, 3);
+  const count = role === 'village' || role === 'market' ? randomInt(random, 5, 7) : randomInt(random, 2, 3);
   return Array.from({ length: count }, (_, index) => {
     const firstStop = destinations[index % destinations.length];
     const otherStops = destinations.filter((id) => id !== firstStop);
-    const secondIndex = between(random, 0, otherStops.length - 1);
+    const secondIndex = randomInt(random, 0, otherStops.length - 1);
     const [secondStop] = otherStops.splice(secondIndex, 1);
     const stops = [firstStop, secondStop];
-    if (otherStops.length) stops.push(choose(random, otherStops));
-    const [front, back] = choose(random, villagers);
+    if (otherStops.length) stops.push(pickRandom(random, otherStops));
+    const [front, back] = pickRandom(random, villagers);
     const villager: Villager = {
       front,
       back,
       stops,
       phase: random(),
       lane: 1.4 + random() * 1.4,
-      speed: between(random, 12, 22) / 1000,
+      speed: randomInt(random, 12, 22) / 1000,
     };
-    return planWalk(villager, (from, to) => followRoad(grid, from, to, roads), () => between(random, 550, 1650));
+    return planWalk(villager, (from, to) => followRoad(grid, from, to, roads), () => randomInt(random, 550, 1650));
   });
 }
 
 function planWorkWalk(grid: VillageGrid, { workplace, approach, stops }: WorkRound, random: Random) {
-  const [front, back] = choose(random, villagers);
+  const [front, back] = pickRandom(random, villagers);
   const worker: Villager = {
-    workplace, stops, front, back, phase: random(), lane: 0, speed: between(random, 14, 19) / 1000,
+    workplace, stops, front, back, phase: random(), lane: 0, speed: randomInt(random, 14, 19) / 1000,
   };
   const [approachCell] = stops;
   const workPoint = (id: number) => id === approachCell ? approach : point(grid.cellAt(id));
-  return planWalk(worker, (from, to) => [workPoint(from), workPoint(to)], () => between(random, 1300, 2800));
+  return planWalk(worker, (from, to) => [workPoint(from), workPoint(to)], () => randomInt(random, 1300, 2800));
 }
 
 function followRoad({ cellAt, cellId, inside }: VillageGrid, from: number, to: number, roads: RoadNetwork): VillagePoint[] {

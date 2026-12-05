@@ -1,3 +1,4 @@
+import { pickRandom } from '../procgen/random.ts';
 export type RidgeFrame = string;
 export type RidgePoint = { column: number; row: number };
 export type RidgeGround = 'grass' | 'trail' | 'river' | 'pond';
@@ -304,16 +305,12 @@ export const ridgeModules = {
   camp: ridgeDirections.map(camp),
 } satisfies Record<RidgeFeature, RidgeModule[]>;
 
-function choose<T>(items: readonly T[], random: () => number) {
-  return items[Math.floor(random() * items.length)];
-}
-
 export function varyRidgeModuleArtwork(feature: RidgeFeatureInstance, random: () => number): RidgeFeatureInstance {
   const [first, second] = feature.placements;
   const { orientation } = feature;
   if (feature.feature === 'camp') {
-    const shelter = choose(['tent_detailedOpen', 'tent_detailedClosed', 'tent_smallOpen', 'tent_smallClosed', 'bed', 'bed_floor'], random);
-    const fire = choose(['bricks', 'logs', 'planks', 'stones'], random);
+    const shelter = pickRandom(random, ['tent_detailedOpen', 'tent_detailedClosed', 'tent_smallOpen', 'tent_smallClosed', 'bed', 'bed_floor']);
+    const fire = pickRandom(random, ['bricks', 'logs', 'planks', 'stones']);
     return { ...feature, placements: [
       { ...first, frame: `${shelter}_${orientation}` },
       { ...second, frame: `campfire_${fire}_${orientation}` },
@@ -325,7 +322,7 @@ export function varyRidgeModuleArtwork(feature: RidgeFeatureInstance, random: ()
   }
   const across = orientation === 'NE' ? 'SE' : 'NE';
   const facing = random() < 0.5 ? across : ridgeOpposite(across);
-  const material = choose(['wood', 'stone', 'woodRound', 'stoneRound'], random);
+  const material = pickRandom(random, ['wood', 'stone', 'woodRound', 'stoneRound']);
   if (random() < 0.7) {
     const narrow = random() < 0.2 ? 'Narrow' : '';
     return { ...feature, placements: [{ ...first, frame: `bridge_${material}${narrow}_${facing}` }] };

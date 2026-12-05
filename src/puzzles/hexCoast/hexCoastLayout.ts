@@ -1,3 +1,4 @@
+import { randomInt, type Random } from '../procgen/random.ts';
 import type { Size } from '../../domain/geometry.ts';
 import { seededRandom } from '../../domain/seededRandom.ts';
 import { findRoute } from '../procgen/findRoute.ts';
@@ -8,7 +9,6 @@ export const shoreHeight = 12;
 const districtSize = { width: 1024, height: 576 };
 const hexWidth = 64;
 const rowHeight = 48;
-type Random = ReturnType<typeof seededRandom>;
 type Biome = 'water' | 'sand' | 'grass' | 'autumn' | 'rock' | 'snow';
 export type CoastTile = { id: number; x: number; y: number; level: number; biome: Biome; wooded: boolean };
 type Building = { wall: string; upper: string; roof: string; floors: number };
@@ -144,7 +144,7 @@ function buildSettlements(
       .map((tile) => ({ tile, score: 4 - distance(tile.id, town.id) + (tile.wooded ? 0 : 1) + random() * 2 }));
     if (lots.length < 4) return;
     lots.sort((a, b) => b.score - a.score);
-    const count = 4 + Math.floor(random() * 3);
+    const count = randomInt(random, 4, 6);
     lots.slice(0, count).forEach(({ tile }, index) => {
       const walls = index > 0 && random() < 0.28 ? 'wood' : material;
       buildings.set(tile.id, {

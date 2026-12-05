@@ -1,6 +1,6 @@
+import { seededRandomStream, type Random } from '../procgen/random.ts';
 import Phaser from 'phaser';
 import type { Size } from '../../domain/geometry';
-import { seededRandom } from '../../domain/seededRandom';
 import { puzzleAnimationRates, type PuzzleSourceSceneData } from '../PuzzleSource';
 import buildingImage from './assets/buildings.png';
 import buildingAtlas from './assets/buildings.xml?url';
@@ -32,7 +32,6 @@ type Wave = { image: Phaser.GameObjects.Image; x: number; y: number; phase: numb
 type RoadPoint = Pick<CoastTile, 'x' | 'y'>;
 type RoadStroke = { from: RoadPoint; to: RoadPoint };
 type CoastArtwork = ReturnType<typeof generateHexCoast>;
-type Random = ReturnType<typeof seededRandom>;
 type AddSprite = (sheet: Sheet, frame: string, x: number, y: number, scale?: number, originY?: number) => Phaser.GameObjects.Image;
 
 function roadStrokesByRow(roads: CoastTile[][]) {
@@ -130,7 +129,7 @@ export class HexCoastScene extends Phaser.Scene {
     this.elapsed = 0;
     this.animationRate = puzzleAnimationRates[animationSpeed];
     const coast = generateHexCoast(viewport, seed);
-    const random = seededRandom((seed ^ 0x5d3b6c17) >>> 0);
+    const random = seededRandomStream(seed, 0x5d3b6c17);
     this.drawCoast(coast, viewport, random);
     this.update(0, 0);
   }

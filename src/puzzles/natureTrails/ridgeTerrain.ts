@@ -1,3 +1,4 @@
+import { randomInt, seededRandomStream, type Random } from '../procgen/random.ts';
 import type { Size } from '../../domain/geometry.ts';
 import { seededRandom } from '../../domain/seededRandom.ts';
 import { placeRidgeCliffArtwork } from './ridgeCliffArtwork.ts';
@@ -17,13 +18,11 @@ export type Waterway = { kind: 'pond'; basin: RidgePoint[] } |
   { kind: 'creek'; course: RidgePoint[]; outlet: RidgeDirection; tributaries?: RidgePoint[][] };
 export type FocalRegion = RidgePoint & { kind: TerrainCell['cover']; radius: number };
 
-type Random = () => number;
 type Grid = ReturnType<typeof buildGrid>;
 type Board = ReturnType<typeof buildTerrain>;
 type Edits = Map<string, TerrainCell>;
 const maxElevation = 3;
 const maxCrossingsPerTier = 2;
-const between = (random: Random, min: number, max: number) => min + Math.floor(random() * (max - min + 1));
 const distance = (a: RidgePoint, b: RidgePoint) => Math.abs(a.column - b.column) + Math.abs(a.row - b.row);
 const key = ridgePointKey;
 const plus = (a: RidgePoint, b: RidgePoint): RidgePoint => ({ column: a.column + b.column, row: a.row + b.row });
@@ -66,11 +65,11 @@ function buildGrid(viewport: Size) {
 }
 
 function terraceProfile(grid: Grid, random: Random, shapeRandom: Random) {
-  const tilt = between(random, -1, 1) * (0.22 + random() * 0.1);
+  const tilt = randomInt(random, -1, 1) * (0.22 + random() * 0.1);
   const lowestRim = grid.height * (0.06 + random() * 0.12) + ridgeProjection.terraceHeight;
-  const spacing = between(random, 125, 155);
+  const spacing = randomInt(random, 125, 155);
   const phase = random() * Math.PI * 2;
-  const relief = between(random, 2, maxElevation);
+  const relief = randomInt(random, 2, maxElevation);
   const pinch = shapeRandom() < 0.45 ? grid.width * (shapeRandom() - 0.5) * 0.7 : undefined;
   // Taper the pinch gradually enough that both rims still descend on every southward grid step.
   const pinchHalfWidth = 72;
@@ -130,7 +129,7 @@ function buildTerrain(grid: Grid, random: Random, shapeRandom: Random) {
   for (const at of sites) {
     if (focalRegions.some(region => distance(region, at) < 5)) continue;
     const kind = kinds[focalRegions.length % kinds.length];
-    focalRegions.push({ ...at, kind, radius: between(random, 3, 8) });
+    focalRegions.push({ ...at, kind, radius: randomInt(random, 3, 8) });
     if (focalRegions.length >= Math.min(5, Math.max(3, Math.floor(grid.interior.length / 28)))) break;
   }
   const elevationAt = terraceProfile(grid, random, shapeRandom);
@@ -219,16 +218,16 @@ function stageBroadSurface(board: Board, edits: Edits, ground: 'pond' | 'trail',
 }
 
 function placePond(grid: Grid, board: Board, random: Random, outlines: Random): Waterway | undefined {
-  const columns = between(random, 2, grid.width >= 1280 ? 6 : 4);
-  const rows = between(random, 2, grid.height >= 720 ? 5 : 4);
+  const columns = randomInt(random, 2, grid.width >= 1280 ? 6 : 4);
+  const rows = randomInt(random, 2, grid.height >= 720 ? 5 : 4);
   const shape = outlines();
   const sites = ranked(grid.interior, random, at => 0.25 * (2 - board.find(at)!.elevation));
   for (const at of sites.slice(0, 32)) {
     const extent = shape < 0.12 ? [1, 1] as const : shape < 0.55 ? [Math.max(3, columns), Math.max(3, rows)] as const
       : [columns, rows] as const;
     const basin = rectangleAround(at, ...extent);
-    if (shape >= 0.12 && shape < 0.35) trimCorner(basin, between(outlines, 0, 3));
-    const direction = ridgeDirections[between(outlines, 0, 3)];
+    if (shape >= 0.12 && shape < 0.35) trimCorner(basin, randomInt(outlines, 0, 3));
+    const direction = ridgeDirections[randomInt(outlines, 0, 3)];
     const basinKeys = new Set(basin.map(key));
     let bank = at;
     while (basinKeys.has(key(near(bank, direction)))) bank = near(bank, direction);
@@ -254,13 +253,13 @@ function addTributaries(grid: Grid, board: Board, waterway: Extract<Waterway, { 
     const tributaries: RidgePoint[][] = [];
     let openings = cell.openings;
     const edits: Edits = new Map();
-    const count = between(random, 1, 2);
+    const count = randomInt(random, 1, 2);
     for (const direction of ranked(ridgeDirections, random)) {
       if (openings & ridgeOpening(direction)) continue;
       const arm = [near(at, direction)];
       if (random() < 0.6) {
         const exits = ridgeDirections.filter(exit => exit !== ridgeOpposite(direction));
-        arm.push(near(arm[0], exits[between(random, 0, exits.length - 1)]));
+        arm.push(near(arm[0], exits[randomInt(random, 0, exits.length - 1)]));
       }
       if (arm.some(at => board.find(at)?.ground !== 'grass' || board.reserved.has(key(at)) ||
           edits.has(key(at)) || !grid.inFrame(at, 0, 75))) continue;
@@ -283,17 +282,17 @@ function addTributaries(grid: Grid, board: Board, waterway: Extract<Waterway, { 
 function traceCreek(grid: Grid, board: Board, start: RidgePoint, random: Random) {
   let at = start;
   let heading: 'SE' | 'SW' = random() < 0.5 ? 'SE' : 'SW';
-  let run = between(random, 4, 8);
+  let run = randomInt(random, 4, 8);
   const corridor = grid.width / 2 - 90;
   const course = [start];
   while (true) {
     const x = projectRidge(at).x;
     if (Math.abs(x) >= corridor && corridor > 64) {
       heading = x > 0 ? 'SW' : 'SE';
-      run = between(random, 3, 6);
+      run = randomInt(random, 3, 6);
     } else if (run <= 0) {
       heading = heading === 'SE' ? 'SW' : 'SE';
-      run = between(random, 4, 8);
+      run = randomInt(random, 4, 8);
     }
     const next = near(at, heading);
     if (!board.find(next)) return { course, outlet: heading };
@@ -360,7 +359,7 @@ function placeCreek(grid: Grid, board: Board, random: Random, cascadeLimit: numb
 function featureLimit(grid: Grid, feature: RidgeFeature, random: Random) {
   const max = grid.framing.scale < 0.5 || grid.interior.length < 35 ? 1 :
     grid.framing.scale < 0.7 || grid.interior.length < 95 ? 2 : 3;
-  return between(random, 0, feature === 'bridge' ? Math.min(2, max) : max);
+  return randomInt(random, 0, feature === 'bridge' ? Math.min(2, max) : max);
 }
 
 function stageTrail(board: Board, edits: Edits, route: TrailStep[]) {
@@ -469,7 +468,7 @@ function placeTrailClearing(grid: Grid, board: Board, random: Random) {
     for (const direction of ranked(ridgeDirections, random)) {
       const bank = near(trail, direction);
       const area = shape < 0.1 ? [trail] : rectangleAround(near(bank, direction), 3, 3);
-      if (shape > 0.28) trimCorner(area, between(random, 0, 3));
+      if (shape > 0.28) trimCorner(area, randomInt(random, 0, 3));
       if (area.some(at => !grid.inFrame(at, trail.elevation, 80) ||
           Math.abs((board.find(at)?.elevation ?? Infinity) - trail.elevation) > 1)) continue;
       const edits: Edits = new Map();
@@ -546,9 +545,9 @@ function prepareInsideStair(grid: Grid, board: Board, random: Random) {
 
 export function generateRidgeTerrain(viewport: Size, seed: number) {
   const random = seededRandom(seed);
-  const outlineRandom = seededRandom((seed ^ 0x6a09e667) >>> 0);
+  const outlineRandom = seededRandomStream(seed, 0x6a09e667);
   const grid = buildGrid(viewport);
-  const board = buildTerrain(grid, random, seededRandom((seed ^ 0x510e527f) >>> 0));
+  const board = buildTerrain(grid, random, seededRandomStream(seed, 0x510e527f));
   const waterBias = random();
   const cascadeLimit = featureLimit(grid, 'cascade', random);
   const waterway = waterBias < 0.25 ? undefined : waterBias < 0.43
@@ -559,8 +558,8 @@ export function generateRidgeTerrain(viewport: Size, seed: number) {
   if (waterway?.kind === 'creek') addTributaries(grid, board, waterway, outlineRandom);
   placeTrailClearing(grid, board, outlineRandom);
   addTerrainRamps(grid, board, random);
-  addRecessedRamp(grid, board, seededRandom((seed ^ 0x1f83d9ab) >>> 0));
-  const stairRandom = seededRandom((seed ^ 0xa54ff53a) >>> 0);
+  addRecessedRamp(grid, board, seededRandomStream(seed, 0x1f83d9ab));
+  const stairRandom = seededRandomStream(seed, 0xa54ff53a);
   const stairShelf = prepareInsideStair(grid, board, stairRandom);
 
   return { grid, board, waterway, insideStairRandom: stairShelf ? () => 0 : stairRandom };

@@ -1,8 +1,9 @@
+import { orderRidgeArtwork } from './ridgeArtworkOrder.ts';
 import type { Size } from '../../domain/geometry.ts';
 import { seededRandom } from '../../domain/seededRandom.ts';
 import { placeRidgeDecorations } from './ridgeAssetRules.ts';
 import { placeRidgeCliffArtwork, placeRidgeCliffMoss } from './ridgeCliffArtwork.ts';
-import { orderRidgeArtwork, ridgePointKey, ridgeTerrainPlacements, varyRidgeModuleArtwork } from './ridgeModules.ts';
+import { ridgePointKey, ridgeTerrainPlacements, varyRidgeModuleArtwork } from './ridgeModules.ts';
 import type { RidgeFeatureInstance, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 import { selectRidgeTiles } from './ridgeSurfaceArtwork.ts';
 import { generateRidgeTerrain } from './ridgeTerrain.ts';

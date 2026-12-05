@@ -1,4 +1,5 @@
-import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeFrontRim, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeNeighbor as neighbor } from './ridgeModules.ts';
+import { ridgeFrontRim } from './ridgeArtworkOrder.ts';
+import { projectRidge, ridgeCanonicalTile, ridgeDirections, ridgeOpposite, ridgePointKey, ridgeProjection, ridgeNeighbor as neighbor } from './ridgeModules.ts';
 import type { RidgeCell, RidgeCliff, RidgeDirection, RidgePlacement, RidgePoint } from './ridgeModules.ts';
 
 type CliffSite = RidgePoint & RidgeCell;

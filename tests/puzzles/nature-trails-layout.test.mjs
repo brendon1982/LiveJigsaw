@@ -150,7 +150,8 @@ function canonicalPlacements({ cells, features, placements }) {
   const terrain = cells.flatMap(cell => ridgeTerrainPlacements({ column: cell.column, row: cell.row }, cell));
   const landmarks = features.flatMap(feature => feature.placements);
   const landmarkProps = new Set(landmarks.filter(art => art.layer === 'prop').map(key));
-  const decorations = placements.filter(art => art.layer === 'prop' && !landmarkProps.has(key(art)));
+  const decorations = placements.filter(art => art.layer === 'cropBed' ||
+    (art.layer === 'prop' && !landmarkProps.has(key(art))));
   const ledges = placements.filter(art => art.layer === 'ledge' || art.layer === 'cliffMoss');
   return orderRidgeArtwork([...terrain, ...ledges, ...landmarks, ...decorations]);
 }
@@ -672,7 +673,7 @@ for (const { seed, water, landmarks } of [
     assert.equal(solved.waterway?.kind, water);
     assert.deepEqual(new Set(solved.features.map(feature => feature.feature)), new Set(landmarks));
     const expectedPlacements = canonicalPlacements(solved);
-    const isPinnedArt = art => ['prop', 'bridge', 'cascade', 'ledge', 'cliffMoss'].includes(art.layer);
+    const isPinnedArt = art => ['cropBed', 'prop', 'bridge', 'cascade', 'ledge', 'cliffMoss'].includes(art.layer);
     assert.deepEqual(solvedPlacements.filter(isPinnedArt), expectedPlacements.filter(isPinnedArt));
     assert.notDeepEqual(solvedPlacements.filter(art => art.layer === 'terrain'),
       expectedPlacements.filter(art => art.layer === 'terrain'));

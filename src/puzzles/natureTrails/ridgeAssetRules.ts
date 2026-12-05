@@ -349,20 +349,27 @@ const cropPlotPatterns = [
   { path: [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1]], loop: true },
 ] as const;
 
-const soilByConnections: Record<string, Frame> = {
-  NE: 'crops_dirtRowEnd_NW', SE: 'crops_dirtRowEnd_NE',
-  SW: 'crops_dirtRowEnd_SE', NW: 'crops_dirtRowEnd_SW',
-  NESW: 'crops_dirtRow_SE', SENW: 'crops_dirtRow_NE',
-  NESE: 'crops_dirtRowCorner_SW', NENW: 'crops_dirtRowCorner_SE',
-  SESW: 'crops_dirtRowCorner_NW', SWNW: 'crops_dirtRowCorner_NE',
+// Crop bases sit in the center of each frame's soil surface, relative to the tile anchor.
+const cropBeds: Record<string, { soil: Frame; center: readonly [number, number] }> = {
+  NE: { soil: 'crops_dirtRowEnd_NW', center: [18, -11] },
+  SE: { soil: 'crops_dirtRowEnd_NE', center: [16, 6] },
+  SW: { soil: 'crops_dirtRowEnd_SE', center: [-18, 3] },
+  NW: { soil: 'crops_dirtRowEnd_SW', center: [-15, -13] },
+  NESW: { soil: 'crops_dirtRow_SE', center: [-2, -5] },
+  SENW: { soil: 'crops_dirtRow_NE', center: [0, -2] },
+  NESE: { soil: 'crops_dirtRowCorner_SW', center: [23, -3] },
+  NENW: { soil: 'crops_dirtRowCorner_SE', center: [0, -15] },
+  SESW: { soil: 'crops_dirtRowCorner_NW', center: [0, 7] },
+  SWNW: { soil: 'crops_dirtRowCorner_NE', center: [-23, -4] },
 };
 
-function cropBedFrame(cell: RidgePoint, connections: readonly (RidgePoint | undefined)[]) {
+function cropBed(cell: RidgePoint, connections: readonly (RidgePoint | undefined)[]) {
   const directions = ridgeDirections.filter(direction => {
     const next = key(neighbor(cell, direction));
     return connections.some(at => at && key(at) === next);
   });
-  return soilByConnections[directions.join('')];
+  const { soil, center: [x, y] } = cropBeds[directions.join('')];
+  return { soil, scatter: { x, y, scale: 0.8 } };
 }
 
 function cropPlotFences(cells: readonly DecorationCell[], random: Random) {
@@ -394,22 +401,21 @@ function placeCropPlot(sites: readonly DecorationCell[], board: ReadonlyMap<stri
 
       const crops = pick(cropVarieties, random);
       const fences = cropPlotFences(cells, random);
-      const scatter = { x: 0, y: 0, scale: 0.8 };
       const beds = cells.map((cell, index) => ({
         cell,
-        soil: cropBedFrame(cell, [cells[index - 1] ?? (loop ? cells.at(-1) : undefined),
+        ...cropBed(cell, [cells[index - 1] ?? (loop ? cells.at(-1) : undefined),
           cells[index + 1] ?? (loop ? cells[0] : undefined)]),
         crop: pick(crops, random),
       }));
-      if (!beds.every(({ cell, soil, crop }) => fitsFrame(cell, soil, inFrame) && fitsFrame(cell, crop, inFrame, scatter)) ||
+      if (!beds.every(({ cell, soil, crop, scatter }) => fitsFrame(cell, soil, inFrame) && fitsFrame(cell, crop, inFrame, scatter)) ||
           !fences.every(({ cell, frame }) => fitsFrame(cell, frame, inFrame))) continue;
 
       const prop = ({ column, row, elevation }: DecorationCell, frame: Frame): RidgePlacement =>
         ({ column, row, elevation, layer: 'prop', frame });
-      return beds.flatMap(({ cell, soil, crop }) => {
+      return beds.flatMap(({ cell, soil, crop, scatter }) => {
         occupied.add(key(cell));
         const border = fences.filter(edge => edge.cell === cell);
-        return [prop(cell, soil), ...border.filter(edge => !edge.front).map(({ frame }) => prop(cell, frame)),
+        return [{ ...prop(cell, soil), layer: 'cropBed' }, ...border.filter(edge => !edge.front).map(({ frame }) => prop(cell, frame)),
           { ...prop(cell, crop), scatter }, ...border.filter(edge => edge.front).map(({ frame }) => prop(cell, frame))];
       });
     }

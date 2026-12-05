@@ -46,6 +46,31 @@ function registeredPixel(name, dx, dy) {
 
 const edgeSamples = [[32, -16], [32, 16], [-32, 16], [-32, -16]];
 
+test('tilled soil joins have an opaque top across straight rows, ends and corners in both directions', () => {
+  const joins = [
+    { sign: 1, upper: ['_NE', '_SW', 'End_NE', 'Corner_NW', 'Corner_SW'],
+      lower: ['_NE', '_SW', 'End_SW', 'Corner_NE', 'Corner_SE'] },
+    { sign: -1, upper: ['_NW', '_SE', 'End_SE', 'Corner_NW', 'Corner_NE'],
+      lower: ['_NW', '_SE', 'End_NW', 'Corner_SW', 'Corner_SE'] },
+  ];
+  for (const { sign, upper, lower } of joins) {
+    for (const back of upper) {
+      for (const front of lower) {
+        for (let along = 28; along <= 36; along += 2) {
+          for (let across = -4; across <= 10; across += 2) {
+            const x = sign * (along + across);
+            const y = (along - across) / 2;
+            const [backRed, , , backAlpha] = registeredPixel(`crops_dirtRow${back}`, x, y);
+            const [frontRed, , , frontAlpha] = registeredPixel(`crops_dirtRow${front}`, x - sign * 64, y - 32);
+            const red = (frontRed * frontAlpha + backRed * backAlpha * (1 - frontAlpha / 255)) / 255;
+            assert.ok(red >= 232, `${back} to ${front} has a gap or a cut face at ${x},${y} (red=${red})`);
+          }
+        }
+      }
+    }
+  }
+});
+
 function rimPixel(frame, dx, dy) {
   const rim = registeredPixel(frame, dx, dy);
   // The open back edge starts below the normal grass rim.

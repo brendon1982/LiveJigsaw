@@ -20,7 +20,7 @@ export type RidgeCell = {
   shoreCorners?: number;
   pathCorners?: number;
 };
-export type RidgeLayer = 'underlay' | 'cliff' | 'clearingBed' | 'ledge' | 'cliffMoss' | 'cascade' | 'terrain' | 'slope' | 'bridge' | 'prop';
+export type RidgeLayer = 'underlay' | 'cliff' | 'clearingBed' | 'ledge' | 'cliffMoss' | 'cascade' | 'terrain' | 'slope' | 'bridge' | 'cropBed' | 'prop';
 export type RidgePlacement = RidgePoint & {
   frame: RidgeFrame;
   elevation: number;
@@ -32,7 +32,7 @@ export type RidgePlacement = RidgePoint & {
 
 export const ridgeProjection = { halfWidth: 64, halfHeight: 32, terraceHeight: 80 };
 const layers: Record<RidgeLayer, number> = {
-  underlay: 0, cliff: 1, clearingBed: 2, cascade: 3, terrain: 4, ledge: 5, cliffMoss: 5, slope: 6, bridge: 7, prop: 8,
+  underlay: 0, cliff: 1, clearingBed: 2, cascade: 3, terrain: 4, ledge: 5, cliffMoss: 5, slope: 6, bridge: 7, cropBed: 8, prop: 9,
 };
 
 export function projectRidge({ column, row }: RidgePoint, elevation = 0) {

@@ -257,6 +257,33 @@ function trimFrame(name, image) {
   return { name, image: trimmed, left, top, width, height };
 }
 
+function joinTilledSoil({ name, image, left, top, width, height }) {
+  const opensSE = /^crops_dirtRow(?:_(?:NE|SW)|Corner_(?:NW|SW)|End_NE)$/.test(name);
+  const opensSW = /^crops_dirtRow(?:_(?:NW|SE)|Corner_(?:NW|NE)|End_SE)$/.test(name);
+  if (!opensSE && !opensSW) return;
+  const original = Buffer.from(image.data);
+  // Continue the soil profile over its cut face so the adjoining back edge draws over solid soil.
+  for (const sign of [opensSE ? 1 : 0, opensSW ? -1 : 0]) {
+    if (!sign) continue;
+    for (let row = 0; row < height; row++) {
+      const y = row + top - groundCenter.y;
+      for (let column = 0; column < width; column++) {
+        const x = column + left - groundCenter.x;
+        const along = sign * x / 2 + y;
+        const across = sign * x / 2 - y;
+        if (along < 26 || along > 34 || Math.abs(across) > 23) continue;
+        const inset = Math.floor((along - 23) / 2);
+        const sourceColumn = column - sign * inset * 2;
+        const sourceRow = row - inset;
+        if (sourceColumn < 0 || sourceColumn >= width || sourceRow < 0) continue;
+        const source = (sourceRow * width + sourceColumn) * 4;
+        const target = (row * width + column) * 4;
+        original.copy(image.data, target, source, source + 4);
+      }
+    }
+  }
+}
+
 function readFrame(name, sourceName) {
   let image = PNG.sync.read(readFileSync(join(source, `${sourceName}.png`)));
   if (image.width !== 512 || image.height !== 512) throw new Error(`Unexpected source registration: ${name}`);
@@ -267,7 +294,9 @@ function readFrame(name, sourceName) {
   if (cliffRims.has(sourceName)) blendCliffRimIntoGrass(sourceName, image, terraceHeight * (doubleHeight ? 2 : 1));
   else if (name !== sourceName) treatSeams(name, image);
   if (/^ground_(path|river)/.test(sourceName)) prepareGrassBanks(image);
-  return trimFrame(name, image);
+  const frame = trimFrame(name, image);
+  joinTilledSoil(frame);
+  return frame;
 }
 
 function* packPages(inventory) {

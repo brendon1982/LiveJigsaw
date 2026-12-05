@@ -591,20 +591,37 @@ scenario('Nature Trails renders recessed ramps in both downhill directions', asy
 scenario('Nature Trails renders clean cliff rims and continuous tilled beds inside a gated plot', async (t) => {
   const { page, canvas, origin, errors } = await openGamePage(t, { viewport: { width: 1920, height: 1080 } }, [], true);
   await page.goto(`${origin}/tests/fixtures/nature-trails-kit.html?seed=0&full`);
-  const { frames } = await readRidgeRender(page, errors);
+  const { frames, bounds } = await readRidgeRender(page, errors);
   const names = frames.map(({ frame }) => frame);
   assert.ok(names.includes('cliff_top_rock_SW'));
   assert.ok(names.includes('cliff_cornerInnerTop_stone_SE'));
   assert.ok(names.includes('fence_gate_SW'));
   assert.ok(names.every(name => !/^derived_cliff_(?:top|cornerInnerTop)Large_/.test(name)));
   assert.equal(names.filter(name => name.startsWith('crops_dirtRowCorner')).length, 4);
-  assert.equal(names.filter(name => name.startsWith('crops_bambooStageA')).length, 4);
+  const cropBases = frames.flatMap(({ frame }, index) => {
+    if (!frame.startsWith('crops_bambooStageA')) return [];
+    const { x, y, scale } = bounds[index];
+    const anchor = ridgeFrameAnchors[frame];
+    return [[Math.round(x + anchor.x * scale), Math.round(y + anchor.y * scale)]];
+  });
+  assert.deepEqual(cropBases.sort((a, b) => a[1] - b[1]), [[1216, 131], [1257, 152], [1175, 153], [1216, 173]]);
   const path = process.env.NATURE_TRAILS_FIXTURE_CAPTURES ? 'tmp/nature-trails-ridge-variety.png' : undefined;
   const image = PNG.sync.read(await canvas.screenshot({ path }));
   for (const [x, y] of [[1184, 140], [1248, 140], [1184, 172], [1248, 172]]) {
     const offset = (y * image.width + x) * 4;
     const [red, green, blue] = image.data.subarray(offset, offset + 3);
     assert.ok(red > green + 10 && green > blue, `Tilled soil at the shared edge ${x},${y}`);
+  }
+  for (const [x, y] of cropBases) {
+    let stalkPixels = 0;
+    for (let row = y - 4; row <= y; row++) {
+      for (let column = x - 9; column <= x + 9; column++) {
+        const offset = (row * image.width + column) * 4;
+        const [red, green] = image.data.subarray(offset, offset + 2);
+        if (green > red + 30 && green < 190) stalkPixels++;
+      }
+    }
+    assert.ok(stalkPixels >= 8, `Visible crop stalks at the soil surface ${x},${y}`);
   }
   assert.deepEqual(errors, []);
 });

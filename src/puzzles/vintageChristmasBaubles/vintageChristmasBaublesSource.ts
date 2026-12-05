@@ -8,7 +8,7 @@ export const vintageChristmasBaublesSource = staticImageSource({
   tags: { theme: 'Christmas', type: 'Flat Illustration' },
   attribution: {
     name: 'barsrsind',
-    description: 'The artist supplied this illustration and granted permission by email to use it in this game.',
+    description: 'Kindly supplied via email with permission to use in the game.',
     artistUrl: 'https://unsplash.com/@barsrsind/illustrations',
   },
   artworkKey: 'vintage-christmas-baubles',

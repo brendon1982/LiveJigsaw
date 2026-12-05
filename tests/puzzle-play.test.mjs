@@ -2764,7 +2764,7 @@ scenario('Vintage Christmas Baubles captures artwork and credits permission by e
   assert.equal(source.motion, 'Static');
   assert.equal(source.attribution?.name, 'barsrsind');
   assert.equal(source.attribution.artistUrl, 'https://unsplash.com/@barsrsind/illustrations');
-  assert.match(source.attribution.description, /permission by email/);
+  assert.equal(source.attribution.description, 'Kindly supplied via email with permission to use in the game.');
   assert.equal(source.attribution.sourceUrl, undefined);
   assert.equal(source.attribution.license, undefined);
   await assertArtworkCapture(page, source);
